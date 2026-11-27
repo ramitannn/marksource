@@ -4,6 +4,8 @@ import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/pages/list_page.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
 
+/// Full-text search, or keyword search when the query starts with `#`.
+/// The query lives in [AppState] so a keyword chip elsewhere can fill it in.
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key, required this.state});
 
@@ -14,12 +16,37 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
-  String _query = '';
+  late final _controller = TextEditingController(
+    text: widget.state.searchQuery,
+  );
+
+  @override
+  void didUpdateWidget(SearchPage old) {
+    super.didUpdateWidget(old);
+    // Query changed from outside (a keyword chip): show it in the field.
+    final q = widget.state.searchQuery;
+    if (_controller.text != q) {
+      _controller.value = TextEditingValue(
+        text: q,
+        selection: TextSelection.collapsed(offset: q.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final results = widget.state.vault.search(_query);
-    final hasQuery = _query.trim().isNotEmpty;
+    final state = widget.state;
+    final query = state.searchQuery.trim();
+    final hasQuery = query.isNotEmpty && query != '#';
+    final results = hasQuery ? state.searchResults() : const [];
+    final byKeyword = query.startsWith('#');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -27,22 +54,30 @@ class _SearchPageState extends State<SearchPage> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: TextField(
+            key: const Key('search-field'),
+            controller: _controller,
             autofocus: true,
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search, size: 18, color: Palette.faint),
-              hintText: 'Search titles and text',
+              hintText: 'Search text, or #keyword',
               isDense: true,
             ),
-            onChanged: (q) => setState(() => _query = q),
+            onChanged: state.setSearchQuery,
           ),
         ),
         const SizedBox(height: 10),
         Expanded(
           child: !hasQuery
-              ? const EmptyMessage('Type to search every note.')
+              ? const EmptyMessage(
+                  'Type to search every note. Start with # to search keywords.',
+                )
               : results.isEmpty
-              ? EmptyMessage('No notes contain "${_query.trim()}".')
-              : NoteList(state: widget.state, notes: results),
+              ? EmptyMessage(
+                  byKeyword
+                      ? 'No notes have the keyword "${query.substring(1)}".'
+                      : 'No notes contain "$query".',
+                )
+              : NoteList(state: state, notes: results.cast()),
         ),
       ],
     );

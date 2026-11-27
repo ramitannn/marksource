@@ -43,6 +43,15 @@ void main() {
     });
   });
 
+  test('removeKeyword is case-insensitive and ignores unknown keywords', () {
+    final vault = Vault();
+    final f = vault.capture('x');
+    vault.addKeywords(f.id, ['Learning', 'writing']);
+    vault.removeKeyword(f.id, 'LEARNING');
+    vault.removeKeyword(f.id, 'not-there');
+    expect(vault.byId(f.id)!.keywords, ['writing']);
+  });
+
   group('editNote', () {
     late Vault vault;
     late Note ref;

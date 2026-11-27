@@ -1,0 +1,245 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/ui/format.dart';
+import 'package:zettel_app/ui/theme.dart';
+
+/// One link being drafted: a target note plus the reason it connects.
+class LinkDraft {
+  LinkDraft(this.targetId);
+
+  final String targetId;
+  final reason = TextEditingController();
+
+  void dispose() => reason.dispose();
+}
+
+/// True when there is at least one link and every link has a reason.
+bool linksReady(List<LinkDraft> drafts) =>
+    drafts.isNotEmpty && drafts.every((d) => d.reason.text.trim().isNotEmpty);
+
+/// Why [linksReady] is false, in words for the user; null when ready.
+String? linksProblem(List<LinkDraft> drafts) {
+  if (drafts.isEmpty) return 'Add at least one link to an existing note.';
+  if (drafts.any((d) => d.reason.text.trim().isEmpty)) {
+    return 'Every link needs a reason.';
+  }
+  return null;
+}
+
+Map<String, String> linksAsMap(List<LinkDraft> drafts) => {
+  for (final d in drafts) d.targetId: d.reason.text.trim(),
+};
+
+/// Finds notes to link to and collects a reason for each. The parent owns
+/// [drafts] (and disposes them); this widget adds and removes entries and
+/// calls [onChanged] after any change, including typing a reason.
+///
+/// Fleeting notes are not offered: they are temporary, and get connected by
+/// being promoted, not by being linked to.
+class LinkPicker extends StatefulWidget {
+  const LinkPicker({
+    super.key,
+    required this.state,
+    required this.drafts,
+    required this.onChanged,
+    this.exclude = const {},
+  });
+
+  final AppState state;
+  final List<LinkDraft> drafts;
+  final VoidCallback onChanged;
+  final Set<String> exclude;
+
+  @override
+  State<LinkPicker> createState() => _LinkPickerState();
+}
+
+class _LinkPickerState extends State<LinkPicker> {
+  final _search = TextEditingController();
+  String? _justAdded;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<Note> _candidates() {
+    final vault = widget.state.vault;
+    final taken = {
+      ...widget.exclude,
+      for (final d in widget.drafts) d.targetId,
+    };
+    bool ok(Note n) => n.type != NoteType.fleeting && !taken.contains(n.id);
+    final q = _search.text.trim();
+    final pool = q.isEmpty
+        ? (vault.notes.where(ok).toList()
+            ..sort((a, b) => b.created.compareTo(a.created)))
+        : vault.search(q).where(ok).toList();
+    return pool.take(6).toList();
+  }
+
+  void _add(Note n) {
+    widget.drafts.add(LinkDraft(n.id));
+    _search.clear();
+    setState(() => _justAdded = n.id);
+    widget.onChanged();
+  }
+
+  void _remove(LinkDraft d) {
+    widget.drafts.remove(d);
+    d.dispose();
+    setState(() {});
+    widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = widget.state.vault;
+    final candidates = _candidates();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final d in widget.drafts)
+          _DraftRow(
+            key: ValueKey(d.targetId),
+            target: vault.byId(d.targetId),
+            draft: d,
+            autofocus: d.targetId == _justAdded,
+            onChanged: widget.onChanged,
+            onRemove: () => _remove(d),
+          ),
+        if (widget.drafts.isNotEmpty) const SizedBox(height: 6),
+        TextField(
+          key: const Key('link-search'),
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search, size: 18, color: Palette.faint),
+            hintText: 'Find a note to link to',
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (candidates.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              _search.text.trim().isEmpty
+                  ? 'No other notes to link to yet.'
+                  : 'No notes match.',
+              style: TextStyles.body,
+            ),
+          ),
+        for (final n in candidates)
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            child: InkWell(
+              key: Key('link-candidate-${n.id}'),
+              borderRadius: BorderRadius.circular(6),
+              hoverColor: Palette.hover,
+              onTap: () => _add(n),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(n.type.icon, size: 16, color: Palette.faint),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        n.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Icon(Icons.add, size: 16, color: Palette.muted),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DraftRow extends StatelessWidget {
+  const _DraftRow({
+    super.key,
+    required this.target,
+    required this.draft,
+    required this.autofocus,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final Note? target;
+  final LinkDraft draft;
+  final bool autofocus;
+  final VoidCallback onChanged;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = target;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
+        decoration: BoxDecoration(
+          color: Palette.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: const Border(
+            left: BorderSide(color: Palette.accent, width: 2),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (t != null) ...[
+                  Icon(t.type.icon, size: 14, color: Palette.faint),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    t?.label ?? '(missing note)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyles.body,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove link',
+                  onPressed: onRemove,
+                  icon: const Icon(Icons.close, size: 16),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            TextField(
+              key: Key('link-reason-${draft.targetId}'),
+              controller: draft.reason,
+              autofocus: autofocus,
+              onChanged: (_) => onChanged(),
+              style: TextStyles.reason,
+              decoration: const InputDecoration(
+                hintText: 'Why does this connect?',
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.only(top: 4, right: 8),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

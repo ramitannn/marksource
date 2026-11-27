@@ -14,6 +14,7 @@ class ListPage extends StatelessWidget {
     required this.notes,
     required this.empty,
     this.onDiscard,
+    this.showPromote = false,
     this.action,
   });
 
@@ -23,6 +24,9 @@ class ListPage extends StatelessWidget {
   final List<Note> notes;
   final String empty;
   final void Function(String id)? onDiscard;
+
+  /// Inbox rows get a Promote button.
+  final bool showPromote;
   final Widget? action;
 
   @override
@@ -39,7 +43,12 @@ class ListPage extends StatelessWidget {
         Expanded(
           child: notes.isEmpty
               ? EmptyMessage(empty)
-              : NoteList(state: state, notes: notes, onDiscard: onDiscard),
+              : NoteList(
+                  state: state,
+                  notes: notes,
+                  onDiscard: onDiscard,
+                  showPromote: showPromote,
+                ),
         ),
       ],
     );
@@ -52,11 +61,13 @@ class NoteList extends StatelessWidget {
     required this.state,
     required this.notes,
     this.onDiscard,
+    this.showPromote = false,
   });
 
   final AppState state;
   final List<Note> notes;
   final void Function(String id)? onDiscard;
+  final bool showPromote;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +80,7 @@ class NoteList extends StatelessWidget {
           note: n,
           selected: state.openNoteId == n.id,
           onTap: () => state.open(n.id),
+          onPromote: showPromote ? () => state.startPromote(n.id) : null,
           onDiscard: onDiscard == null
               ? null
               : () {
@@ -87,12 +99,14 @@ class _NoteRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onDiscard,
+    this.onPromote,
   });
 
   final Note note;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onDiscard;
+  final VoidCallback? onPromote;
 
   String get _preview {
     final c = note.citation;
@@ -173,6 +187,18 @@ class _NoteRow extends StatelessWidget {
                             size: 14,
                             color: Palette.faint,
                           ),
+                        ),
+                      ),
+                    if (onPromote != null)
+                      IconButton(
+                        tooltip: "Promote",
+                        onPressed: onPromote,
+                        icon: const Icon(Icons.upgrade, size: 16),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 30,
+                          height: 30,
                         ),
                       ),
                     if (onDiscard != null)

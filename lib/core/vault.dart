@@ -79,6 +79,15 @@ class VaultRuleError implements Exception {
   String toString() => 'VaultRuleError: $message';
 }
 
+/// Thrown when a saved vault cannot be read. Loading stops; nothing partial.
+class VaultFormatError implements Exception {
+  final String message;
+  VaultFormatError(this.message);
+
+  @override
+  String toString() => 'VaultFormatError: $message';
+}
+
 /// The single "brain": owns all notes and links and enforces every rule.
 /// Callers read through the unmodifiable getters and change state only via
 /// the action methods.
@@ -337,6 +346,11 @@ class Vault {
     _changed();
   }
 
+  void removeKeyword(String id, String keyword) {
+    final note = _require(id);
+    if (note._keywords.remove(_normalise(keyword))) _changed();
+  }
+
   List<Note> byKeyword(String keyword) {
     final k = _normalise(keyword);
     return _notes.where((n) => n._keywords.contains(k)).toList();
@@ -396,4 +410,139 @@ class Vault {
       orderedIds.map((id) => _require(id).body).join('\n\n');
 
   void dispose() => _changes.close();
+
+  // Serialisation. Plain JSON maps; encoding and file I/O live in
+  // platform/store.dart so this file stays free of dart:io.
+  //
+  // Format (documented, open on purpose):
+  // {
+  //   "format": "zettel-vault", "version": 1,
+  //   "notes": [{ "id", "type", "title", "body", "created", "updated"?,
+  //               "keywords": [...], "citation"?: {...}, "pdf"? }],
+  //   "links": [{ "from", "to", "reason" }]
+  // }
+  // Dates are ISO 8601. "pdf" is relative to the vault folder when the file
+  // was imported, absolute otherwise.
+
+  static const formatName = 'zettel-vault';
+  static const formatVersion = 1;
+
+  Map<String, Object?> toJson() => {
+    'format': formatName,
+    'version': formatVersion,
+    'notes': [
+      for (final n in _notes)
+        {
+          'id': n.id,
+          'type': n.type.name,
+          'title': n._title,
+          'body': n._body,
+          'created': n.created.toIso8601String(),
+          if (n._updated != null) 'updated': n._updated!.toIso8601String(),
+          'keywords': n._keywords.toList(),
+          if (n.citation != null)
+            'citation': {
+              'author': n.citation!.author,
+              'title': n.citation!.title,
+              if (n.citation!.year != null) 'year': n.citation!.year,
+              'sourceType': n.citation!.sourceType,
+              if (n.citation!.locator != null) 'locator': n.citation!.locator,
+              'citationKey': n.citation!.citationKey,
+            },
+          if (n._pdfPath != null) 'pdf': n._pdfPath,
+        },
+    ],
+    'links': [
+      for (final l in _links)
+        {'from': l.fromId, 'to': l.toId, 'reason': l.reason},
+    ],
+  };
+
+  /// Rebuilds a vault from [toJson] output. Throws [VaultFormatError] on
+  /// anything malformed rather than loading part of a vault.
+  static Vault fromJson(Map<String, Object?> json) {
+    T field<T>(Map<String, Object?> m, String key, String where) {
+      final v = m[key];
+      if (v is! T) {
+        throw VaultFormatError('$where: "$key" missing or wrong type');
+      }
+      return v;
+    }
+
+    if (json['format'] != formatName) {
+      throw VaultFormatError('Not a zettel vault file');
+    }
+    final version = json['version'];
+    if (version is! int || version > formatVersion) {
+      throw VaultFormatError(
+        'Vault file version $version is newer than this app understands',
+      );
+    }
+
+    final v = Vault();
+    final ids = <String>{};
+    for (final (i, raw) in field<List>(json, 'notes', 'vault').indexed) {
+      if (raw is! Map<String, Object?>) {
+        throw VaultFormatError('note $i: not an object');
+      }
+      final where = 'note $i';
+      final id = field<String>(raw, 'id', where);
+      if (!ids.add(id)) throw VaultFormatError('$where: duplicate id $id');
+      final typeName = field<String>(raw, 'type', where);
+      final type = NoteType.values.where((t) => t.name == typeName).firstOrNull;
+      if (type == null) {
+        throw VaultFormatError('$where: unknown type $typeName');
+      }
+      final created = DateTime.tryParse(field<String>(raw, 'created', where));
+      if (created == null) throw VaultFormatError('$where: bad created date');
+
+      Citation? citation;
+      final c = raw['citation'];
+      if (c is Map<String, Object?>) {
+        citation = Citation(
+          author: field<String>(c, 'author', '$where citation'),
+          title: field<String>(c, 'title', '$where citation'),
+          year: c['year'] is int ? c['year'] as int : null,
+          sourceType: field<String>(c, 'sourceType', '$where citation'),
+          locator: c['locator'] is String ? c['locator'] as String : null,
+          citationKey: field<String>(c, 'citationKey', '$where citation'),
+        );
+      }
+      if (type == NoteType.reference && citation == null) {
+        throw VaultFormatError('$where: reference without citation');
+      }
+
+      final note = Note._(
+        id: id,
+        type: type,
+        title: raw['title'] is String ? raw['title'] as String : '',
+        body: raw['body'] is String ? raw['body'] as String : '',
+        created: created,
+        citation: citation,
+      );
+      final updated = raw['updated'];
+      if (updated is String) note._updated = DateTime.tryParse(updated);
+      final kws = raw['keywords'];
+      if (kws is List) note._keywords.addAll(kws.whereType<String>());
+      if (raw['pdf'] is String) note._pdfPath = raw['pdf'] as String;
+      v._notes.add(note);
+
+      // Keep new ids increasing past every loaded one.
+      final micros = int.tryParse(id);
+      if (micros != null && micros > v._lastIdMicros) v._lastIdMicros = micros;
+    }
+
+    for (final (i, raw) in field<List>(json, 'links', 'vault').indexed) {
+      if (raw is! Map<String, Object?>) {
+        throw VaultFormatError('link $i: not an object');
+      }
+      final from = field<String>(raw, 'from', 'link $i');
+      final to = field<String>(raw, 'to', 'link $i');
+      if (!ids.contains(from) || !ids.contains(to)) {
+        throw VaultFormatError('link $i: points at a missing note');
+      }
+      v._links.add(Link(from, to, field<String>(raw, 'reason', 'link $i')));
+    }
+    return v;
+  }
 }

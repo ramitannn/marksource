@@ -51,7 +51,7 @@ class Sidebar extends StatelessWidget {
             _TopBar(state: state, expanded: expanded),
             if (expanded)
               _VaultHeader(
-                name: 'My vault',
+                name: state.vaultName,
                 noteCount: state.vault.notes.length,
               ),
             const SizedBox(height: 4),

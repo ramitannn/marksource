@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
+import 'package:zettel_app/platform/store.dart';
 
 enum Section { capture, inbox, sources, notes, drafts, search }
 
@@ -13,13 +15,94 @@ enum Section { capture, inbox, sources, notes, drafts, search }
 /// favourites, recent). Favourites and recent are UI state only for now and
 /// are not persisted.
 class AppState extends ChangeNotifier {
-  AppState(this.vault, {this.files = const SystemFileActions()}) {
-    _sub = vault.changes.listen((_) => notifyListeners());
+  /// [store] is null in tests and the headless script: the vault then lives
+  /// in memory only.
+  AppState(this.vault, {this.files = const SystemFileActions(), this.store}) {
+    _sub = vault.changes.listen((_) {
+      _save();
+      notifyListeners();
+    });
   }
 
   final Vault vault;
   final FileActions files;
+  final VaultStore? store;
   late final StreamSubscription<void> _sub;
+
+  // Saving
+
+  /// Last save failure, shown in the UI until a later save succeeds.
+  String? saveError;
+
+  /// Saves after every vault change. Writes are small and atomic, so there
+  /// is no debounce and nothing to lose on exit.
+  void _save() {
+    final s = store;
+    if (s == null) return;
+    try {
+      s.save(vault);
+      saveError = null;
+    } on FileSystemException catch (e) {
+      saveError = 'Could not save to ${s.vaultFile.path}: ${e.message}';
+    }
+  }
+
+  String get vaultName => store?.name ?? 'Vault';
+
+  /// Absolute path for a stored path (relative paths live in the vault).
+  String resolvePath(String path) => store?.resolve(path) ?? path;
+
+  /// Copies a picked file into the vault and returns the stored path. With
+  /// no store (tests), the original path is kept.
+  String importFile(String path) => store?.importFile(path) ?? path;
+
+  // Unsaved drafts (editor, promote view)
+
+  bool Function()? _draftIsDirty;
+  Object? _draftOwner;
+
+  /// Action held back because it would throw away unsaved text. The shell
+  /// shows a confirmation while this is set.
+  VoidCallback? pendingDiscard;
+
+  void registerDraft(Object owner, bool Function() isDirty) {
+    _draftOwner = owner;
+    _draftIsDirty = isDirty;
+  }
+
+  void unregisterDraft(Object owner) {
+    if (_draftOwner != owner) return;
+    _draftOwner = null;
+    _draftIsDirty = null;
+  }
+
+  void _dropDraft() {
+    _draftOwner = null;
+    _draftIsDirty = null;
+  }
+
+  /// True if [action] may run now. Otherwise parks it for confirmation.
+  bool _guard(VoidCallback action) {
+    if (_draftIsDirty?.call() ?? false) {
+      pendingDiscard = action;
+      notifyListeners();
+      return false;
+    }
+    return true;
+  }
+
+  void confirmDiscard() {
+    final action = pendingDiscard;
+    pendingDiscard = null;
+    _dropDraft();
+    action?.call();
+    notifyListeners();
+  }
+
+  void keepEditing() {
+    pendingDiscard = null;
+    notifyListeners();
+  }
 
   Section section = Section.capture;
   String? openNoteId;
@@ -116,13 +199,90 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Promotion
+
+  /// Note being promoted to a permanent note, if any. The Promote view
+  /// replaces the note pane body while this is set.
+  String? promotingNoteId;
+
+  static bool canPromote(Note n) =>
+      n.type == NoteType.fleeting || n.type == NoteType.literature;
+
+  void startPromote(String id) {
+    final n = vault.byId(id);
+    if (n == null || !canPromote(n)) return;
+    if (!_guard(() => startPromote(id))) return;
+    open(id);
+    promotingNoteId = id;
+    showGraph = false;
+    notifyListeners();
+  }
+
+  void cancelPromote() {
+    promotingNoteId = null;
+    notifyListeners();
+  }
+
+  /// Creates the permanent note (a new note; the source is untouched) and
+  /// opens it. Throws [VaultRuleError] if a method rule is broken.
+  Note promote(
+    String sourceId, {
+    required String title,
+    required String body,
+    required Map<String, String> linksTo,
+  }) {
+    final note = vault.promote(
+      sourceId,
+      title: title,
+      body: body,
+      linksTo: linksTo,
+    );
+    promotingNoteId = null;
+    _dropDraft(); // saved, so nothing to protect
+    open(note.id);
+    return note;
+  }
+
+  // Search
+
+  /// Current search text. `#word` searches keywords instead of text.
+  String searchQuery = '';
+
+  void setSearchQuery(String q) {
+    searchQuery = q;
+    notifyListeners();
+  }
+
+  /// Jumps to Search with [q] filled in, e.g. `#learning` from a keyword chip.
+  void searchFor(String q) {
+    searchQuery = q;
+    section = Section.search;
+    notifyListeners();
+  }
+
+  List<Note> searchResults() {
+    final q = searchQuery.trim();
+    if (q.startsWith('#')) return vault.byKeyword(q.substring(1));
+    return vault.search(q);
+  }
+
   // Sources and their PDFs
 
   /// Creates a reference note, attaches [pdfPath] if given, and opens it in
   /// Sources. Throws [VaultRuleError] (e.g. duplicate citation key).
+  /// The PDF is copied into the vault first, so a failed copy creates
+  /// nothing.
   Note addSource(Citation citation, {String? pdfPath}) {
+    // Same check the vault makes, done first so a duplicate copies nothing.
+    if (vault.findReference(citation.citationKey) != null) {
+      throw VaultRuleError(
+        'Reference ${citation.citationKey} already exists; '
+        'one source, one reference note',
+      );
+    }
+    final stored = pdfPath == null ? null : importFile(pdfPath);
     final ref = vault.addReference(citation);
-    if (pdfPath != null) vault.attachPdf(ref.id, pdfPath);
+    if (stored != null) vault.attachPdf(ref.id, stored);
     section = Section.sources;
     open(ref.id);
     return ref;
@@ -133,7 +293,7 @@ class AppState extends ChangeNotifier {
   Future<bool> pickAndAttachPdf(String referenceId) async {
     final path = await files.pickPdf();
     if (path == null) return false;
-    vault.attachPdf(referenceId, path);
+    vault.attachPdf(referenceId, importFile(path));
     return true;
   }
 
@@ -144,7 +304,10 @@ class AppState extends ChangeNotifier {
   void startEdit() {
     final note = openNote;
     if (note == null || !Vault.isEditable(note)) return;
+    if (editingNoteId == note.id) return;
+    if (!_guard(startEdit)) return;
     editingNoteId = note.id;
+    promotingNoteId = null;
     showGraph = false;
     notifyListeners();
   }
@@ -157,13 +320,18 @@ class AppState extends ChangeNotifier {
   /// Throws [VaultRuleError] if the edit breaks a rule; edit mode stays on.
   void saveEdit(String id, {String? title, required String body}) {
     vault.editNote(id, title: title, body: body);
+    _dropDraft();
     editingNoteId = null;
     notifyListeners();
   }
 
+  /// Opening another note leaves edit or promote mode; unsaved text there
+  /// is protected by [_guard].
   void open(String id) {
+    if (!_guard(() => open(id))) return;
     openNoteId = id;
     editingNoteId = null;
+    promotingNoteId = null;
     _recent
       ..remove(id)
       ..insert(0, id);
@@ -172,8 +340,10 @@ class AppState extends ChangeNotifier {
   }
 
   void closeNote() {
+    if (!_guard(closeNote)) return;
     openNoteId = null;
     editingNoteId = null;
+    promotingNoteId = null;
     notifyListeners();
   }
 

@@ -34,13 +34,13 @@ Run from `zettel_app/`.
 
 ```
 lib/
-  main.dart            app entry, seeds demo vault
+  main.dart            app entry: loads the vault from disk, or shows LoadErrorApp
   app_state.dart       ChangeNotifier around Vault + view state (section, open note, edit mode, pane sizes)
   core/                pure Dart: no Flutter or material_ui imports, ever
     vault.dart         Note, Link, Citation, Vault (all method rules)
-    demo_data.dart     sample notes until persistence lands
   platform/
-    files.dart         FileActions: PDF picker (file_selector), open in system app; faked in tests
+    files.dart         FileActions: PDF/image picker (file_selector), open in system app; faked in tests
+    store.dart         VaultStore: vault.json load/save (atomic, .bak), import files into files/
   ui/
     theme.dart         Palette, TextStyles, buildTheme
     format.dart        note labels (Markdown stripped), type icons/names, dates
@@ -69,13 +69,52 @@ State: `Vault` emits on a plain Dart `Stream<void> changes` after every successf
 
 Rule enforcement: a rule violation throws `VaultRuleError`. Internal link reasons `Vault.reasonCites` (literature -> reference) and `Vault.reasonDerivedFrom` (permanent -> source) carry meaning: the inbox treats a fleeting note with a derived-from backlink as processed, and `literatureFor` relies on cites links. Reference notes hold their bibliographic fields in `Note.citation`; duplicates are detected by citation key.
 
-Persistence (initial): serialise both lists to one JSON file per vault, write on change, load on launch. Sync across devices is undecided and must be agreed before storage gets more complex (iOS cannot share a plain folder like desktop).
+Persistence: the vault is a folder, by default `~/Documents/Zettel` (`VaultStore.defaultDir`): `vault.json` (format documented above `Vault.toJson`; `format`/`version` fields, bump the version on any breaking change and keep loading old versions) plus `files/` for imported PDFs and images, referenced by vault-relative paths (`files/x.pdf`) and resolved through `AppState.resolvePath`. `AppState` saves after every vault change (atomic temp-file rename, previous version kept as `vault.json.bak`); a save failure shows a banner, it does not crash. A file that fails to load (`VaultFormatError`) shows `LoadErrorApp` and is never overwritten. Tests and `bin/try_vault.dart` run with no store (in memory). There is no demo data any more; first launch starts empty. Sync across devices is undecided and must be agreed before storage gets more complex (iOS cannot share a plain folder like desktop, and `defaultDir` has no iOS answer yet).
+
+Unsaved drafts: `NoteEditor` and `PromoteView` register a dirty check with `AppState.registerDraft`. `open`, `closeNote`, `startEdit` and `startPromote` go through `_guard`, which parks the action in `pendingDiscard` when there is unsaved text; the shell then shows a Discard / Keep editing prompt. Explicit Cancel and Esc discard without asking.
 
 Core lookups the app must answer: outgoing links, backlinks, notes by keyword, full-text search, unprocessed fleeting notes.
 
-## Screens (planned)
+## Key features
 
-Capture (default/first screen), Inbox, Source (reference + its literature notes), Promote (original vs rewrite side by side, link picker with reason field, save disabled until a link exists), Note view (body, links, backlinks, all tappable), Draft builder (reorderable list + export).
+What the app does today. Keep this list current: whenever a feature is added, changed or removed, update this section in the same change.
+
+Capture and inbox
+- Capture screen (opens first): type a thought, Ctrl+Enter saves it as a fleeting note. Ctrl+N jumps here from anywhere.
+- Inbox: fleeting notes oldest first, count badge in the sidebar, Promote or Discard on each row.
+
+Sources
+- Add source dialog: author, title, year, type, citation key (suggested from surname + year); duplicate keys refused.
+- Source PDF: optional on add, or attach later; copied into the vault; open in the system PDF app, replace, remove; warns if the file is missing.
+- Write literature note from a source; it cites the source automatically.
+
+Promote
+- Promote view: original beside a blank rewrite, link picker with a reason per link, Save blocked with the reason shown until there is a rewrite and at least one reasoned link. Creates a new permanent note; the source leaves the inbox.
+
+Notes and links
+- Note pane: Markdown reading view, type and dates, links shown reason first, backlinks, everything clickable.
+- Add link dialog on permanent and literature notes, reason required per link. Fleeting notes are never offered as link targets.
+- Local graph of the open note (1 or 2 links out): hover highlights neighbours, drag nodes, click to open.
+- Favourites and recent notes in the sidebar (not saved between runs).
+
+Editing
+- Markdown editor for fleeting, literature and permanent notes (not references): toolbar for bold, italic, heading, list, quote, code and image; live preview beside or below; Ctrl+E edit, Ctrl+S save, Esc cancel, Ctrl+B and Ctrl+I.
+- Images inserted from a file are copied into the vault; a missing image shows a placeholder.
+- Unsaved-text guard: leaving an edit or promotion with typed text asks Discard or Keep editing.
+
+Retrieval
+- Keywords on every note: add (commas for several), remove, click one to list every note with it.
+- Search: full text, or `#word` for keywords. Ctrl+K.
+
+Storage
+- Auto-save after every change to `Documents/Zettel/vault.json` (open JSON format), atomic write, previous version in `vault.json.bak`; attachments in `files/`.
+- Unreadable vault file: error screen, file left untouched. Failed save: banner, no crash.
+
+Layout
+- Grey-dark theme; serif for reading and writing, sans for the interface.
+- Drag to resize sidebar, list and editor/preview split; double-click a seam to reset; the sidebar folds to icons when dragged narrow or with Ctrl+.
+
+Not built yet: Draft builder (reassemble), in-app PDF viewer, pasting or dragging images in, sync, iOS, Folgezettel ids, resurfacing forgotten notes.
 
 ## Market gaps (product context)
 
@@ -91,19 +130,19 @@ What existing apps get wrong, and therefore what this app is for. Use these to j
 ## Build order
 
 1. `Note`, `Link`, `Vault` in `lib/core/vault.dart`, tested headless via `bin/try_vault.dart`. (Done)
-2. Capture screen + Inbox.
-3. Note view with links and backlinks.
-4. Reference and literature notes, then Promote screen.
-5. Keyword search, then Draft builder.
-6. JSON persistence, then sync decision.
+2. Capture screen + Inbox. (Done)
+3. Note view with links and backlinks. (Done)
+4. Reference and literature notes, then Promote screen. (Done)
+5. Keyword search, then Draft builder. (Keyword search done; Draft builder not built)
+6. JSON persistence, then sync decision. (Persistence done; sync undecided)
 
-Current state: step 1 is done. The desktop shell works: capture, inbox (with discard), sources, notes and search; Drafts is a placeholder; Promote is not built. Favourites and recent are UI-only state in `AppState`, not persisted. The local graph (`ui/note/local_graph.dart`) is a hand-rolled force-directed `CustomPainter` of the open note's 1- or 2-link neighbourhood, no package. Pane sizes (sidebar, list, editor/preview split) live in `AppState` and change by dragging `ResizeHandle` seams, overlaid via `Stack` so they take no layout space; the note pane keeps a 380px minimum; dragging the sidebar below 130px folds it to icons. Nothing is persisted yet.
+Current state: steps 1-4 and keyword search are done. Capture, inbox (promote or discard), sources (add source, PDF, write literature note), notes, search (`#word` searches keywords) all work; Drafts is a placeholder. Promote (`ui/note/promote_view.dart`) replaces the note pane body: original beside a blank rewrite (nothing copied across, on purpose), `LinkPicker` below, Save disabled with a stated reason until the body is written and there is at least one link with a reason. `LinkPicker` (`ui/note/link_picker.dart`) is shared with the "Add link" dialog on permanent and literature notes; it never offers fleeting notes as targets. Keywords are edited inline on every note (`ui/note/keyword_editor.dart`); clicking a chip searches `#keyword`. Favourites, recent and pane sizes are UI-only state in `AppState`, not saved. The local graph (`ui/note/local_graph.dart`) is a hand-rolled force-directed `CustomPainter` of the open note's 1- or 2-link neighbourhood, no package. Pane sizes (sidebar, list, editor/preview split) live in `AppState` and change by dragging `ResizeHandle` seams, overlaid via `Stack` so they take no layout space; the note pane keeps a 380px minimum; dragging the sidebar below 130px folds it to icons.
 
 Markdown: note bodies are Markdown. Fleeting, literature and permanent notes can be edited in place via `Vault.editNote` (reference notes cannot; fleeting notes never get a title); promotion still always creates a new note. `[[...]]` in a body is plain text and never creates a `Link`: links only come from the link picker, with a reason. Editor is `lib/ui/note/note_editor.dart` (source editing, toolbar, live preview side by side at 760px or wider, stacked below that); rendering is `lib/ui/note/markdown.dart` via `flutter_markdown_plus` (approved dependency). That package still imports the SDK's deprecated `package:flutter/material.dart`, a separate copy of Material that cannot see the `material_ui` theme, so `MarkdownView` wraps it in that library's own dark `Theme` plus a full style sheet, and uses `material_ui`'s `SelectionArea` instead of the package's `selectable` mode. Check this when upgrading Flutter or the package. `NoteLabel.label` strips Markdown for list and sidebar titles.
 
-Images: the editor's image button inserts `![name](file:///...)` via `imageMarkdown` (file URIs, because raw Windows paths like `C:\x.png` break the Markdown parser). `NoteImage` in `ui/note/markdown.dart` replaces the package's image builder, which renders nothing for a missing file; ours shows "Image not found". Images are referenced in place, not copied. Paste-from-clipboard and drag-and-drop are deferred until persistence gives the vault a folder to store them in (both need a new package; ask first).
+Images: the editor's image button inserts `![name](file:///...)` via `imageMarkdown` (file URIs, because raw Windows paths like `C:\x.png` break the Markdown parser). `NoteImage` in `ui/note/markdown.dart` replaces the package's image builder, which renders nothing for a missing file; ours shows "Image not found". Picked images are copied into the vault (`AppState.importFile`) and inserted with a vault-relative path; images inserted before persistence keep their absolute file URI. Paste-from-clipboard and drag-and-drop are not built (both need a new package; ask first).
 
-Source PDFs: a reference note can hold one PDF (`Vault.attachPdf`/`detachPdf`; reference notes only, `.pdf` only). Sources has an "Add source" dialog (PDF optional, title from file name, citation key suggested from author surname + year). For now only the original file's path is stored and PDFs open in the system's default app; at persistence (step 6) the file should be copied into the vault folder. In-app viewing is planned with `pdfrx` 3.x (uses `material_ui`, so no theme workaround), deferred until 3.0.3 is at least two weeks old (about 6 December 2026); do not add it before then without asking. `file_selector` (approved) is a native plugin, so Windows builds need Developer Mode on (`start ms-settings:developers`); `flutter test` and `flutter analyze` work without it.
+Source PDFs: a reference note can hold one PDF (`Vault.attachPdf`/`detachPdf`; reference notes only, `.pdf` only). Sources has an "Add source" dialog (PDF optional, title from file name, citation key suggested from author surname + year). The PDF is copied into the vault's `files/` folder and opens in the system's default app. In-app viewing is planned with `pdfrx` 3.x (uses `material_ui`, so no theme workaround), deferred until 3.0.3 is at least two weeks old (about 6 December 2026); do not add it before then without asking. `file_selector` (approved) is a native plugin, so Windows builds need Developer Mode on (`start ms-settings:developers`); `flutter test` and `flutter analyze` work without it.
 
 Toolchain quirks: widgets are imported from `package:material_ui/material_ui.dart` (a pubspec dependency), not `package:flutter/material.dart`. Keep using that. The template also uses Dart dot shorthands (`.fromSeed(...)`, `.center`); the SDK constraint `^3.14.0` allows them.
 
@@ -122,3 +161,4 @@ Toolchain quirks: widgets are imported from `package:material_ui/material_ui.dar
 - Before adding any package, API or service, research options and present them with a recommendation and trade-offs. Do not add dependencies until approved.
 - Flag missing context, unverified assumptions and risky trade-offs before editing.
 - Push back if a change would weaken the method rules above.
+- Keep the Key features section current in the same change that adds, changes or removes a feature.

@@ -130,6 +130,20 @@ class Shell extends StatelessWidget {
                             onReset: state.resetListWidth,
                           ),
                         ),
+                      if (state.saveError != null)
+                        Positioned(
+                          left: sideW + 16,
+                          right: 16,
+                          bottom: 16,
+                          child: _SaveErrorBanner(message: state.saveError!),
+                        ),
+                      if (state.pendingDiscard != null) ...[
+                        const ModalBarrier(
+                          dismissible: false,
+                          color: Color(0x99000000),
+                        ),
+                        Center(child: _DiscardPrompt(state: state)),
+                      ],
                     ],
                   );
                 },
@@ -152,6 +166,7 @@ class Shell extends StatelessWidget {
         notes: vault.inbox(),
         empty: 'Inbox is empty. Press Ctrl+N to capture a thought.',
         onDiscard: vault.discard,
+        showPromote: true,
       ),
       Section.sources => ListPage(
         state: state,
@@ -180,5 +195,78 @@ class Shell extends StatelessWidget {
       ),
       Section.search => SearchPage(state: state),
     };
+  }
+}
+
+/// Shown when leaving an edit or promotion would throw away typed text.
+class _DiscardPrompt extends StatelessWidget {
+  const _DiscardPrompt({required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): state.keepEditing,
+      },
+      child: Focus(
+        autofocus: true,
+        child: AlertDialog(
+          key: const Key('discard-prompt'),
+          backgroundColor: Palette.paper,
+          title: const Text(
+            'Discard your changes?',
+            style: TextStyles.pageTitle,
+          ),
+          content: const Text(
+            'You have unsaved text. Leaving now throws it away.',
+            style: TextStyles.body,
+          ),
+          actions: [
+            TextButton(
+              key: const Key('discard-confirm'),
+              onPressed: state.confirmDiscard,
+              style: TextButton.styleFrom(foregroundColor: Palette.muted),
+              child: const Text('Discard'),
+            ),
+            FilledButton(
+              key: const Key('discard-keep'),
+              onPressed: state.keepEditing,
+              child: const Text('Keep editing'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SaveErrorBanner extends StatelessWidget {
+  const _SaveErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFF4A2A26),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            const Icon(Icons.error_outline, size: 18, color: Color(0xFFE08A7A)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '$message Your latest changes are not saved yet.',
+                style: const TextStyle(color: Palette.text, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

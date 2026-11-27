@@ -1,3 +1,5 @@
+import 'dart:io' show FileSystemException;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,7 +37,18 @@ class _NoteEditorState extends State<NoteEditor> {
   bool get _hasTitle => widget.note.type != NoteType.fleeting;
 
   @override
+  void initState() {
+    super.initState();
+    widget.state.registerDraft(this, _isDirty);
+  }
+
+  bool _isDirty() =>
+      _body.text != widget.note.body ||
+      (_hasTitle && _title.text.trim() != widget.note.title);
+
+  @override
   void dispose() {
+    widget.state.unregisterDraft(this);
     _title.dispose();
     _body.dispose();
     _bodyFocus.dispose();
@@ -86,7 +99,14 @@ class _NoteEditorState extends State<NoteEditor> {
     final end = v.selection.isValid ? v.selection.end : text.length;
     final before = start == 0 || text[start - 1] == '\n' ? '' : '\n';
     final after = end == text.length || text[end] == '\n' ? '' : '\n';
-    final insert = '$before${imageMarkdown(path)}$after';
+    final String stored;
+    try {
+      stored = widget.state.importFile(path);
+    } on FileSystemException catch (e) {
+      setState(() => _error = 'Could not copy the image: ${e.message}');
+      return;
+    }
+    final insert = '$before${imageMarkdown(stored)}$after';
     _body.value = TextEditingValue(
       text: text.replaceRange(start, end, insert),
       selection: TextSelection.collapsed(offset: start + insert.length),
@@ -170,7 +190,7 @@ class _NoteEditorState extends State<NoteEditor> {
                   'Preview appears as you type.',
                   style: TextStyles.body,
                 )
-              : MarkdownView(value.text),
+              : MarkdownView(value.text, resolvePath: widget.state.resolvePath),
         ),
       ),
     );

@@ -74,9 +74,12 @@ final _fallbackTheme = fm.ThemeData(
 /// Renders a note body as Markdown. Selection comes from the surrounding
 /// [SelectionArea] (material_ui), not the package's own selectable mode.
 class MarkdownView extends StatelessWidget {
-  const MarkdownView(this.data, {super.key});
+  const MarkdownView(this.data, {super.key, this.resolvePath});
 
   final String data;
+
+  /// Turns a stored relative path (`files/x.png`) into an absolute one.
+  final String Function(String)? resolvePath;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +89,8 @@ class MarkdownView extends StatelessWidget {
         child: MarkdownBody(
           data: data,
           styleSheet: _sheet,
-          imageBuilder: (uri, title, alt) => NoteImage(uri: uri, alt: alt),
+          imageBuilder: (uri, title, alt) =>
+              NoteImage(uri: uri, alt: alt, resolvePath: resolvePath),
         ),
       ),
     );
@@ -96,10 +100,11 @@ class MarkdownView extends StatelessWidget {
 /// Image inside a note. Replaces the package default, which shows nothing at
 /// all for a missing file; here a missing or unreadable image says so.
 class NoteImage extends StatelessWidget {
-  const NoteImage({super.key, required this.uri, this.alt});
+  const NoteImage({super.key, required this.uri, this.alt, this.resolvePath});
 
   final Uri uri;
   final String? alt;
+  final String Function(String)? resolvePath;
 
   static const _maxHeight = 480.0;
 
@@ -115,7 +120,13 @@ class NoteImage extends StatelessWidget {
     } else {
       final File file;
       try {
-        file = File.fromUri(uri.hasScheme ? uri : Uri.file(uri.path));
+        if (uri.hasScheme) {
+          file = File.fromUri(uri);
+        } else {
+          // Relative: an image imported into the vault (files/x.png).
+          final rel = Uri.decodeFull(uri.path);
+          file = File(resolvePath?.call(rel) ?? rel);
+        }
       } catch (_) {
         return _missing();
       }

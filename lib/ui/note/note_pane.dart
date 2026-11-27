@@ -3,7 +3,10 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/note/keyword_editor.dart';
 import 'package:zettel_app/ui/note/local_graph.dart';
+import 'package:zettel_app/ui/note/note_dialogs.dart';
+import 'package:zettel_app/ui/note/promote_view.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
 import 'package:zettel_app/ui/note/note_editor.dart';
 
@@ -21,6 +24,15 @@ class NotePane extends StatelessWidget {
     final fav = state.isFavourite(note.id);
     final c = note.citation;
     final editing = state.editingNoteId == note.id;
+    final promoting = state.promotingNoteId == note.id;
+    final busy = editing || promoting;
+    final canLink =
+        note.type == NoteType.permanent || note.type == NoteType.literature;
+    final smallButton = TextButton.styleFrom(
+      foregroundColor: Palette.muted,
+      visualDensity: VisualDensity.compact,
+      textStyle: const TextStyle(fontSize: 12.5),
+    );
 
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(40, 14, 24, 0),
@@ -37,14 +49,21 @@ class NotePane extends StatelessWidget {
               style: TextStyles.body,
             ),
           ),
-          if (!editing && Vault.isEditable(note))
+          if (!busy && AppState.canPromote(note))
+            IconButton(
+              key: const Key('promote-note'),
+              tooltip: 'Promote to permanent note',
+              icon: const Icon(Icons.upgrade, size: 20),
+              onPressed: () => state.startPromote(note.id),
+            ),
+          if (!busy && Vault.isEditable(note))
             IconButton(
               key: const Key('edit-note'),
               tooltip: 'Edit (Ctrl+E)',
               icon: const Icon(Icons.edit_outlined, size: 20),
               onPressed: state.startEdit,
             ),
-          if (state.showGraph && !editing) ...[
+          if (state.showGraph && !busy) ...[
             SegmentedButton<int>(
               showSelectedIcon: false,
               style: SegmentedButton.styleFrom(
@@ -64,7 +83,7 @@ class NotePane extends StatelessWidget {
             ),
             const SizedBox(width: 8),
           ],
-          if (!editing)
+          if (!busy)
             IconButton(
               key: const Key('toggle-graph'),
               tooltip: state.showGraph ? 'Show note' : 'Show local graph',
@@ -122,25 +141,42 @@ class NotePane extends StatelessWidget {
                 if (note.type == NoteType.reference) ...[
                   const SizedBox(height: 16),
                   SourcePdf(state: state, note: note),
-                ],
-                if (note.body.isNotEmpty) MarkdownView(note.body),
-                if (note.keywords.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final k in note.keywords)
-                        Chip(
-                          label: Text(k),
-                          visualDensity: VisualDensity.compact,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                        ),
-                    ],
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      key: const Key('write-literature'),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (_) =>
+                            LiteratureDialog(state: state, reference: note),
+                      ),
+                      icon: const Icon(Icons.format_quote_outlined, size: 18),
+                      label: const Text('Write literature note'),
+                    ),
                   ),
                 ],
-                _SectionTitle('Links', outgoing.length),
+                if (note.body.isNotEmpty)
+                  MarkdownView(note.body, resolvePath: state.resolvePath),
+                const SizedBox(height: 18),
+                KeywordEditor(state: state, note: note),
+                _SectionTitle(
+                  'Links',
+                  outgoing.length,
+                  action: canLink
+                      ? TextButton.icon(
+                          key: const Key('add-link'),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) =>
+                                AddLinksDialog(state: state, note: note),
+                          ),
+                          style: smallButton,
+                          icon: const Icon(Icons.add_link, size: 16),
+                          label: const Text('Add link'),
+                        )
+                      : null,
+                ),
                 if (outgoing.isEmpty) const _Muted('No links yet.'),
                 for (final l in outgoing)
                   _LinkItem(
@@ -168,7 +204,13 @@ class NotePane extends StatelessWidget {
       children: [
         header,
         Expanded(
-          child: editing
+          child: promoting
+              ? PromoteView(
+                  key: ValueKey('promote-${note.id}'),
+                  state: state,
+                  source: note,
+                )
+              : editing
               ? NoteEditor(
                   key: ValueKey('edit-${note.id}'),
                   state: state,
@@ -261,14 +303,15 @@ class _LinkItem extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text, this.count);
+  const _SectionTitle(this.text, this.count, {this.action});
 
   final String text;
   final int count;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 36, bottom: 10),
+    padding: EdgeInsets.only(top: action == null ? 36 : 28, bottom: 10),
     child: Row(
       children: [
         Text(text, style: TextStyles.groupLabel.copyWith(fontSize: 13)),
@@ -276,6 +319,7 @@ class _SectionTitle extends StatelessWidget {
           const SizedBox(width: 6),
           Text('$count', style: TextStyles.meta),
         ],
+        if (action != null) ...[const Spacer(), action!],
       ],
     ),
   );
@@ -318,7 +362,8 @@ class SourcePdf extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = note.pdfPath;
     final files = state.files;
-    final missing = path != null && !files.exists(path);
+    final full = path == null ? null : state.resolvePath(path);
+    final missing = full != null && !files.exists(full);
     final buttonStyle = TextButton.styleFrom(
       foregroundColor: Palette.muted,
       visualDensity: VisualDensity.compact,
@@ -374,7 +419,7 @@ class SourcePdf extends StatelessWidget {
           if (!missing && files.canOpenExternally)
             TextButton(
               key: const Key('open-pdf'),
-              onPressed: () => files.open(path),
+              onPressed: () => files.open(full!),
               child: const Text('Open'),
             ),
           TextButton(

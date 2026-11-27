@@ -1,3 +1,5 @@
+import 'dart:io' show FileSystemException;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
@@ -99,6 +101,8 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
       Navigator.of(context).pop();
     } on VaultRuleError catch (e) {
       setState(() => _error = e.message);
+    } on FileSystemException catch (e) {
+      setState(() => _error = 'Could not copy the PDF: ${e.message}');
     }
   }
 
