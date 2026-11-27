@@ -1,0 +1,184 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/note/note_pane.dart';
+import 'package:zettel_app/ui/pages/add_source_dialog.dart';
+import 'package:zettel_app/ui/pages/capture_page.dart';
+import 'package:zettel_app/ui/pages/list_page.dart';
+import 'package:zettel_app/ui/pages/placeholder_page.dart';
+import 'package:zettel_app/ui/pages/search_page.dart';
+import 'package:zettel_app/ui/sidebar.dart';
+import 'package:zettel_app/ui/widgets/resize_handle.dart';
+
+/// Desktop layout: sidebar | section page | reading pane.
+class Shell extends StatelessWidget {
+  const Shell({super.key, required this.state});
+
+  final AppState state;
+
+  static const _listSections = {
+    Section.inbox,
+    Section.sources,
+    Section.notes,
+    Section.search,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final note = state.openNote;
+        final showPane = note != null || _listSections.contains(state.section);
+        // GlobalObjectKey keeps page state (a half-typed capture, a search
+        // query) when the layout switches between full width and list width.
+        final page = KeyedSubtree(
+          key: GlobalObjectKey(state.section),
+          child: _page(),
+        );
+
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+                state.select(Section.capture),
+            const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+                state.select(Section.search),
+            const SingleActivator(LogicalKeyboardKey.backslash, control: true):
+                state.toggleSidebar,
+            const SingleActivator(LogicalKeyboardKey.keyE, control: true):
+                state.startEdit,
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final sideW = state.sidebarExpanded
+                      ? state.sidebarWidth
+                      : Sidebar.collapsedWidth;
+                  // Keep at least this much for the note pane.
+                  const notePaneMin = 380.0;
+                  final maxList = math.max(
+                    AppState.listWidthMin,
+                    constraints.maxWidth - sideW - notePaneMin,
+                  );
+                  final listW = math.min(state.listWidth, maxList);
+
+                  final row = Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Sidebar(state: state),
+                      if (showPane) ...[
+                        SizedBox(width: listW, child: page),
+                        const VerticalDivider(
+                          width: 1,
+                          thickness: 1,
+                          color: Palette.border,
+                        ),
+                        Expanded(
+                          child: ColoredBox(
+                            color: Palette.paper,
+                            child: note != null
+                                ? NotePane(
+                                    key: ValueKey(note.id),
+                                    state: state,
+                                    note: note,
+                                  )
+                                : const EmptyPane(),
+                          ),
+                        ),
+                      ] else
+                        Expanded(child: page),
+                    ],
+                  );
+
+                  // Handles sit over the seams so they take no layout space.
+                  return Stack(
+                    children: [
+                      Positioned.fill(child: row),
+                      // Present when collapsed too: drag the icon strip
+                      // wider to open it.
+                      Positioned(
+                        left: sideW - 4,
+                        top: 0,
+                        bottom: 0,
+                        width: 8,
+                        child: ResizeHandle(
+                          key: const Key('resize-sidebar'),
+                          onDrag: state.resizeSidebar,
+                          onStart: () =>
+                              state.startSidebarDrag(currentWidth: sideW),
+                          onEnd: () => state.setResizing(false),
+                          onReset: state.resetSidebarWidth,
+                        ),
+                      ),
+                      if (showPane)
+                        Positioned(
+                          left: sideW + listW - 4,
+                          top: 0,
+                          bottom: 0,
+                          width: 8,
+                          child: ResizeHandle(
+                            key: const Key('resize-list'),
+                            onDrag: (dx) => state.resizeList(dx, max: maxList),
+                            onStart: () => state.setResizing(true),
+                            onEnd: () => state.setResizing(false),
+                            onReset: state.resetListWidth,
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _page() {
+    final vault = state.vault;
+    return switch (state.section) {
+      Section.capture => CapturePage(state: state),
+      Section.inbox => ListPage(
+        state: state,
+        title: 'Inbox',
+        subtitle: 'Oldest first. Promote each note or discard it.',
+        notes: vault.inbox(),
+        empty: 'Inbox is empty. Press Ctrl+N to capture a thought.',
+        onDiscard: vault.discard,
+      ),
+      Section.sources => ListPage(
+        state: state,
+        title: 'Sources',
+        subtitle: 'One reference per book, article or talk.',
+        notes: vault.notes.where((n) => n.type == NoteType.reference).toList(),
+        empty: 'No sources yet. Add one, with its PDF if you have it.',
+        action: AddSourceButton(state: state),
+      ),
+      Section.notes => ListPage(
+        state: state,
+        title: 'Notes',
+        subtitle: 'Permanent and literature notes.',
+        notes: vault.notes
+            .where(
+              (n) =>
+                  n.type == NoteType.permanent || n.type == NoteType.literature,
+            )
+            .toList(),
+        empty: 'No notes yet. Promote something from the inbox.',
+      ),
+      Section.drafts => const PlaceholderPage(
+        title: 'Drafts',
+        subtitle: 'Pick a starting note, gather what it links to, and arrange it into a draft.',
+        text: 'Not built yet.',
+      ),
+      Section.search => SearchPage(state: state),
+    };
+  }
+}
