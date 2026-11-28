@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
 
@@ -8,7 +9,7 @@ import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
 import 'package:zettel_app/platform/store.dart';
 
-enum Section { capture, inbox, sources, notes, graph, drafts, search }
+enum Section { capture, inbox, sources, notes, graph, drafts, search, settings }
 
 /// UI-side wrapper around [Vault]. Re-broadcasts vault changes as a
 /// ChangeNotifier and holds view state (current section, open note,
@@ -74,11 +75,27 @@ class AppState extends ChangeNotifier {
     if (_draftOwner != owner) return;
     _draftOwner = null;
     _draftIsDirty = null;
+    _lastDirty = false; // no notify: this runs during widget disposal
   }
 
   void _dropDraft() {
     _draftOwner = null;
     _draftIsDirty = null;
+    _lastDirty = false;
+  }
+
+  /// True while the editor or promote view holds unsaved text. Shown as a
+  /// dot in the title bar.
+  bool get hasUnsavedText => _draftIsDirty?.call() ?? false;
+  bool _lastDirty = false;
+
+  /// Called by draft owners on every keystroke. Notifies only when the
+  /// unsaved state flips, so typing does not rebuild the app.
+  void draftEdited() {
+    final dirty = hasUnsavedText;
+    if (dirty == _lastDirty) return;
+    _lastDirty = dirty;
+    notifyListeners();
   }
 
   /// True if [action] may run now. Otherwise parks it for confirmation.
@@ -89,6 +106,11 @@ class AppState extends ChangeNotifier {
       return false;
     }
     return true;
+  }
+
+  /// Runs [action] now, or after Discard if there is unsaved text.
+  void runGuarded(VoidCallback action) {
+    if (_guard(action)) action();
   }
 
   void confirmDiscard() {
@@ -107,6 +129,32 @@ class AppState extends ChangeNotifier {
   Section section = Section.capture;
   String? openNoteId;
   bool sidebarExpanded = true;
+
+  /// True when the native title bar is hidden and the app draws its own
+  /// (set by main on Windows). Off in tests unless a test turns it on.
+  bool customTitleBar = false;
+
+  /// Whether the list pane shows beside an open note. Hiding it gives the
+  /// note more room; with no note open the list always shows.
+  bool listVisible = true;
+
+  void toggleList() {
+    listVisible = !listVisible;
+    notifyListeners();
+  }
+
+  Section _sectionBeforeGraph = Section.notes;
+
+  /// Title bar's graph button: into the Graph section, or back out of it.
+  void toggleGraphSection() {
+    if (section == Section.graph) {
+      section = _sectionBeforeGraph;
+    } else {
+      _sectionBeforeGraph = section;
+      section = Section.graph;
+    }
+    notifyListeners();
+  }
 
   // Pane sizes, adjustable by dragging the seams. Not persisted yet.
   static const sidebarWidthDefault = 240.0;
@@ -424,6 +472,142 @@ class AppState extends ChangeNotifier {
   void setGraphDepth(int depth) {
     graphDepth = depth;
     notifyListeners();
+  }
+
+  // Settings: preferences that survive a restart, saved to settings.json
+  // beside the vault (not inside vault.json).
+
+  /// Reading and editing text size, as a scale on the default.
+  static const readingScales = [
+    (0.9, 'Small'),
+    (1.0, 'Default'),
+    (1.15, 'Large'),
+    (1.3, 'Larger'),
+  ];
+  double readingScale = 1.0;
+
+  /// Section shown when the app starts.
+  static const startSections = [
+    Section.capture,
+    Section.inbox,
+    Section.notes,
+    Section.graph,
+  ];
+  Section startSection = Section.capture;
+
+  void setReadingScale(double v) {
+    readingScale = v;
+    notifyListeners();
+  }
+
+  void setStartSection(Section s) {
+    startSection = s;
+    notifyListeners();
+  }
+
+  /// Pane sizes and visibility back to their defaults.
+  void resetLayout() {
+    sidebarWidth = sidebarWidthDefault;
+    sidebarExpanded = true;
+    listWidth = listWidthDefault;
+    listVisible = true;
+    editorSplit = editorSplitDefault;
+    graphPaneWidth = graphPaneWidthDefault;
+    notifyListeners();
+  }
+
+  Map<String, Object?> settingsToJson() => {
+    'version': 1,
+    'readingScale': readingScale,
+    'startSection': startSection.name,
+    'sidebarWidth': sidebarWidth,
+    'sidebarExpanded': sidebarExpanded,
+    'listWidth': listWidth,
+    'listVisible': listVisible,
+    'editorSplit': editorSplit,
+    'graphPaneWidth': graphPaneWidth,
+    'graphDepth': graphDepth,
+    'graphTypes': [for (final t in graphTypes) t.name],
+    'graphShowUnlinked': graphShowUnlinked,
+    'favourites': _favourites,
+    'recent': _recent,
+  };
+
+  /// Applies saved settings. Lenient: anything missing or malformed keeps
+  /// its default. Opens the start section.
+  void applySettings(Map<String, Object?> json) {
+    double? number(String k) =>
+        (json[k] is num) ? (json[k] as num).toDouble() : null;
+    bool? flag(String k) => json[k] is bool ? json[k] as bool : null;
+    List<String> strings(String k) =>
+        json[k] is List ? (json[k] as List).whereType<String>().toList() : [];
+
+    final scale = number('readingScale');
+    if (scale != null && readingScales.any((r) => r.$1 == scale)) {
+      readingScale = scale;
+    }
+    startSection =
+        startSections
+            .where((s) => s.name == json['startSection'])
+            .firstOrNull ??
+        startSection;
+    section = startSection;
+    sidebarWidth = (number('sidebarWidth') ?? sidebarWidth).clamp(
+      sidebarWidthMin,
+      sidebarWidthMax,
+    );
+    sidebarExpanded = flag('sidebarExpanded') ?? sidebarExpanded;
+    listWidth = math.max(number('listWidth') ?? listWidth, listWidthMin);
+    listVisible = flag('listVisible') ?? listVisible;
+    editorSplit = (number('editorSplit') ?? editorSplit).clamp(0.2, 0.8);
+    graphPaneWidth = math.max(
+      number('graphPaneWidth') ?? graphPaneWidth,
+      graphPaneWidthMin,
+    );
+    final depth = json['graphDepth'];
+    if (depth == 1 || depth == 2) graphDepth = depth as int;
+    if (json['graphTypes'] is List) {
+      graphTypes
+        ..clear()
+        ..addAll(
+          NoteType.values.where((t) => strings('graphTypes').contains(t.name)),
+        );
+    }
+    graphShowUnlinked = flag('graphShowUnlinked') ?? graphShowUnlinked;
+    _favourites
+      ..clear()
+      ..addAll(strings('favourites').where((id) => vault.byId(id) != null));
+    _recent
+      ..clear()
+      ..addAll(
+        strings('recent')
+            .where((id) => vault.byId(id) != null)
+            .take(_recentLimit),
+      );
+    _lastSettings = jsonEncode(settingsToJson());
+  }
+
+  String? _lastSettings;
+
+  /// Every change notifies; settings are written only when they differ from
+  /// the last write, and not mid-drag (the drag's end writes once).
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    _saveSettings();
+  }
+
+  void _saveSettings() {
+    final s = store;
+    if (s == null || resizing) return;
+    final text = jsonEncode(settingsToJson());
+    if (text == _lastSettings) return;
+    try {
+      s.saveSettings(settingsToJson());
+      _lastSettings = text;
+    } on FileSystemException {
+      // Preferences only; the next change tries again.
+    }
   }
 
   @override

@@ -121,7 +121,14 @@ class KeywordColours extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = state.vault;
-    final keywords = vault.allKeywords;
+    // One pass over the notes for every count, not one per keyword.
+    final counts = <String, int>{};
+    for (final n in vault.notes) {
+      for (final k in n.keywords) {
+        counts[k] = (counts[k] ?? 0) + 1;
+      }
+    }
+    final keywords = counts.keys.toList()..sort();
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 14, 8, 14),
       children: [
@@ -169,7 +176,7 @@ class KeywordColours extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${vault.byKeyword(k).length}',
+                      '${counts[k]}',
                       style: TextStyles.meta,
                     ),
                   ],

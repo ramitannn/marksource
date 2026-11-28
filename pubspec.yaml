@@ -37,6 +37,13 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_markdown_plus: ^1.0.12
   file_selector: ^1.1.0
+  # Custom title bar. Pinned: only versions at least two weeks old. Move to
+  # window_manager 0.7.1 / nativeapi 0.6.2 after 6 December 2026.
+  window_manager: 0.7.0
+  # window_manager's native core, pinned for the same reason (not imported).
+  nativeapi: 0.6.1
+  nativeapi_flutter: 0.6.1
+  cnativeapi: 0.6.1
 
 dev_dependencies:
   flutter_test:

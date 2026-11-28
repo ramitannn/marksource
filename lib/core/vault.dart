@@ -2,6 +2,7 @@
 // file can be exercised headless with `dart run bin/try_vault.dart`.
 
 import 'dart:async';
+import 'dart:collection';
 
 enum NoteType { fleeting, literature, reference, permanent }
 
@@ -101,13 +102,15 @@ class Vault {
   static const reasonDerivedFrom = 'derived from';
 
   final List<Note> _notes = [];
+  final Map<String, Note> _byId = {}; // index over _notes, kept in step
   final List<Link> _links = [];
   final Map<String, int> _keywordColors = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
   int _lastIdMicros = 0;
 
-  List<Note> get notes => List.unmodifiable(_notes);
-  List<Link> get links => List.unmodifiable(_links);
+  // Read-only views, not copies: these are read on every rebuild.
+  List<Note> get notes => UnmodifiableListView(_notes);
+  List<Link> get links => UnmodifiableListView(_links);
 
   /// Fires after every successful change. The UI layer wraps this in a
   /// ChangeNotifier so Vault stays free of Flutter.
@@ -124,11 +127,11 @@ class Vault {
 
   void _changed() => _changes.add(null);
 
-  Note? byId(String id) {
-    for (final n in _notes) {
-      if (n.id == id) return n;
-    }
-    return null;
+  Note? byId(String id) => _byId[id];
+
+  void _addNote(Note note) {
+    _notes.add(note);
+    _byId[note.id] = note;
   }
 
   Note _require(String id) =>
@@ -143,7 +146,7 @@ class Vault {
       body: body,
       created: DateTime.now(),
     );
-    _notes.add(note);
+    _addNote(note);
     _changed();
     return note;
   }
@@ -168,6 +171,7 @@ class Vault {
       throw VaultRuleError('Only fleeting notes can be discarded');
     }
     _notes.remove(note);
+    _byId.remove(id);
     _links.removeWhere((l) => l.fromId == id || l.toId == id);
     _changed();
   }
@@ -198,7 +202,7 @@ class Vault {
       created: DateTime.now(),
       citation: citation,
     );
-    _notes.add(note);
+    _addNote(note);
     _changed();
     return note;
   }
@@ -218,7 +222,7 @@ class Vault {
       body: body,
       created: DateTime.now(),
     );
-    _notes.add(note);
+    _addNote(note);
     _links.add(Link(note.id, ref.id, reasonCites));
     _changed();
     return note;
@@ -232,10 +236,20 @@ class Vault {
 
   // Promotion
 
+  /// Whether a note promoted from [sourceId] has anything to link to: any
+  /// note other than the source that is not fleeting (fleeting notes are
+  /// never link targets).
+  bool hasLinkTargets({String? excluding}) =>
+      _notes.any((n) => n.type != NoteType.fleeting && n.id != excluding);
+
   /// Creates a NEW permanent note from a fleeting or literature note. The
   /// original is never edited. Requires at least one link, with a reason, to
   /// an existing note other than the source; the derived-from link does not
   /// count towards that.
+  ///
+  /// One exception: when the vault has nothing to link to yet (only
+  /// fleeting notes), the first permanent note may have no links, or the
+  /// vault could never get started. Every later note must link.
   Note promote(
     String sourceId, {
     required String title,
@@ -250,7 +264,7 @@ class Vault {
     if (body.trim().isEmpty) {
       throw VaultRuleError('Permanent note body is empty');
     }
-    if (linksTo.isEmpty) {
+    if (linksTo.isEmpty && hasLinkTargets(excluding: sourceId)) {
       throw VaultRuleError('A permanent note needs at least one link');
     }
     for (final entry in linksTo.entries) {
@@ -269,7 +283,7 @@ class Vault {
       body: body,
       created: DateTime.now(),
     );
-    _notes.add(note);
+    _addNote(note);
     _links.add(Link(note.id, sourceId, reasonDerivedFrom));
     for (final entry in linksTo.entries) {
       _links.add(Link(note.id, entry.key, entry.value.trim()));
@@ -603,7 +617,7 @@ class Vault {
       if (kws is List) note._keywords.addAll(kws.whereType<String>());
       if (raw['pdf'] is String) note._pdfPath = raw['pdf'] as String;
       note._color = _parseHex(raw['color']);
-      v._notes.add(note);
+      v._addNote(note);
 
       // Keep new ids increasing past every loaded one.
       final micros = int.tryParse(id);

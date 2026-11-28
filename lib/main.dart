@@ -1,4 +1,8 @@
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/window_manager.dart'
+    show SizeToNative, TitleBarStyle, WindowManager;
 
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
@@ -18,7 +22,27 @@ void main() {
     runApp(LoadErrorApp(path: store.vaultFile.path, message: e.message));
     return;
   }
-  runApp(ZettelApp(state: AppState(vault, store: store)));
+  final state = AppState(vault, store: store)
+    ..applySettings(store.loadSettings())
+    ..customTitleBar = _hideNativeTitleBar();
+  runApp(ZettelApp(state: state));
+}
+
+/// Hides the system title bar so the app draws its own (see
+/// `ui/title_bar.dart`). Windows only for now; Linux keeps its native bar
+/// until tested there. Returns false, leaving the native bar, if the
+/// window library is unavailable.
+bool _hideNativeTitleBar() {
+  if (!Platform.isWindows) return false;
+  try {
+    final window = WindowManager.instance.getCurrent();
+    if (window == null) return false;
+    window.titleBarStyle = TitleBarStyle.hidden;
+    window.minimumSize = const Size(900, 560).toNative();
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 class ZettelApp extends StatelessWidget {

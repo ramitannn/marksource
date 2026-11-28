@@ -1,0 +1,97 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/window_manager.dart' show WindowCaptionButton;
+
+import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/main.dart';
+
+Future<void> _pump(WidgetTester tester, AppState state) async {
+  tester.view.physicalSize = const Size(1500, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpAndSettle();
+}
+
+String _title(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const Key('title-text'))).data!;
+
+void main() {
+  testWidgets('no custom bar unless main turned it on', (tester) async {
+    await _pump(tester, AppState(Vault()));
+    expect(find.byKey(const Key('title-text')), findsNothing);
+  });
+
+  testWidgets('title shows the open note, unsaved dot while typing', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final ref = vault.addReference(
+      const Citation(
+        author: 'A',
+        title: 'Smart Notes',
+        sourceType: 'book',
+        citationKey: 'a2017',
+      ),
+    );
+    final lit = vault.addLiterature('Own words.', referenceId: ref.id);
+    final state = AppState(vault)
+      ..customTitleBar = true
+      ..select(Section.notes);
+    await _pump(tester, state);
+    expect(_title(tester), 'Vault - Zettel');
+
+    state.open(lit.id);
+    await tester.pumpAndSettle();
+    expect(_title(tester), 'Own words. - Vault - Zettel');
+    expect(find.byKey(const Key('title-unsaved')), findsNothing);
+
+    state.startEdit();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('title-unsaved')), findsNothing);
+    await tester.enterText(find.byKey(const Key('edit-body')), 'Changed.');
+    await tester.pump();
+    expect(find.byKey(const Key('title-unsaved')), findsOneWidget);
+
+    // Close with unsaved text asks first.
+    await tester.tap(find.byType(WindowCaptionButton).last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('discard-prompt')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('discard-keep')));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('layout toggles: sidebar, list pane, graph', (tester) async {
+    final vault = Vault();
+    final n = vault.capture('A thought.');
+    final state = AppState(vault)
+      ..customTitleBar = true
+      ..select(Section.inbox);
+    await _pump(tester, state);
+
+    await tester.tap(find.byKey(const Key('toggle-sidebar-bar')));
+    await tester.pumpAndSettle();
+    expect(state.sidebarExpanded, isFalse);
+
+    // List toggle does nothing until a note is open.
+    await tester.tap(find.byKey(const Key('toggle-list-bar')));
+    await tester.pumpAndSettle();
+    expect(state.listVisible, isTrue);
+
+    state.open(n.id);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('resize-list')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('toggle-list-bar')));
+    await tester.pumpAndSettle();
+    expect(state.listVisible, isFalse);
+    expect(find.byKey(const Key('resize-list')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('toggle-graph-bar')));
+    await tester.pumpAndSettle();
+    expect(state.section, Section.graph);
+    await tester.tap(find.byKey(const Key('toggle-graph-bar')));
+    await tester.pumpAndSettle();
+    expect(state.section, Section.inbox, reason: 'back where it was');
+  });
+}

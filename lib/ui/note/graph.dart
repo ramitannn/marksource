@@ -128,6 +128,11 @@ class _NoteGraphState extends State<NoteGraph>
 
   late final Ticker _ticker = createTicker((_) => _step());
   final Map<String, _Node> _nodes = {};
+
+  /// Laid-out labels, reused across frames: text layout is the costliest
+  /// part of a frame. Keyed by note id plus everything that changes the
+  /// label's look.
+  final Map<String, TextPainter> _labels = {};
   final List<_Edge> _edges = [];
   String _signature = '';
   double _alpha = 1;
@@ -160,6 +165,9 @@ class _NoteGraphState extends State<NoteGraph>
   @override
   void dispose() {
     _ticker.dispose();
+    for (final tp in _labels.values) {
+      tp.dispose();
+    }
     super.dispose();
   }
 
@@ -240,15 +248,14 @@ class _NoteGraphState extends State<NoteGraph>
     for (final n in list) {
       n.force = -n.pos * _gravity;
     }
-    for (var i = 0; i < list.length; i++) {
-      for (var j = i + 1; j < list.length; j++) {
-        final a = list[i], b = list[j];
-        final delta = a.pos - b.pos;
-        final d2 = math.max(delta.distanceSquared, 25.0);
-        final f = delta / math.sqrt(d2) * (_repulsion / d2);
-        a.force += f;
-        b.force -= f;
+    if (list.length <= _exactLimit) {
+      for (var i = 0; i < list.length; i++) {
+        for (var j = i + 1; j < list.length; j++) {
+          _repel(list[i], list[j]);
+        }
       }
+    } else {
+      _repelNearby(list);
     }
     for (final e in _edges) {
       final a = _nodes[e.a]!, b = _nodes[e.b]!;
@@ -264,6 +271,47 @@ class _NoteGraphState extends State<NoteGraph>
       n.pos += n.vel;
     }
     _alpha *= _cooling;
+  }
+
+  // Up to this many nodes every pair repels (exact). Above it, only nodes
+  // in neighbouring grid cells do: repulsion falls with distance squared,
+  // so the far pairs barely matter, and this turns O(n^2) into about O(n).
+  static const _exactLimit = 150;
+  static const _cell = 320.0;
+
+  static void _repel(_Node a, _Node b) {
+    final delta = a.pos - b.pos;
+    final d2 = math.max(delta.distanceSquared, 25.0);
+    final f = delta / math.sqrt(d2) * (_repulsion / d2);
+    a.force += f;
+    b.force -= f;
+  }
+
+  static void _repelNearby(List<_Node> list) {
+    final grid = <(int, int), List<_Node>>{};
+    for (final n in list) {
+      final key = ((n.pos.dx / _cell).floor(), (n.pos.dy / _cell).floor());
+      (grid[key] ??= []).add(n);
+    }
+    // Each cell against itself and four forward neighbours, so every
+    // pair of nearby nodes is visited once.
+    const forward = [(1, 0), (-1, 1), (0, 1), (1, 1)];
+    for (final MapEntry(key: (cx, cy), value: cell) in grid.entries) {
+      for (var i = 0; i < cell.length; i++) {
+        for (var j = i + 1; j < cell.length; j++) {
+          _repel(cell[i], cell[j]);
+        }
+      }
+      for (final (dx, dy) in forward) {
+        final other = grid[(cx + dx, cy + dy)];
+        if (other == null) continue;
+        for (final a in cell) {
+          for (final b in other) {
+            _repel(a, b);
+          }
+        }
+      }
+    }
   }
 
   void _step() {
@@ -386,6 +434,7 @@ class _NoteGraphState extends State<NoteGraph>
               scale: _scale,
               allLabels: !widget.interactive || _scale >= 0.75,
               colorOf: vault.displayColor,
+              labels: _labels,
             ),
           ),
         );
@@ -465,6 +514,7 @@ class _GraphPainter extends CustomPainter {
     required this.scale,
     required this.allLabels,
     required this.colorOf,
+    required this.labels,
   });
 
   final List<_Node> nodes;
@@ -477,6 +527,7 @@ class _GraphPainter extends CustomPainter {
   final double scale;
   final bool allLabels;
   final Color? Function(Note) colorOf;
+  final Map<String, TextPainter> labels;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -537,21 +588,41 @@ class _GraphPainter extends CustomPainter {
 
       if (!allLabels && !marked && !focus.contains(id)) continue;
       final label = n.note.label;
-      final tp = TextPainter(
-        text: TextSpan(
-          text: label.length > 28 ? '${label.substring(0, 27)}...' : label,
-          style: TextStyle(
-            fontSize: 12,
-            color: (marked || id == hovered ? Palette.text : Palette.muted)
-                .withValues(alpha: fade),
-            fontWeight: marked ? FontWeight.w600 : FontWeight.w400,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout(maxWidth: 200);
+      final bright = marked || id == hovered;
+      final key = '$id|$label|$bright|$marked|$fade';
+      final tp = labels[key] ??= _layoutLabel(label, bright, marked, fade);
       tp.paint(canvas, p + Offset(-tp.width / 2, r + 5));
     }
+  }
+
+  TextPainter _layoutLabel(
+    String label,
+    bool bright,
+    bool marked,
+    double fade,
+  ) {
+    // A stale entry per look change is fine; cap the cache so it cannot grow
+    // without bound over a long session.
+    if (labels.length > 4000) {
+      for (final tp in labels.values) {
+        tp.dispose();
+      }
+      labels.clear();
+    }
+    return TextPainter(
+      text: TextSpan(
+        text: label.length > 28 ? '${label.substring(0, 27)}...' : label,
+        style: TextStyle(
+          fontSize: 12,
+          color: (bright ? Palette.text : Palette.muted).withValues(
+            alpha: fade,
+          ),
+          fontWeight: marked ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout(maxWidth: 200);
   }
 
   @override

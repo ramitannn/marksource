@@ -162,6 +162,10 @@ class NotePane extends StatelessWidget {
                     ].join(', '),
                     style: TextStyles.body.copyWith(fontSize: 14),
                   ),
+                // Title, keywords, then content.
+                if (c != null) const SizedBox(height: 14),
+                KeywordEditor(state: state, note: note),
+                const SizedBox(height: 6),
                 if (note.type == NoteType.reference) ...[
                   const SizedBox(height: 16),
                   SourcePdf(state: state, note: note),
@@ -182,8 +186,6 @@ class NotePane extends StatelessWidget {
                 ],
                 if (note.body.isNotEmpty)
                   MarkdownView(note.body, resolvePath: state.resolvePath),
-                const SizedBox(height: 18),
-                KeywordEditor(state: state, note: note),
                 _SectionTitle(
                   'Links',
                   outgoing.length,
@@ -201,7 +203,29 @@ class NotePane extends StatelessWidget {
                         )
                       : null,
                 ),
-                if (outgoing.isEmpty) const _Muted('No links yet.'),
+                if (outgoing.isEmpty)
+                  // Fleeting notes and sources get links another way; say how.
+                  switch (note.type) {
+                    NoteType.fleeting => _HintWithAction(
+                      text:
+                          'Fleeting notes get their links when you promote '
+                          'them to a permanent note.',
+                      label: 'Promote',
+                      icon: Icons.upgrade,
+                      buttonKey: const Key('links-hint-promote'),
+                      onPressed: busy
+                          ? null
+                          : () => state.startPromote(note.id),
+                    ),
+                    NoteType.reference => const _Muted(
+                      'Sources get links from the literature notes you write '
+                      'about them. Use "Write literature note" above.',
+                    ),
+                    _ => const _Muted(
+                      'No links yet. Use "Add link" to connect this note, '
+                      'with a reason.',
+                    ),
+                  },
                 for (final l in outgoing)
                   _LinkItem(
                     state: state,
@@ -228,25 +252,30 @@ class NotePane extends StatelessWidget {
       children: [
         header,
         Expanded(
-          child: promoting
-              ? PromoteView(
-                  key: ValueKey('promote-${note.id}'),
-                  state: state,
-                  source: note,
-                )
-              : editing
-              ? NoteEditor(
-                  key: ValueKey('edit-${note.id}'),
-                  state: state,
-                  note: note,
-                )
-              : state.showGraph
-              ? LocalGraph(
-                  state: state,
-                  centreId: note.id,
-                  depth: state.graphDepth,
-                )
-              : reading,
+          // Settings > Text size scales the note's text, not the header.
+          child: MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(state.readingScale)),
+            child: promoting
+                ? PromoteView(
+                    key: ValueKey('promote-${note.id}'),
+                    state: state,
+                    source: note,
+                  )
+                : editing
+                ? NoteEditor(
+                    key: ValueKey('edit-${note.id}'),
+                    state: state,
+                    note: note,
+                  )
+                : state.showGraph
+                ? LocalGraph(
+                    state: state,
+                    centreId: note.id,
+                    depth: state.graphDepth,
+                  )
+                : reading,
+          ),
         ),
       ],
     );
@@ -346,6 +375,42 @@ class _SectionTitle extends StatelessWidget {
         if (action != null) ...[const Spacer(), action!],
       ],
     ),
+  );
+}
+
+class _HintWithAction extends StatelessWidget {
+  const _HintWithAction({
+    required this.text,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.buttonKey,
+  });
+
+  final String text;
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final Key? buttonKey;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(text, style: TextStyles.body),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        key: buttonKey,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Palette.text,
+          side: const BorderSide(color: Palette.border),
+          visualDensity: VisualDensity.compact,
+        ),
+      ),
+    ],
   );
 }
 

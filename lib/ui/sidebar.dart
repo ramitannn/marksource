@@ -47,36 +47,52 @@ class Sidebar extends StatelessWidget {
         alignment: Alignment.topLeft,
         minWidth: width - 1,
         maxWidth: width - 1,
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
           children: [
-            _TopBar(state: state, expanded: expanded),
-            if (expanded)
-              _VaultHeader(
-                name: state.vaultName,
-                noteCount: state.vault.notes.length,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  _TopBar(state: state, expanded: expanded),
+                  if (expanded)
+                    _VaultHeader(
+                      name: state.vaultName,
+                      noteCount: state.vault.notes.length,
+                    ),
+                  const SizedBox(height: 4),
+                  for (final (section, icon, label) in _nav)
+                    _NavItem(
+                      key: Key('nav-${section.name}'),
+                      icon: icon,
+                      label: label,
+                      compact: !expanded,
+                      selected: state.section == section,
+                      badge: section == Section.inbox ? inboxCount : 0,
+                      onTap: () => state.select(section),
+                    ),
+                  if (expanded) ...[
+                    const _GroupLabel('Favourites'),
+                    if (state.favourites.isEmpty)
+                      const _Hint('Star a note to keep it here.'),
+                    for (final n in state.favourites) _noteItem(n),
+                    const _GroupLabel('Recent'),
+                    if (state.recent.isEmpty)
+                      const _Hint('Notes you open show up here.'),
+                    for (final n in state.recent) _noteItem(n),
+                  ],
+                ],
               ),
-            const SizedBox(height: 4),
-            for (final (section, icon, label) in _nav)
-              _NavItem(
-                key: Key('nav-${section.name}'),
-                icon: icon,
-                label: label,
-                compact: !expanded,
-                selected: state.section == section,
-                badge: section == Section.inbox ? inboxCount : 0,
-                onTap: () => state.select(section),
-              ),
-            if (expanded) ...[
-              const _GroupLabel('Favourites'),
-              if (state.favourites.isEmpty)
-                const _Hint('Star a note to keep it here.'),
-              for (final n in state.favourites) _noteItem(n),
-              const _GroupLabel('Recent'),
-              if (state.recent.isEmpty)
-                const _Hint('Notes you open show up here.'),
-              for (final n in state.recent) _noteItem(n),
-            ],
+            ),
+            // Pinned to the bottom, where desktop apps keep settings.
+            _NavItem(
+              key: const Key('nav-settings'),
+              icon: Icons.settings_outlined,
+              label: 'Settings',
+              compact: !expanded,
+              selected: state.section == Section.settings,
+              onTap: () => state.select(Section.settings),
+            ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -102,13 +118,14 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final searching = state.section == Section.search;
     final buttons = [
-      IconButton(
-        tooltip: expanded
-            ? 'Collapse sidebar (Ctrl+\\)'
-            : 'Expand sidebar (Ctrl+\\)',
-        icon: const Icon(Icons.menu, size: 20),
-        onPressed: state.toggleSidebar,
-      ),
+      if (!state.customTitleBar)
+        IconButton(
+          tooltip: expanded
+              ? 'Collapse sidebar (Ctrl+\\)'
+              : 'Expand sidebar (Ctrl+\\)',
+          icon: const Icon(Icons.menu, size: 20),
+          onPressed: state.toggleSidebar,
+        ),
       IconButton(
         tooltip: 'Search (Ctrl+K)',
         icon: Icon(

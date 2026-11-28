@@ -31,6 +31,8 @@ class _PromoteViewState extends State<PromoteView> {
   void initState() {
     super.initState();
     widget.state.registerDraft(this, _isDirty);
+    _title.addListener(widget.state.draftEdited);
+    _body.addListener(widget.state.draftEdited);
   }
 
   bool _isDirty() =>
@@ -40,6 +42,8 @@ class _PromoteViewState extends State<PromoteView> {
 
   @override
   void dispose() {
+    _title.removeListener(widget.state.draftEdited);
+    _body.removeListener(widget.state.draftEdited);
     widget.state.unregisterDraft(this);
     _title.dispose();
     _body.dispose();
@@ -51,8 +55,12 @@ class _PromoteViewState extends State<PromoteView> {
 
   String? get _problem {
     if (_body.text.trim().isEmpty) return 'Write the idea in your own words.';
-    return linksProblem(_links);
+    return linksProblem(_links, required: _linksRequired);
   }
+
+  /// False only for the vault's first permanent note: nothing to link to.
+  bool get _linksRequired =>
+      widget.state.vault.hasLinkTargets(excluding: widget.source.id);
 
   void _save() {
     if (_problem != null) return;
@@ -157,8 +165,13 @@ class _PromoteViewState extends State<PromoteView> {
         const SizedBox(height: 26),
         const Text('Links', style: TextStyles.groupLabel),
         const SizedBox(height: 2),
-        const Text(
-          'Connect it to what is already in your vault, and say why.',
+        Text(
+          _linksRequired
+              ? 'Connect it to what is already in your vault, and say why.'
+              : 'This is your first permanent note, so there is nothing to '
+                    'link to yet. It can be saved without links; every note '
+                    'after it must link to at least one.',
+          key: const Key('promote-links-hint'),
           style: TextStyles.body,
         ),
         const SizedBox(height: 10),
@@ -168,7 +181,10 @@ class _PromoteViewState extends State<PromoteView> {
             state: widget.state,
             drafts: _links,
             exclude: {widget.source.id},
-            onChanged: () => setState(() {}),
+            onChanged: () {
+              setState(() {});
+              widget.state.draftEdited();
+            },
           ),
         ),
         const SizedBox(height: 22),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
+import 'package:zettel_app/ui/note/keyword_editor.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/resize_handle.dart';
@@ -40,6 +41,8 @@ class _NoteEditorState extends State<NoteEditor> {
   void initState() {
     super.initState();
     widget.state.registerDraft(this, _isDirty);
+    _title.addListener(widget.state.draftEdited);
+    _body.addListener(widget.state.draftEdited);
   }
 
   bool _isDirty() =>
@@ -48,6 +51,8 @@ class _NoteEditorState extends State<NoteEditor> {
 
   @override
   void dispose() {
+    _title.removeListener(widget.state.draftEdited);
+    _body.removeListener(widget.state.draftEdited);
     widget.state.unregisterDraft(this);
     _title.dispose();
     _body.dispose();
@@ -214,11 +219,17 @@ class _NoteEditorState extends State<NoteEditor> {
               TextField(
                 key: const Key('edit-title'),
                 controller: _title,
+                autofocus: true,
                 style: TextStyles.noteTitle,
                 decoration: noBorder.copyWith(hintText: 'Title'),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
             ],
+            // Title, then keywords, then content: tab order follows. Keyword
+            // changes apply at once, like in the reading view; Cancel only
+            // drops title and body edits.
+            KeywordEditor(state: widget.state, note: widget.note),
+            const SizedBox(height: 10),
             Row(
               children: [
                 for (final (icon, tip, action) in tools)

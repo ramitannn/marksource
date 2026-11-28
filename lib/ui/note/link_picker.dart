@@ -19,8 +19,14 @@ bool linksReady(List<LinkDraft> drafts) =>
     drafts.isNotEmpty && drafts.every((d) => d.reason.text.trim().isNotEmpty);
 
 /// Why [linksReady] is false, in words for the user; null when ready.
-String? linksProblem(List<LinkDraft> drafts) {
-  if (drafts.isEmpty) return 'Add at least one link to an existing note.';
+///
+/// [required] false allows no links at all (the vault's first permanent
+/// note, when there is nothing to link to); links that are added still
+/// need reasons.
+String? linksProblem(List<LinkDraft> drafts, {bool required = true}) {
+  if (drafts.isEmpty) {
+    return required ? 'Add at least one link to an existing note.' : null;
+  }
   if (drafts.any((d) => d.reason.text.trim().isEmpty)) {
     return 'Every link needs a reason.';
   }

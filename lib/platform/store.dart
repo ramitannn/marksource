@@ -81,6 +81,34 @@ class VaultStore {
     return 'files/$name';
   }
 
+  // App settings (layout, favourites, reading size). Kept out of vault.json:
+  // they are preferences, not notes, so losing them must never cost data.
+
+  File get settingsFile => File(_join(dir.path, 'settings.json'));
+  File get _settingsTemp => File(_join(dir.path, 'settings.json.tmp'));
+
+  /// Saved settings, or an empty map if there are none or they are
+  /// unreadable. Never throws: bad settings mean defaults, not a dead app.
+  Map<String, Object?> loadSettings() {
+    try {
+      if (!settingsFile.existsSync()) return {};
+      final json = jsonDecode(settingsFile.readAsStringSync());
+      return json is Map<String, Object?> ? json : {};
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Atomic write, like [save].
+  void saveSettings(Map<String, Object?> settings) {
+    dir.createSync(recursive: true);
+    _settingsTemp.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert(settings),
+      flush: true,
+    );
+    _settingsTemp.renameSync(settingsFile.path);
+  }
+
   /// Absolute path for a stored path: relative ones are inside the vault.
   String resolve(String path) =>
       isAbsolutePath(path) ? path : _join(dir.path, path);

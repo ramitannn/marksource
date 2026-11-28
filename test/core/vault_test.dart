@@ -108,4 +108,46 @@ void main() {
       expect(vault.inbox().single.body, 'better thought');
     });
   });
+
+  test('first permanent note may skip links only when nothing is linkable', () {
+    final v = Vault();
+    final a = v.capture('First idea.');
+    final b = v.capture('Second idea.');
+    expect(v.hasLinkTargets(excluding: a.id), isFalse);
+
+    final first = v.promote(a.id, title: 'First', body: 'Body.', linksTo: {});
+    expect(first.type, NoteType.permanent);
+    expect(v.inbox().map((n) => n.id), [b.id], reason: 'a was processed');
+
+    // Now a permanent note exists, so the rule is back.
+    expect(v.hasLinkTargets(excluding: b.id), isTrue);
+    expect(
+      () => v.promote(b.id, title: 'Second', body: 'Body.', linksTo: {}),
+      throwsA(isA<VaultRuleError>()),
+    );
+    final second = v.promote(
+      b.id,
+      title: 'Second',
+      body: 'Body.',
+      linksTo: {first.id: 'Builds on it'},
+    );
+    expect(v.outgoing(second.id).length, 2);
+  });
+
+  test('literature note promotion must link: its source is a target', () {
+    final v = Vault();
+    final ref = v.addReference(
+      const Citation(
+        author: 'A',
+        title: 'T',
+        sourceType: 'book',
+        citationKey: 'a2020',
+      ),
+    );
+    final lit = v.addLiterature('Words.', referenceId: ref.id);
+    expect(
+      () => v.promote(lit.id, title: 'X', body: 'Body.', linksTo: {}),
+      throwsA(isA<VaultRuleError>()),
+    );
+  });
 }
