@@ -208,6 +208,7 @@ class _PdfRow extends StatelessWidget {
           Expanded(
             child: Text(
               p == null ? 'No PDF chosen (optional)' : fileName(p),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: p == null ? TextStyles.body : null,
             ),

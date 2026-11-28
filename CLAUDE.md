@@ -22,6 +22,7 @@ Friction at the promote-to-permanent step is a feature. Do not "simplify" it awa
 Run from `zettel_app/`.
 
 - Run the app: `flutter run -d windows`
+- Run with the Calculus 1 demo vault: `flutter run -d windows --dart-entrypoint-args=--demo` (or the "Zettel (Calculus demo vault)" entry in `.vscode/launch.json`)
 - Headless logic check: `dart run bin/try_vault.dart` (works only while nothing it imports pulls in Flutter)
 - Tests: `flutter test`; single file: `flutter test test/core/vault_test.dart`; single test by name: `flutter test --plain-name "promote"`
 - Lint/analyse: `flutter analyze` (rules from `flutter_lints`, platform folders excluded)
@@ -38,19 +39,25 @@ lib/
   app_state.dart       ChangeNotifier around Vault + view state (section, open note, edit mode, pane sizes)
   core/                pure Dart: no Flutter or material_ui imports, ever
     vault.dart         Note, Link, Citation, Vault (all method rules)
+    sample_vault.dart  Calculus 1 sample for the --demo vault, built through the Vault API
+    markdown_export.dart  vault -> one .md per note in folders (pure, no file access)
   platform/
     files.dart         FileActions: PDF/image picker (file_selector), open in system app; faked in tests
-    store.dart         VaultStore: vault.json load/save (atomic, .bak), import files into files/
+    store.dart         VaultStore: vault.json load/save (atomic, .bak), import files into files/, copyVault
+    markdown_mirror.dart  writes the Markdown copy to Notes/, touching only files it wrote
+    app_config.dart    remembers the chosen vault folder (%APPDATA%\Zettel\config.json)
   ui/
     theme.dart         Palette, TextStyles, buildTheme
     format.dart        note labels (Markdown stripped), type icons/names, dates
     colors.dart        note/keyword colour swatches, ColorMenu picker, displayColor
-    shell.dart         desktop layout, global shortcuts, resize seams
+    shell.dart         desktop layout, global shortcuts, resize seams, overlays
+    quick_capture.dart quick capture popup (Ctrl+N)
     title_bar.dart     custom title bar (Windows): title, layout toggles, window buttons
     sidebar.dart
-    pages/             one file per section page (capture, list/inbox/sources/notes, graph, search, settings, placeholder)
-    note/              note pane, Markdown editor and renderer, graph widget (local and global)
-    widgets/           shared pieces (page header, empty message, resize handle)
+    pages/             one file per section page (capture, list/inbox/sources/notes, folders, graph, search, settings, placeholder)
+    vault_root.dart    holds the open vault; swaps it when the vault folder changes
+    note/              note pane, Markdown editor, live editor (live_editor.dart), shared toolbar (markdown_tools.dart), renderer, graph widget
+    widgets/           shared pieces (page header, empty message, resize handle, folder dialogs)
 test/core/             Vault rules (no widgets)
 test/ui/               widget tests
 bin/try_vault.dart     headless smoke run of core/
@@ -62,7 +69,9 @@ Imports use `package:zettel_app/...`, not relative paths.
 
 Two collections are the whole data model:
 
-- `Note`: id (stable, timestamp-based, never changes), type (`NoteType` enum: fleeting, literature, reference, permanent), title, body, keywords, created, optional colour.
+- `Note`: id (stable, timestamp-based, never changes), type (`NoteType` enum: fleeting, literature, reference, permanent), title, body, keywords, created, optional colour, optional folder.
+
+Folders: `Note.folder` is a "/"-separated path ("Calculus/Limits"); `Vault` keeps the folder list too, so empty folders exist (`createFolder`, `moveToFolder`, `renameFolder` moves subfolders and notes, `deleteFolder` moves notes up a level and never deletes a note). Names follow Windows' rules (`Vault.normaliseFolder`) because each folder is a real directory in the Markdown copy, and names differing only in case are the same folder. Folders are organisation only: no method rule depends on them; links and keywords still carry the structure.
 
 Colours are cosmetic metadata (no rule depends on them), allowed on every note type: `Vault.setNoteColor` for a note, `Vault.setKeywordColor` for a keyword (kept even when no note uses it). `Vault.colorOf` resolves the colour shown: the note's own, else its first coloured keyword, else none (UI grey). Stored as `0xRRGGBB` ints, saved as `"#rrggbb"`; malformed colours are dropped on load instead of refusing the vault. The UI offers a fixed swatch set (`ui/colors.dart`), not a free picker.
 - `Link`: fromId, toId, reason. Stored separately from notes. Backlinks are a reverse lookup on links, never stored twice.
@@ -73,7 +82,7 @@ State: `Vault` emits on a plain Dart `Stream<void> changes` after every successf
 
 Rule enforcement: a rule violation throws `VaultRuleError`. Internal link reasons `Vault.reasonCites` (literature -> reference) and `Vault.reasonDerivedFrom` (permanent -> source) carry meaning: the inbox treats a fleeting note with a derived-from backlink as processed, and `literatureFor` relies on cites links. Reference notes hold their bibliographic fields in `Note.citation`; duplicates are detected by citation key.
 
-Persistence: the vault is a folder, by default `~/Documents/Zettel` (`VaultStore.defaultDir`): `vault.json` (format documented above `Vault.toJson`; `format`/`version` fields, bump the version on any breaking change and keep loading old versions) plus `files/` for imported PDFs and images, referenced by vault-relative paths (`files/x.pdf`) and resolved through `AppState.resolvePath`. `AppState` saves after every vault change (atomic temp-file rename, previous version kept as `vault.json.bak`); a save failure shows a banner, it does not crash. A file that fails to load (`VaultFormatError`) shows `LoadErrorApp` and is never overwritten. Preferences go in a separate `settings.json` in the same folder (`AppState.settingsToJson`/`applySettings`, `VaultStore.loadSettings`/`saveSettings`): written atomically when they change, never mid-drag, and a missing or broken file just means defaults (it never blocks startup or touches vault.json). Tests and `bin/try_vault.dart` run with no store (in memory). There is no demo data any more; first launch starts empty. Sync across devices is undecided and must be agreed before storage gets more complex (iOS cannot share a plain folder like desktop, and `defaultDir` has no iOS answer yet).
+Persistence: the vault is a folder, by default `~/Documents/Zettel` (`VaultStore.defaultDir`): `vault.json` (format documented above `Vault.toJson`; `format`/`version` fields, bump the version on any breaking change and keep loading old versions) plus `files/` for imported PDFs and images, referenced by vault-relative paths (`files/x.pdf`) and resolved through `AppState.resolvePath`. `AppState` saves after every vault change (atomic temp-file rename, previous version kept as `vault.json.bak`); a save failure shows a banner, it does not crash. A file that fails to load (`VaultFormatError`) shows `LoadErrorApp` and is never overwritten. Preferences go in a separate `settings.json` in the same folder (`AppState.settingsToJson`/`applySettings`, `VaultStore.loadSettings`/`saveSettings`): written atomically when they change, never mid-drag, and a missing or broken file just means defaults (it never blocks startup or touches vault.json). Markdown copy: after every save, `AppState.exportMarkdown` brings `<vault>/Notes/` in step: one .md per note in the app's folders (front matter with id, type, dates, keywords and citation; title as `#` heading; body with `files/` links rewritten to reach the vault's files/; `## Links` as Obsidian `[[path|name]]: reason`). Built by `core/markdown_export.dart` (pure) and written by `platform/markdown_mirror.dart`, which writes only changed files and only deletes or overwrites files listed in `Notes/.zettel-export.json` (ones it wrote); a file of the user's in the way is skipped and reported in a banner. Case-only renames are handled explicitly (Windows treats them as one file). It is one-way: vault.json is the master copy and edits to the .md files are not read back; two-way sync needs a design decision first. Vault location: `main` opens the folder remembered in `AppConfig` (`%APPDATA%\Zettel\config.json`; ignored with `--demo`), else `Documents/Zettel`; a remembered folder that is missing opens the default with a notice rather than creating an empty vault there. Settings > Files and vault > Change folder either switches to a folder that already holds a vault or copies the current vault into an empty one (`VaultStore.copyVault`, refuses if any vault entry already exists; the old copy is kept). `ui/vault_root.dart` swaps in a fresh `AppState` without a restart. Tests and `bin/try_vault.dart` run with no store (in memory). The real vault starts empty. `--demo` opens a separate vault, `~/Documents/Zettel Demo`, seeded with `addCalculusSample` only when it has no vault.json yet; it never touches the real vault (permanent notes cannot be deleted, so sample notes must never go into it). Delete that folder to reset the demo. Sync across devices is undecided and must be agreed before storage gets more complex (iOS cannot share a plain folder like desktop, and `defaultDir` has no iOS answer yet).
 
 Unsaved drafts: `NoteEditor` and `PromoteView` register a dirty check with `AppState.registerDraft`. `open`, `closeNote`, `startEdit` and `startPromote` go through `_guard`, which parks the action in `pendingDiscard` when there is unsaved text; the shell then shows a Discard / Keep editing prompt. Explicit Cancel and Esc discard without asking.
 
@@ -84,46 +93,63 @@ Core lookups the app must answer: outgoing links, backlinks, notes by keyword, f
 What the app does today. Keep this list current: whenever a feature is added, changed or removed, update this section in the same change.
 
 Capture and inbox
-- Capture screen (opens first): type a thought, Ctrl+Enter saves it as a fleeting note. Ctrl+N jumps here from anywhere.
-- Inbox: fleeting notes oldest first, count badge in the sidebar, Promote or Discard on each row.
+- Quick capture: Ctrl+N or the bolt in the title bar opens a small box over any screen; Enter saves to the inbox and clears it for the next thought, Esc closes, "More options" carries the text to the Capture page.
+- Capture page (detailed): Markdown toolbar, Figure (image placed in the text with an optional caption), PDF (inserted as a link that opens the file), optional keywords, Ctrl+Enter saves. Live tab (default): every paragraph renders as it will read except the one being edited, which is styled as you type (`# hello` becomes a heading at once, markers dimmed); click a paragraph to edit, Enter on an empty line starts the next, Esc renders, Up/Down move between paragraphs; click a figure to edit its caption or remove it. Source tab: plain Markdown. Ctrl+/ switches. Still a fleeting note: no title, nothing required. The draft survives moving to another screen (not a restart).
+- Inbox: fleeting notes oldest first, count badge in the sidebar; each row is one line with the date, Promote and Discard side by side.
 
 Sources
 - Add source dialog: author, title, year, type, citation key (suggested from surname + year); duplicate keys refused.
-- Source PDF: optional on add, or attach later; copied into the vault; open in the system PDF app, replace, remove; warns if the file is missing.
+- Source PDF: optional on add, or attach later; copied into the vault; Read opens it in the in-app reader, PDF app opens the system viewer; replace, remove; warns if the file is missing.
+- PDF reader (pdfrx): covers the content area (sidebar stays usable), draggable scroll thumb showing the page number, page count, zoom buttons, PDF app button, Esc or close to leave. PDF links in note text open here too; web and other links go to the system.
 - Write literature note from a source; it cites the source automatically.
 
 Promote
 - Promote view: original beside a blank rewrite, link picker with a reason per link, Save blocked with the reason shown until there is a rewrite and at least one reasoned link (except the vault's first permanent note, when nothing is linkable yet; the view says so). Creates a new permanent note; the source leaves the inbox.
 
 Notes and links
+- Separate lists: Literature (own words on a source, with Promote on each row) and Permanent (one idea each). `Section.notes` is the permanent list.
+- No note open: start actions in the style of Obsidian's empty tab (pill buttons with shortcut chips): Process inbox (with the waiting count, opens the oldest; only when the inbox has notes), Quick capture, Add source, Search notes, Open graph.
 - Note pane: Markdown reading view, type and dates, links shown reason first, backlinks, everything clickable.
 - Add link dialog on permanent and literature notes, reason required per link. Fleeting notes are never offered as link targets. With no links yet, the Links section says how this note type gets links (fleeting: Promote button; source: write a literature note).
 - Local graph of the open note (1 or 2 links out): hover highlights neighbours, drag nodes, click to open.
 - Global graph (Graph in the sidebar, Ctrl+G): every note, filter by type (fleeting hidden at first) and hide unlinked notes; scroll to zoom, drag the background to pan, Fit to reset; labels show only when zoomed in or near the hovered note. Clicking a node opens the note in a resizable pane beside the graph.
-- Colours: set a colour per note (palette button in the note pane) and per keyword (the dot on a keyword chip, or the keyword list beside the global graph). A note's own colour wins over its keywords'. Colours show in both graphs, list rows, the sidebar and the note header.
+- Colours: set a colour per note (palette button in the note pane) and per keyword (the dot on a keyword chip, or the keyword list beside the global graph). Nine preset swatches plus Custom: a colour wheel (hue by angle, saturation by distance, brightness slider, hex box), no package; the wheel's layers share one circular clip so no hue fringe shows at low brightness, and hues stay faintly visible at zero brightness (marker and preview show the true colour). A note's own colour wins over its keywords'. Colours show in both graphs, list rows, the sidebar and the note header.
 - Favourites and recent notes in the sidebar, remembered between runs.
 
 Editing
-- Markdown editor for fleeting, literature and permanent notes (not references): toolbar for bold, italic, heading, list, quote, code and image; live preview beside or below; Ctrl+E edit, Ctrl+S save, Esc cancel, Ctrl+B and Ctrl+I.
+- Markdown editor for fleeting, literature and permanent notes (not references): toolbar for bold, italic, heading, list, quote, code, Figure (with caption) and PDF link; live preview beside or below; Ctrl+E edit, Ctrl+S save, Esc cancel, Ctrl+B and Ctrl+I.
 - Images inserted from a file are copied into the vault; a missing image shows a placeholder.
+- Math (LaTeX): `$...$` inline, `$$...$$` as a centred block (one line or several), rendered everywhere notes render. Toolbar Math menu: inline formula, formula on its own line, and a grid of common symbols (fraction, root, power, integral, sum, limit, Greek letters...) drawn as math, each inserting LaTeX with the cursor where you type next. In the live editor, LaTeX is coloured while typed and a live preview appears under the paragraph while it holds a `$`. Bad LaTeX shows its source in red with the error on hover. Prices like "$5 and $6" stay text.
 - Unsaved-text guard: leaving an edit or promotion with typed text asks Discard or Keep editing.
 
 Retrieval
 - Keywords on every note, shown between title and content in both reading and edit view (order: title, keywords, content; Tab follows it): add (commas for several), remove, click one to list every note with it. In the editor, keyword changes apply at once; Cancel only drops title and body edits.
-- Search: full text, or `#word` for keywords. Ctrl+K.
+- Search (Ctrl+K): every word must appear somewhere in the note, any order, part of a word is enough; case and accents ignored; searches title, keywords, a source's author/title/citation key, and body; title hits rank first. `#part` alone finds keywords containing it; `#part` among other words filters by keyword (`Vault.search`, `Vault.searchKeyword`).
 
-Settings (sidebar gear, title bar gear, Ctrl+,)
-- Reading text size (Small to Larger, scales note text but not the interface), screen to open on launch, Reset layout, vault location with Open folder and note counts, keyboard shortcut list. Changes apply and save at once.
+Settings (sidebar gear, title bar gear, Ctrl+,) opens as a window over the app, like Obsidian's: its own title bar and close button, the app dimmed behind, Esc or a click outside closes it (`AppState.settingsOpen`; `Section.settings` is never a page). Inside: categories and a settings search on the left, a card of rows on the right; in a small window the category list narrows and wide controls scroll sideways. A true second OS window would need Flutter multi-window (experimental).
+- General: screen to open on launch. Appearance: reading text size (scales note text, not the interface), Reset layout. Keywords: every keyword with its note count and a colour button. Files and vault: location, Open folder, counts, what each file is. Hotkeys. About. Changes apply and save at once.
+
+Shortcuts: app-wide ones (Ctrl+N, K, G, comma, backslash, E) live in `ui/app_shortcuts.dart`, installed through `MaterialApp.builder` above the navigator. Registered on the shell they died whenever a text field gave focus back to the route scope (which sits above the shell). They are skipped while a dialog or the discard prompt is open.
+
+Demo
+- `--demo` opens a separate Calculus 1 vault (3 sources, 6 literature, 6 permanent notes with reasoned links, 5 inbox items, coloured exam keywords). The real vault is untouched; delete `Documents/Zettel Demo` to reset it.
+
+Folders
+- Folders page (sidebar): breadcrumb, subfolders with note counts, notes in the folder; New folder (a name or a path like Calculus/Limits), Rename or move, Delete (notes move up a level, never deleted). Folder button in a note's header moves it ("No folder", any folder, New folder...); the header says which folder it is in. Names that cannot exist on disk are refused with the reason.
 
 Storage
+- Markdown copy in `<vault>/Notes/`: every note as a .md file in the app's folders (empty folders too), updated after every save; front matter, figures, PDFs and links work in Obsidian or Typora. One-way. Your own files in Notes/ are never touched; one in the way of an export file is skipped with a notice.
+- Vault folder can be changed in Settings > Files and vault: switch to a folder holding a vault, or move (copy) the vault into an empty folder; the old copy stays. Remembered between runs; a missing folder (unplugged drive) opens the default with a notice.
 - Auto-save after every change to `Documents/Zettel/vault.json` (open JSON format), atomic write, previous version in `vault.json.bak`; attachments in `files/`.
 - Unreadable vault file: error screen, file left untouched. Failed save: banner, no crash.
 
 Layout
 - Grey-dark theme; serif for reading and writing, sans for the interface. Custom title bar on Windows, like VSCodium's: drag to move, double-click to maximise; centred "note - vault - Zettel" with a dot while there is unsaved text; toggles for sidebar, list pane (hides the list beside an open note) and Graph; app-drawn minimise, maximise (Windows 11 snap layouts) and close (asks first if there is unsaved text). Elsewhere, and if the window library fails, the native bar stays, forced dark in the sidebar grey (caption colour needs Windows 11).
+- Full pages (Capture, Graph, Drafts) keep the wide middle; an open note sits in a resizable pane to their right instead of squeezing them into the list column. List pages (Inbox, Sources, Literature, Permanent, Folders, Search) show list then note.
+- Narrow panes adapt instead of squeezing: toolbars stay one line (icons only below 520px, scroll sideways if needed), page-header buttons move under the title below 340px, list rows put date and actions under the text below 300px, the source PDF row puts its buttons on their own line below 460px, the note pane uses smaller margins and title below 620px, Capture stacks Live/Source over the toolbar below 560px. List previews and untitled labels show plain text with math in a short readable form (`plainPreview`, `plainTex`).
 - Drag to resize sidebar, list and editor/preview split; double-click a seam to reset; the sidebar folds to icons when dragged narrow or with Ctrl+.
 
-Not built yet: Draft builder (reassemble), in-app PDF viewer, pasting or dragging images in, sync, iOS, Folgezettel ids, resurfacing forgotten notes, custom title bar on Linux (Windows only so far).
+Not built yet: Draft builder (reassemble), PDF highlights or annotations, pasting or dragging images in, sync, iOS, Folgezettel ids, resurfacing forgotten notes, custom title bar on Linux (Windows only so far).
 
 ## Market gaps (product context)
 
@@ -149,9 +175,13 @@ Current state: steps 1-4 and keyword search are done. Capture, inbox (promote or
 
 Markdown: note bodies are Markdown. Fleeting, literature and permanent notes can be edited in place via `Vault.editNote` (reference notes cannot; fleeting notes never get a title); promotion still always creates a new note. `[[...]]` in a body is plain text and never creates a `Link`: links only come from the link picker, with a reason. Editor is `lib/ui/note/note_editor.dart` (source editing, toolbar, live preview side by side at 760px or wider, stacked below that); rendering is `lib/ui/note/markdown.dart` via `flutter_markdown_plus` (approved dependency). That package still imports the SDK's deprecated `package:flutter/material.dart`, a separate copy of Material that cannot see the `material_ui` theme, so `MarkdownView` wraps it in that library's own dark `Theme` plus a full style sheet, and uses `material_ui`'s `SelectionArea` instead of the package's `selectable` mode. Check this when upgrading Flutter or the package. `NoteLabel.label` strips Markdown for list and sidebar titles.
 
-Images: the editor's image button inserts `![name](file:///...)` via `imageMarkdown` (file URIs, because raw Windows paths like `C:\x.png` break the Markdown parser). `NoteImage` in `ui/note/markdown.dart` replaces the package's image builder, which renders nothing for a missing file; ours shows "Image not found". Picked images are copied into the vault (`AppState.importFile`) and inserted with a vault-relative path; images inserted before persistence keep their absolute file URI. Paste-from-clipboard and drag-and-drop are not built (both need a new package; ask first).
+Live editor (`ui/note/live_editor.dart`, used on Capture): the text controller holds the whole Markdown and stays the source of truth; `splitBlocks`/`joinBlocks` turn it into paragraphs (blank-line separated, an image-only line is always its own paragraph, code fences never split). Inactive paragraphs render through `MarkdownView(selectable: false)` so a click means edit; the active one is a `TextField` with `MarkdownSyntaxController`, which only styles spans and never changes the text, so cursor and selection stay exact. The toolbar takes an `EditTarget` callback so it acts on the active paragraph. Known limits: undo history is per paragraph, Up/Down use logical lines (not wrapped ones), and the note editor still uses source plus a side-by-side preview.
 
-Source PDFs: a reference note can hold one PDF (`Vault.attachPdf`/`detachPdf`; reference notes only, `.pdf` only). Sources has an "Add source" dialog (PDF optional, title from file name, citation key suggested from author surname + year). The PDF is copied into the vault's `files/` folder and opens in the system's default app. In-app viewing is planned with `pdfrx` 3.x (uses `material_ui`, so no theme workaround), deferred until 3.0.3 is at least two weeks old (about 6 December 2026); do not add it before then without asking. `file_selector` (approved) is a native plugin, so Windows builds need Developer Mode on (`start ms-settings:developers`); `flutter test` and `flutter analyze` work without it.
+Math: `ui/note/math.dart` adds `InlineMathSyntax` and `BlockMathSyntax` to `MarkdownView` and draws with `flutter_math_fork` (approved, Apache-2.0, plain Dart, offline). That package imports the deprecated Material copy, so colours are passed explicitly. Pinned: `flutter_math_fork` 0.7.4, and its fresh transitive `flutter_svg` 2.4.0, `vector_graphics_compiler` 1.3.6, `cli_util` 0.6.0 (newer were under two weeks old); `markdown` 7.3.1 is listed directly because math.dart extends its parser.
+
+Images and file links: the shared `MarkdownToolbar` (`ui/note/markdown_tools.dart`, used by the editor and Capture) has Figure and PDF. Figure inserts `![name](files/x.png "Caption")` via `imageMarkdown` as its own paragraph (`insertBlock` adds blank lines around it, or Markdown would put the image inside the neighbouring sentence); `MarkdownView` also runs `isolateImages` so older notes with an image line between text lines render it as a block; the caption is the Markdown image title, shown in italics under the image, so older images without a title show no caption. PDF inserts `[PDF: name.pdf](files/name.pdf)` via `fileLinkMarkdown`; `MarkdownView.onOpen` opens clicked links (web, file URI or vault-relative) through `FileActions.open`. A PDF in a note body is only a link: a source's own PDF still belongs on its reference note (`attachPdf`). Paths go through `Uri.file` because raw Windows paths like `C:\x.png` break the Markdown parser. `NoteImage` in `ui/note/markdown.dart` replaces the package's image builder, which renders nothing for a missing file; ours shows "Image not found". Picked images are copied into the vault (`AppState.importFile`) and inserted with a vault-relative path; images inserted before persistence keep their absolute file URI. Paste-from-clipboard and drag-and-drop are not built (both need a new package; ask first).
+
+Source PDFs: a reference note can hold one PDF (`Vault.attachPdf`/`detachPdf`; reference notes only, `.pdf` only). Sources has an "Add source" dialog (PDF optional, title from file name, citation key suggested from author surname + year). The PDF is copied into the vault's `files/` folder. The in-app reader (`ui/pdf_reader.dart`) uses `pdfrx` (approved) pinned to 2.12.1, which already uses `material_ui` (no theme wrapper); its fresh transitive packages are pinned too (`pdfrx_engine` 0.9.2, `pdfium_flutter`/`pdfium_dart` 0.4.2, `jni` 1.1.2, `jni_flutter` 1.0.4+1) because newer ones were under two weeks old. Move to pdfrx 3.x after 3 December 2026 and drop those pins. PDFium binaries are fetched by the plugin during the Windows build. Widget tests never construct `PdfViewer` (no PDFium in the test VM): the reader shows "PDF not found" for paths that do not exist, which is what tests use. `file_selector` (approved) is a native plugin, so Windows builds need Developer Mode on (`start ms-settings:developers`); `flutter test` and `flutter analyze` work without it.
 
 Title bar: `window_manager` (approved) pinned to exactly 0.7.0, with its native core `nativeapi`, `nativeapi_flutter` and `cnativeapi` pinned to 0.6.1, because newer versions were under two weeks old. Move to window_manager 0.7.1 / nativeapi 0.6.2 after 6 December 2026. 0.7 is built on nativeapi, a C++ library compiled during the build through native-assets hooks (uses the Visual Studio toolchain); there is no plugin code in the Windows runner. `main.dart` hides the native bar (`TitleBarStyle.hidden`) on Windows only and sets `AppState.customTitleBar`; the shell shows `TitleBar` only when that is true, so tests and other platforms keep the plain layout. Native calls throw in widget tests (no native library), so `TitleBar` wraps them; tests cover title, unsaved dot, toggles and the guarded close, not dragging or snap layouts. Not yet run on a real build (Developer Mode was off): check resize edges, drag, double-click maximise and snap layouts on first run.
 
@@ -173,3 +203,4 @@ Toolchain quirks: widgets are imported from `package:material_ui/material_ui.dar
 - Flag missing context, unverified assumptions and risky trade-offs before editing.
 - Push back if a change would weaken the method rules above.
 - Keep the Key features section current in the same change that adds, changes or removes a feature.
+- `test/ui/layout_sweep_test.dart` renders every section at the minimum window (900x600) and 1280x800, sidebar open and folded, list and side panes at their narrowest, with and without an open note, in every note mode and overlay; it fails on any overflow or any word split across lines. Add new screens and modes to it. Single-line labels need `maxLines: 1` with the ellipsis, or they wrap instead of truncating.

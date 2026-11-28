@@ -168,6 +168,7 @@ class KeywordColours extends StatelessWidget {
                     Expanded(
                       child: Text(
                         k,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Palette.text,
@@ -175,10 +176,7 @@ class KeywordColours extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(
-                      '${counts[k]}',
-                      style: TextStyles.meta,
-                    ),
+                    Text('${counts[k]}', style: TextStyles.meta),
                   ],
                 ),
               ),

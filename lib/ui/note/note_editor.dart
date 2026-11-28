@@ -1,13 +1,11 @@
-import 'dart:io' show FileSystemException;
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/note/keyword_editor.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
+import 'package:zettel_app/ui/note/markdown_tools.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/resize_handle.dart';
 
@@ -72,76 +70,6 @@ class _NoteEditorState extends State<NoteEditor> {
     }
   }
 
-  /// Wraps the selection in [left]/[right] (e.g. `**bold**`). With no
-  /// selection, inserts the pair and puts the cursor between them.
-  void _wrap(String left, [String? right]) {
-    final r = right ?? left;
-    final v = _body.value;
-    final text = v.text;
-    final start = v.selection.isValid ? v.selection.start : text.length;
-    final end = v.selection.isValid ? v.selection.end : text.length;
-    final selected = text.substring(start, end);
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, '$left$selected$r'),
-      selection: selected.isEmpty
-          ? TextSelection.collapsed(offset: start + left.length)
-          : TextSelection(
-              baseOffset: start + left.length,
-              extentOffset: end + left.length,
-            ),
-    );
-    _bodyFocus.requestFocus();
-  }
-
-  /// Picks an image and inserts it as Markdown on its own line at the cursor,
-  /// replacing any selection.
-  Future<void> _insertImage() async {
-    final path = await widget.state.files.pickImage();
-    if (path == null || !mounted) return;
-    final v = _body.value;
-    final text = v.text;
-    final start = v.selection.isValid ? v.selection.start : text.length;
-    final end = v.selection.isValid ? v.selection.end : text.length;
-    final before = start == 0 || text[start - 1] == '\n' ? '' : '\n';
-    final after = end == text.length || text[end] == '\n' ? '' : '\n';
-    final String stored;
-    try {
-      stored = widget.state.importFile(path);
-    } on FileSystemException catch (e) {
-      setState(() => _error = 'Could not copy the image: ${e.message}');
-      return;
-    }
-    final insert = '$before${imageMarkdown(stored)}$after';
-    _body.value = TextEditingValue(
-      text: text.replaceRange(start, end, insert),
-      selection: TextSelection.collapsed(offset: start + insert.length),
-    );
-    _bodyFocus.requestFocus();
-  }
-
-  /// Toggles [prefix] (e.g. `- `, `> `) on every line touched by the
-  /// selection.
-  void _prefixLines(String prefix) {
-    final v = _body.value;
-    final text = v.text;
-    final start = v.selection.isValid ? v.selection.start : text.length;
-    final end = v.selection.isValid ? v.selection.end : text.length;
-    final lineStart = start == 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
-    final lines = text.substring(lineStart, end).split('\n');
-    final allHave = lines.every((l) => l.startsWith(prefix));
-    final changed = lines
-        .map((l) => allHave ? l.substring(prefix.length) : '$prefix$l')
-        .join('\n');
-    _body.value = TextEditingValue(
-      text: text.replaceRange(lineStart, end, changed),
-      selection: TextSelection(
-        baseOffset: lineStart,
-        extentOffset: lineStart + changed.length,
-      ),
-    );
-    _bodyFocus.requestFocus();
-  }
-
   @override
   Widget build(BuildContext context) {
     const noBorder = InputDecoration(
@@ -152,16 +80,6 @@ class _NoteEditorState extends State<NoteEditor> {
       contentPadding: EdgeInsets.zero,
       isDense: true,
     );
-
-    final tools = [
-      (Icons.format_bold, 'Bold (Ctrl+B)', () => _wrap('**')),
-      (Icons.format_italic, 'Italic (Ctrl+I)', () => _wrap('_')),
-      (Icons.title, 'Heading', () => _prefixLines('## ')),
-      (Icons.format_list_bulleted, 'List', () => _prefixLines('- ')),
-      (Icons.format_quote_outlined, 'Quote', () => _prefixLines('> ')),
-      (Icons.code, 'Code', () => _wrap('`')),
-      (Icons.image_outlined, 'Insert image', _insertImage),
-    ];
 
     final editor = TextField(
       key: const Key('edit-body'),
@@ -195,7 +113,11 @@ class _NoteEditorState extends State<NoteEditor> {
                   'Preview appears as you type.',
                   style: TextStyles.body,
                 )
-              : MarkdownView(value.text, resolvePath: widget.state.resolvePath),
+              : MarkdownView(
+                  value.text,
+                  resolvePath: widget.state.resolvePath,
+                  onOpen: widget.state.openLink,
+                ),
         ),
       ),
     );
@@ -206,9 +128,9 @@ class _NoteEditorState extends State<NoteEditor> {
         const SingleActivator(LogicalKeyboardKey.escape):
             widget.state.cancelEdit,
         const SingleActivator(LogicalKeyboardKey.keyB, control: true): () =>
-            _wrap('**'),
+            wrapSelection(_body, '**'),
         const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
-            _wrap('_'),
+            wrapSelection(_body, '_'),
       },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(40, 12, 24, 20),
@@ -230,16 +152,10 @@ class _NoteEditorState extends State<NoteEditor> {
             // drops title and body edits.
             KeywordEditor(state: widget.state, note: widget.note),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                for (final (icon, tip, action) in tools)
-                  IconButton(
-                    tooltip: tip,
-                    onPressed: action,
-                    icon: Icon(icon, size: 18),
-                    visualDensity: VisualDensity.compact,
-                  ),
-              ],
+            MarkdownToolbar(
+              state: widget.state,
+              target: () => (controller: _body, focus: _bodyFocus),
+              onError: (m) => setState(() => _error = m),
             ),
             const SizedBox(height: 8),
             Expanded(

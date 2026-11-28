@@ -9,7 +9,20 @@ import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
 import 'package:zettel_app/platform/store.dart';
 
-enum Section { capture, inbox, sources, notes, graph, drafts, search, settings }
+/// [notes] is the permanent notes list (the name predates the split from
+/// [literature]; it is kept because saved settings refer to it).
+enum Section {
+  capture,
+  inbox,
+  sources,
+  literature,
+  notes,
+  folders,
+  graph,
+  drafts,
+  search,
+  settings,
+}
 
 /// UI-side wrapper around [Vault]. Re-broadcasts vault changes as a
 /// ChangeNotifier and holds view state (current section, open note,
@@ -45,8 +58,46 @@ class AppState extends ChangeNotifier {
       saveError = null;
     } on FileSystemException catch (e) {
       saveError = 'Could not save to ${s.vaultFile.path}: ${e.message}';
+      return; // no export of changes that were not saved
+    }
+    exportMarkdown();
+  }
+
+  /// Problem with the Markdown copy in `Notes/`, if any. The vault itself
+  /// is saved; only the copy is behind.
+  String? exportWarning;
+
+  /// Brings `Notes/` in step with the vault (one .md per note, in the
+  /// app's folders). Runs after every save and once at startup.
+  void exportMarkdown() {
+    final s = store;
+    if (s == null) return;
+    try {
+      final skipped = s.exportMarkdown(vault);
+      exportWarning = skipped.isEmpty
+          ? null
+          : 'Not written to the Markdown copy, because a file you made has '
+                'the same name: ${skipped.join(', ')}';
+    } on FileSystemException catch (e) {
+      exportWarning =
+          'The Markdown copy in ${s.notesDir.path} is not up to date: '
+          '${e.message}';
     }
   }
+
+  /// One-off message shown in a dismissible banner (for example, the
+  /// chosen vault folder was missing at startup).
+  String? notice;
+
+  void dismissNotice() {
+    notice = null;
+    notifyListeners();
+  }
+
+  /// Opens the vault in [path], first copying the current vault there when
+  /// [copy] is true. Set by the app root, which swaps in a fresh AppState;
+  /// returns an error message, or null on success. Null in tests.
+  Future<String?> Function(String path, {required bool copy})? openVaultAt;
 
   String get vaultName => store?.name ?? 'Vault';
 
@@ -230,6 +281,78 @@ class AppState extends ChangeNotifier {
   /// How many links out from the open note the local graph reaches (1 or 2).
   int graphDepth = 1;
 
+  // PDF reader
+
+  /// Absolute path of the PDF open in the in-app reader, if any.
+  String? openPdfPath;
+
+  /// Title shown above the PDF (a source's title, or the file name).
+  String? openPdfTitle;
+
+  void openPdf(String absolutePath, {String? title}) {
+    openPdfPath = absolutePath;
+    openPdfTitle = title;
+    notifyListeners();
+  }
+
+  void closePdf() {
+    openPdfPath = null;
+    openPdfTitle = null;
+    notifyListeners();
+  }
+
+  /// Opens a link clicked in a note: PDFs in the in-app reader, anything
+  /// else (web pages, other files) in its system app.
+  void openLink(String target) {
+    final isWeb = target.startsWith('http://') || target.startsWith('https://');
+    if (!isWeb && target.toLowerCase().endsWith('.pdf')) {
+      openPdf(target);
+    } else {
+      files.open(target);
+    }
+  }
+
+  // Folders
+
+  /// Folder shown on the Folders page; null is the top level.
+  String? currentFolder;
+
+  void showFolder(String? folder) {
+    currentFolder = folder;
+    section = Section.folders;
+    notifyListeners();
+  }
+
+  // Capture
+
+  /// Text and keywords typed on the Capture page, kept here so they survive
+  /// moving to another screen and back. Not saved to disk.
+  String captureDraft = '';
+  final List<String> captureKeywords = [];
+
+  /// Saves a fleeting note (text plus optional keywords) to the inbox.
+  /// Returns null if [text] is blank.
+  Note? captureNote(String text, {Iterable<String> keywords = const []}) {
+    final body = text.trim();
+    if (body.isEmpty) return null;
+    final note = vault.capture(body);
+    if (keywords.isNotEmpty) vault.addKeywords(note.id, keywords);
+    return note;
+  }
+
+  /// The quick capture popup: one line, Enter saves, from any screen.
+  bool quickCaptureOpen = false;
+
+  void openQuickCapture() {
+    quickCaptureOpen = true;
+    notifyListeners();
+  }
+
+  void closeQuickCapture() {
+    quickCaptureOpen = false;
+    notifyListeners();
+  }
+
   // Global graph
 
   /// Note types shown in the global graph. Fleeting notes start hidden:
@@ -298,8 +421,27 @@ class AppState extends ChangeNotifier {
     for (final id in ids) ?vault.byId(id),
   ];
 
+  /// [Section.settings] is not a page: it opens the settings window over
+  /// whatever is showing.
   void select(Section s) {
+    if (s == Section.settings) {
+      openSettings();
+      return;
+    }
     section = s;
+    notifyListeners();
+  }
+
+  /// Settings window, shown over the app like Obsidian's.
+  bool settingsOpen = false;
+
+  void openSettings() {
+    settingsOpen = true;
+    notifyListeners();
+  }
+
+  void closeSettings() {
+    settingsOpen = false;
     notifyListeners();
   }
 
@@ -366,7 +508,7 @@ class AppState extends ChangeNotifier {
 
   List<Note> searchResults() {
     final q = searchQuery.trim();
-    if (q.startsWith('#')) return vault.byKeyword(q.substring(1));
+    if (q.startsWith('#')) return vault.searchKeyword(q.substring(1));
     return vault.search(q);
   }
 

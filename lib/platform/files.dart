@@ -11,6 +11,9 @@ abstract interface class FileActions {
   /// Opens the system file picker for one image. Null if cancelled.
   Future<String?> pickImage();
 
+  /// Opens the system folder picker. Null if cancelled.
+  Future<String?> pickFolder();
+
   /// Opens [path] in the system's default app.
   Future<void> open(String path);
 
@@ -48,6 +51,10 @@ class SystemFileActions implements FileActions {
     final file = await openFile(acceptedTypeGroups: const [_image]);
     return file?.path;
   }
+
+  @override
+  Future<String?> pickFolder() =>
+      getDirectoryPath(confirmButtonText: 'Use this folder');
 
   @override
   Future<void> open(String path) async {

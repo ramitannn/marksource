@@ -17,7 +17,9 @@ class Sidebar extends StatelessWidget {
     (Section.capture, Icons.edit_note, 'Capture'),
     (Section.inbox, Icons.inbox_outlined, 'Inbox'),
     (Section.sources, Icons.menu_book_outlined, 'Sources'),
-    (Section.notes, Icons.sticky_note_2_outlined, 'Notes'),
+    (Section.literature, Icons.format_quote_outlined, 'Literature'),
+    (Section.notes, Icons.sticky_note_2_outlined, 'Permanent'),
+    (Section.folders, Icons.folder_outlined, 'Folders'),
     (Section.graph, Icons.hub_outlined, 'Graph'),
     (Section.drafts, Icons.article_outlined, 'Drafts'),
   ];
@@ -89,7 +91,7 @@ class Sidebar extends StatelessWidget {
               icon: Icons.settings_outlined,
               label: 'Settings',
               compact: !expanded,
-              selected: state.section == Section.settings,
+              selected: state.settingsOpen,
               onTap: () => state.select(Section.settings),
             ),
             const SizedBox(height: 8),
@@ -181,6 +183,7 @@ class _VaultHeader extends StatelessWidget {
               children: [
                 Text(
                   name,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Palette.text,
@@ -249,6 +252,7 @@ class _NavItem extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: selected ? Palette.text : Palette.muted,

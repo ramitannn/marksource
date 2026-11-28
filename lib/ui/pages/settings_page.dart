@@ -1,191 +1,329 @@
+import 'dart:io' show Directory;
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/platform/store.dart';
+import 'package:zettel_app/ui/app_shortcuts.dart';
+import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/widgets/page_parts.dart';
 
-/// Preferences, the vault's location, and the keyboard shortcuts. Every
-/// change applies and saves at once; there is no Save button.
-class SettingsPage extends StatelessWidget {
+enum _Category {
+  general('General', Icons.tune),
+  appearance('Appearance', Icons.palette_outlined),
+  keywords('Keywords', Icons.tag),
+  files('Files and vault', Icons.folder_outlined),
+  hotkeys('Hotkeys', Icons.keyboard_outlined),
+  about('About', Icons.info_outline);
+
+  const _Category(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// One setting: title and description on the left, its control on the
+/// right. Search matches title and description.
+class _Item {
+  const _Item(this.category, this.title, this.description, this.control);
+
+  final _Category category;
+  final String title;
+  final String description;
+  final Widget control;
+
+  bool matches(String q) =>
+      Vault.foldForSearch('$title $description').contains(q);
+}
+
+/// Settings in the style of Obsidian: categories and a search box on the
+/// left, the chosen category as a card of rows on the right. Every change
+/// applies and saves at once.
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.state});
 
   final AppState state;
 
-  static const _shortcuts = [
-    ('Ctrl+N', 'Capture a thought'),
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  _Category _category = _Category.general;
+  final _search = TextEditingController();
+
+  static const _editorShortcuts = [
     ('Ctrl+Enter', 'Save the capture'),
-    ('Ctrl+K', 'Search (#word for keywords)'),
-    ('Ctrl+G', 'Graph'),
-    ('Ctrl+,', 'Settings'),
-    ('Ctrl+\\', 'Fold or open the sidebar'),
-    ('Ctrl+E', 'Edit the open note'),
+    ('Ctrl+/', 'Live or Source, on the Capture page'),
     ('Ctrl+S', 'Save the edit'),
-    ('Esc', 'Cancel the edit'),
-    ('Ctrl+B / Ctrl+I', 'Bold / italic while editing'),
+    ('Esc', 'Cancel the edit, or finish a live paragraph'),
+    ('Ctrl+B / Ctrl+I', 'Bold or italic while writing'),
   ];
 
   static const _startLabels = {
     Section.capture: 'Capture',
     Section.inbox: 'Inbox',
-    Section.notes: 'Notes',
+    Section.notes: 'Permanent',
     Section.graph: 'Graph',
   };
 
   @override
-  Widget build(BuildContext context) {
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  ButtonStyle get _segment => SegmentedButton.styleFrom(
+    visualDensity: VisualDensity.compact,
+    textStyle: const TextStyle(fontSize: 12.5),
+    selectedBackgroundColor: Palette.selected,
+    selectedForegroundColor: Palette.text,
+    foregroundColor: Palette.muted,
+    side: const BorderSide(color: Palette.border),
+  );
+
+  ButtonStyle get _button => OutlinedButton.styleFrom(
+    foregroundColor: Palette.text,
+    side: const BorderSide(color: Palette.border),
+    visualDensity: VisualDensity.compact,
+  );
+
+  /// Picks a folder, then either switches to the vault already there or
+  /// moves (copies) the current vault into it, after saying which.
+  Future<void> _changeVaultFolder() async {
+    final state = widget.state;
+    final open = state.openVaultAt;
+    if (open == null) return;
+    final path = await state.files.pickFolder();
+    if (path == null || !mounted) return;
+    final hasVault = VaultStore(Directory(path)).vaultFile.existsSync();
+    final current = state.store?.dir.path ?? '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Palette.paper,
+        title: Text(
+          hasVault ? 'Open the vault there?' : 'Move your vault there?',
+          style: TextStyles.pageTitle,
+        ),
+        content: SizedBox(
+          width: 460,
+          child: Text(
+            hasVault
+                ? '$path already holds a vault. The app switches to it. '
+                      'Your current vault stays in $current.'
+                : 'Your vault is copied to $path and opened there. The copy '
+                      'in $current is kept as it is, as a backup.',
+            style: TextStyles.body,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            style: TextButton.styleFrom(foregroundColor: Palette.muted),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('vault-move-ok'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(hasVault ? 'Open it' : 'Move vault'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final error = await open(path, copy: !hasVault);
+    if (error != null && mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: Palette.paper,
+          title: const Text('Vault not moved', style: TextStyles.pageTitle),
+          content: Text(error, style: TextStyles.body),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  List<_Item> _items() {
+    final state = widget.state;
     final vault = state.vault;
     final store = state.store;
-    final segmentStyle = SegmentedButton.styleFrom(
-      visualDensity: VisualDensity.compact,
-      textStyle: const TextStyle(fontSize: 12.5),
-      selectedBackgroundColor: Palette.selected,
-      selectedForegroundColor: Palette.text,
-      foregroundColor: Palette.muted,
-      side: const BorderSide(color: Palette.border),
-    );
-    final buttonStyle = OutlinedButton.styleFrom(
-      foregroundColor: Palette.text,
-      side: const BorderSide(color: Palette.border),
-      visualDensity: VisualDensity.compact,
-    );
 
-    return ListView(
-      children: [
-        const PageHeader(
-          title: 'Settings',
-          subtitle: 'Changes apply and save straight away.',
+    final keywordCounts = <String, int>{};
+    for (final n in vault.notes) {
+      for (final k in n.keywords) {
+        keywordCounts[k] = (keywordCounts[k] ?? 0) + 1;
+      }
+    }
+
+    return [
+      _Item(
+        _Category.general,
+        'Open on launch',
+        'The screen the app starts on. Capture keeps new thoughts one '
+            'keystroke away.',
+        SegmentedButton<Section>(
+          key: const Key('setting-start'),
+          showSelectedIcon: false,
+          style: _segment,
+          segments: [
+            for (final s in AppState.startSections)
+              ButtonSegment(value: s, label: Text(_startLabels[s]!)),
+          ],
+          selected: {state.startSection},
+          onSelectionChanged: (s) => state.setStartSection(s.first),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const _Group('Reading'),
-                  _Row(
-                    label: 'Text size',
-                    help: 'For reading, editing and promoting notes.',
-                    child: SegmentedButton<double>(
-                      key: const Key('setting-text-size'),
-                      showSelectedIcon: false,
-                      style: segmentStyle,
-                      segments: [
-                        for (final (v, name) in AppState.readingScales)
-                          ButtonSegment(value: v, label: Text(name)),
-                      ],
-                      selected: {state.readingScale},
-                      onSelectionChanged: (s) => state.setReadingScale(s.first),
-                    ),
-                  ),
-                  const _Group('Start'),
-                  _Row(
-                    label: 'Open on launch',
-                    help: 'Capture keeps new thoughts one keystroke away.',
-                    child: SegmentedButton<Section>(
-                      key: const Key('setting-start'),
-                      showSelectedIcon: false,
-                      style: segmentStyle,
-                      segments: [
-                        for (final s in AppState.startSections)
-                          ButtonSegment(
-                            value: s,
-                            label: Text(_startLabels[s]!),
-                          ),
-                      ],
-                      selected: {state.startSection},
-                      onSelectionChanged: (s) => state.setStartSection(s.first),
-                    ),
-                  ),
-                  const _Group('Layout'),
-                  _Row(
-                    label: 'Pane sizes',
-                    help:
-                        'Sizes, folded sidebar, hidden list and graph '
-                        'filters are remembered between runs.',
-                    child: OutlinedButton.icon(
-                      key: const Key('setting-reset-layout'),
-                      onPressed: state.resetLayout,
-                      style: buttonStyle,
-                      icon: const Icon(Icons.restart_alt, size: 18),
-                      label: const Text('Reset layout'),
-                    ),
-                  ),
-                  const _Group('Vault'),
-                  _Row(
-                    label: state.vaultName,
-                    help: _counts(vault),
-                    child: store == null
-                        ? const Text(
-                            'In memory only (not saved).',
-                            style: TextStyles.body,
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SelectableText(
-                                store.dir.path,
-                                style: TextStyles.body,
-                              ),
-                              const SizedBox(height: 8),
-                              if (state.files.canOpenExternally)
-                                OutlinedButton.icon(
-                                  key: const Key('setting-open-folder'),
-                                  onPressed: () =>
-                                      state.files.open(store.dir.path),
-                                  style: buttonStyle,
-                                  icon: const Icon(
-                                    Icons.folder_open_outlined,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Open folder'),
-                                ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'vault.json holds every note in an open '
-                                'format; vault.json.bak is the version '
-                                'before the last save; files/ holds PDFs '
-                                'and images.',
-                                style: TextStyles.meta,
-                              ),
-                            ],
-                          ),
-                  ),
-                  const _Group('Keyboard shortcuts'),
-                  const SizedBox(height: 4),
-                  for (final (keys, what) in _shortcuts)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 150,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: _Keycap(keys),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              what,
-                              style: const TextStyle(
-                                color: Palette.text,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+      ),
+      _Item(
+        _Category.appearance,
+        'Text size',
+        'For reading, editing and promoting notes. The interface keeps its '
+            'size.',
+        SegmentedButton<double>(
+          key: const Key('setting-text-size'),
+          showSelectedIcon: false,
+          style: _segment,
+          segments: [
+            for (final (v, name) in AppState.readingScales)
+              ButtonSegment(value: v, label: Text(name)),
+          ],
+          selected: {state.readingScale},
+          onSelectionChanged: (s) => state.setReadingScale(s.first),
+        ),
+      ),
+      _Item(
+        _Category.appearance,
+        'Reset layout',
+        'Pane sizes, the folded sidebar, the hidden list and graph filters '
+            'are remembered between runs. This puts them back.',
+        OutlinedButton.icon(
+          key: const Key('setting-reset-layout'),
+          onPressed: state.resetLayout,
+          style: _button,
+          icon: const Icon(Icons.restart_alt, size: 18),
+          label: const Text('Reset'),
+        ),
+      ),
+      if (keywordCounts.isEmpty)
+        const _Item(
+          _Category.keywords,
+          'No keywords yet',
+          'Add keywords to notes, then colour them here. A note takes the '
+              'colour of its first coloured keyword unless it has its own.',
+          SizedBox.shrink(),
+        ),
+      for (final k in keywordCounts.keys.toList()..sort())
+        _Item(
+          _Category.keywords,
+          k,
+          keywordCounts[k] == 1 ? '1 note' : '${keywordCounts[k]} notes',
+          ColorMenu(
+            current: vault.keywordColor(k),
+            onPick: (c) => vault.setKeywordColor(k, c),
+            trigger: (toggle) => OutlinedButton.icon(
+              key: Key('setting-keyword-$k'),
+              onPressed: toggle,
+              style: _button,
+              icon: ColorDot(
+                color: switch (vault.keywordColor(k)) {
+                  final c? => fromRgb(c),
+                  null => null,
+                },
+                size: 12,
               ),
+              label: const Text('Colour'),
             ),
           ),
         ),
-      ],
-    );
+      _Item(
+        _Category.files,
+        'Vault folder',
+        store == null
+            ? 'In memory only (not saved).'
+            : '${store.dir.path}\nChange folder moves your vault to an empty '
+                  'folder (the old copy stays as a backup), or switches to a '
+                  'folder that already holds a vault.',
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (state.openVaultAt != null)
+              OutlinedButton.icon(
+                key: const Key('setting-change-vault'),
+                onPressed: _changeVaultFolder,
+                style: _button,
+                icon: const Icon(Icons.drive_folder_upload_outlined, size: 18),
+                label: const Text('Change folder...'),
+              ),
+            if (store != null && state.files.canOpenExternally)
+              OutlinedButton.icon(
+                key: const Key('setting-open-folder'),
+                onPressed: () => state.files.open(store.dir.path),
+                style: _button,
+                icon: const Icon(Icons.folder_open_outlined, size: 18),
+                label: const Text('Open folder'),
+              ),
+          ],
+        ),
+      ),
+      if (store != null)
+        _Item(
+          _Category.files,
+          'Markdown copy',
+          '${store.notesDir.path}\nEvery note as a .md file, in your folders, '
+              'updated after every change. One-way: edits made to these files '
+              'are not read back into the app.'
+              '${state.exportWarning == null ? '' : '\n${state.exportWarning}'}',
+          state.files.canOpenExternally
+              ? OutlinedButton.icon(
+                  key: const Key('setting-open-notes'),
+                  onPressed: () => state.files.open(store.notesDir.path),
+                  style: _button,
+                  icon: const Icon(Icons.description_outlined, size: 18),
+                  label: const Text('Open'),
+                )
+              : const SizedBox.shrink(),
+        ),
+      _Item(
+        _Category.files,
+        'Contents',
+        _counts(vault),
+        const SizedBox.shrink(),
+      ),
+      const _Item(
+        _Category.files,
+        'Files on disk',
+        'vault.json holds every note in an open, documented format and is '
+            'the master copy. vault.json.bak is the version before the last '
+            'save. files/ holds imported PDFs and images. Notes/ is the '
+            'Markdown copy. settings.json holds these settings.',
+        SizedBox.shrink(),
+      ),
+      for (final (keys, what) in [...AppShortcuts.list, ..._editorShortcuts])
+        _Item(_Category.hotkeys, what, '', _Keycap(keys)),
+      const _Item(
+        _Category.about,
+        'Zettel',
+        'A Zettelkasten app that keeps the method: capture fast, process the '
+            'inbox, write literature notes in your own words, promote ideas '
+            'to permanent notes linked with reasons.',
+        SizedBox.shrink(),
+      ),
+      const _Item(
+        _Category.about,
+        'Data format',
+        'Vault format version ${Vault.formatVersion}. Plain JSON, readable '
+            'without this app.',
+        SizedBox.shrink(),
+      ),
+    ];
   }
 
   static String _counts(Vault v) {
@@ -205,27 +343,188 @@ class SettingsPage extends StatelessWidget {
     return '$permanent permanent, $literature literature, $sources sources, '
         '$fleeting fleeting; ${v.links.length} links.';
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items();
+    final q = Vault.foldForSearch(_search.text.trim());
+
+    Widget nav(double width) => Container(
+      width: width,
+      color: Palette.rail,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(10, 16, 10, 16),
+        children: [
+          TextField(
+            key: const Key('settings-search'),
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            style: const TextStyle(fontSize: 13),
+            decoration: const InputDecoration(
+              hintText: 'Search settings...',
+              prefixIcon: Icon(Icons.search, size: 16, color: Palette.faint),
+              prefixIconConstraints: BoxConstraints(minWidth: 32),
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(10, 18, 10, 6),
+            child: Text('Options', style: TextStyles.groupLabel),
+          ),
+          for (final c in _Category.values)
+            _CategoryTile(
+              key: Key('settings-cat-${c.name}'),
+              category: c,
+              selected: q.isEmpty && c == _category,
+              onTap: () => setState(() {
+                _category = c;
+                _search.clear();
+              }),
+            ),
+        ],
+      ),
+    );
+
+    final List<Widget> content;
+    if (q.isEmpty) {
+      content = [
+        Text(_category.label, style: TextStyles.pageTitle),
+        const SizedBox(height: 16),
+        _Card(items: items.where((i) => i.category == _category).toList()),
+      ];
+    } else {
+      final hits = items.where((i) => i.matches(q)).toList();
+      content = [
+        Text(
+          'Results for "${_search.text.trim()}"',
+          style: TextStyles.pageTitle,
+        ),
+        const SizedBox(height: 16),
+        if (hits.isEmpty)
+          const Text('No settings match.', style: TextStyles.body),
+        for (final c in _Category.values)
+          if (hits.any((i) => i.category == c)) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 8),
+              child: Text(c.label, style: TextStyles.groupLabel),
+            ),
+            _Card(items: hits.where((i) => i.category == c).toList()),
+            const SizedBox(height: 12),
+          ],
+      ];
+    }
+
+    return LayoutBuilder(
+      builder: (context, c) => Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          nav(c.maxWidth < 760 ? 180 : 230),
+          const VerticalDivider(width: 1, thickness: 1, color: Palette.border),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(32, 28, 32, 40),
+              children: [
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: content,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _Group extends StatelessWidget {
-  const _Group(this.text);
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({
+    super.key,
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final String text;
+  final _Category category;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 26, bottom: 10),
-    child: Text(text, style: TextStyles.groupLabel.copyWith(fontSize: 13)),
+    padding: const EdgeInsets.symmetric(vertical: 1),
+    child: Material(
+      color: selected ? Palette.selected : Colors.transparent,
+      borderRadius: BorderRadius.circular(6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        hoverColor: Palette.hover,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              Icon(
+                category.icon,
+                size: 17,
+                color: selected ? Palette.accent : Palette.muted,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  category.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? Palette.text : Palette.muted,
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }
 
-/// Label and help on the left, control on the right; stacks when narrow.
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.help, required this.child});
+/// A rounded group of setting rows with dividers between them.
+class _Card extends StatelessWidget {
+  const _Card({required this.items});
 
-  final String label;
-  final String help;
-  final Widget child;
+  final List<_Item> items;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: Palette.paper,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: Palette.border),
+    ),
+    child: Column(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const Divider(height: 1, color: Palette.border),
+          _Row(item: items[i]),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Title and description left, control right; stacks when narrow.
+class _Row extends StatelessWidget {
+  const _Row({required this.item});
+
+  final _Item item;
 
   @override
   Widget build(BuildContext context) {
@@ -233,33 +532,44 @@ class _Row extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
+          item.title,
           style: const TextStyle(
             color: Palette.text,
             fontSize: 14,
             fontWeight: FontWeight.w500,
           ),
         ),
-        const SizedBox(height: 3),
-        Text(help, style: TextStyles.body),
+        if (item.description.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          SelectableText(item.description, style: TextStyles.body),
+        ],
       ],
     );
-    return LayoutBuilder(
-      builder: (context, c) => c.maxWidth >= 560
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: 220, child: text),
-                const SizedBox(width: 24),
-                Expanded(
-                  child: Align(alignment: Alignment.centerLeft, child: child),
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [text, const SizedBox(height: 10), child],
-            ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth >= 520
+            ? Row(
+                children: [
+                  Expanded(child: text),
+                  const SizedBox(width: 20),
+                  item.control,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  text,
+                  const SizedBox(height: 10),
+                  // Too wide for the row (a segmented button in a narrow
+                  // window): scroll it sideways rather than squash it.
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: item.control,
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }
@@ -271,7 +581,7 @@ class _Keycap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     decoration: BoxDecoration(
       color: Palette.raised,
       borderRadius: BorderRadius.circular(5),
@@ -279,11 +589,110 @@ class _Keycap extends StatelessWidget {
     ),
     child: Text(
       keys,
-      style: const TextStyle(
-        color: Palette.text,
-        fontSize: 12,
-        fontFeatures: [FontFeature.tabularFigures()],
-      ),
+      style: const TextStyle(color: Palette.text, fontSize: 12),
     ),
   );
+}
+
+/// Settings as a window over the app, in the style of Obsidian: its own
+/// title bar and close button, the app dimmed behind it. Esc, the close
+/// button or a click outside closes it. (A separate operating-system
+/// window would need Flutter's multi-window support, still experimental.)
+class SettingsWindow extends StatefulWidget {
+  const SettingsWindow({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<SettingsWindow> createState() => _SettingsWindowState();
+}
+
+class _SettingsWindowState extends State<SettingsWindow> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // autofocus yields when something else (an open note) holds focus, and
+    // then Esc would not reach the window.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final width = (c.maxWidth - 48).clamp(320.0, 1040.0);
+        final height = (c.maxHeight - 48).clamp(320.0, 760.0);
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape):
+                state.closeSettings,
+          },
+          child: Focus(
+            focusNode: _focus,
+            child: Material(
+              key: const Key('settings-window'),
+              color: Palette.surface,
+              elevation: 24,
+              shadowColor: Colors.black,
+              borderRadius: BorderRadius.circular(10),
+              clipBehavior: Clip.antiAlias,
+              child: Container(
+                width: width,
+                height: height,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Palette.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      height: 38,
+                      color: Palette.rail,
+                      child: Stack(
+                        children: [
+                          Center(
+                            child: Text(
+                              'Settings - ${state.vaultName} - Zettel',
+                              style: const TextStyle(
+                                color: Palette.muted,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: IconButton(
+                              key: const Key('settings-close'),
+                              tooltip: 'Close (Esc)',
+                              onPressed: state.closeSettings,
+                              icon: const Icon(Icons.close, size: 18),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: Palette.border),
+                    Expanded(child: SettingsPage(state: state)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

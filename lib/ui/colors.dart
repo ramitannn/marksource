@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/ui/color_wheel.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 /// Preset colours, chosen to read on the grey-dark surfaces and to stay
@@ -55,6 +56,10 @@ class ColorMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The wheel opens from this widget's context: the menu's own context is
+    // gone once the menu closes.
+    final outer = context;
+    final custom = current != null && Swatches.nameOf(current) == null;
     return MenuAnchor(
       style: const MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Palette.raised),
@@ -72,8 +77,17 @@ class ColorMenu extends StatelessWidget {
               onPick(v);
             }
 
+            Future<void> wheel() async {
+              MenuController.maybeOf(context)?.close();
+              final picked = await showDialog<int>(
+                context: outer,
+                builder: (_) => ColorWheelDialog(initial: current),
+              );
+              if (picked != null) onPick(picked);
+            }
+
             return SizedBox(
-              width: 5 * 30,
+              width: 6 * 30,
               child: Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -86,6 +100,34 @@ class ColorMenu extends StatelessWidget {
                       selected: current == v,
                       onTap: () => pick(v),
                     ),
+                  Tooltip(
+                    message: 'Custom colour',
+                    child: InkWell(
+                      key: const Key('swatch-custom'),
+                      customBorder: const CircleBorder(),
+                      onTap: wheel,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const SweepGradient(colors: hueRing),
+                          border: custom
+                              ? Border.all(color: Palette.text, width: 2)
+                              : null,
+                        ),
+                        child: custom
+                            ? DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: fromRgb(current!),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
                   _Dot(
                     key: const Key('swatch-none'),
                     tooltip: 'No colour',

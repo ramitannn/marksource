@@ -126,6 +126,14 @@ class _TitleBarState extends State<TitleBar> {
               const IgnorePointer(child: _AppMark()),
               const Spacer(),
               _Toggle(
+                key: const Key('quick-capture-bar'),
+                tooltip: 'Quick capture (Ctrl+N)',
+                icon: Icons.bolt,
+                active: state.quickCaptureOpen,
+                onPressed: state.openQuickCapture,
+              ),
+              const SizedBox(width: 6),
+              _Toggle(
                 key: const Key('toggle-sidebar-bar'),
                 tooltip: 'Toggle sidebar (Ctrl+\\)',
                 icon: Icons.view_sidebar_outlined,
@@ -153,7 +161,7 @@ class _TitleBarState extends State<TitleBar> {
                 key: const Key('settings-bar'),
                 tooltip: 'Settings (Ctrl+,)',
                 icon: Icons.settings_outlined,
-                active: state.section == Section.settings,
+                active: state.settingsOpen,
                 onPressed: () => state.select(Section.settings),
               ),
               const SizedBox(width: 10),

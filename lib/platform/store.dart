@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:zettel_app/core/markdown_export.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/platform/markdown_mirror.dart';
 
 /// A vault on disk: one folder holding `vault.json` plus a `files/` folder
 /// for imported PDFs and images.
@@ -25,14 +27,14 @@ class VaultStore {
 
   /// `Documents/Zettel` in the user's home folder. iOS needs a different
   /// answer (app sandbox) when that platform is built.
-  static Directory defaultDir() {
+  static Directory defaultDir({String name = 'Zettel'}) {
     final home = Platform.isWindows
         ? Platform.environment['USERPROFILE']
         : Platform.environment['HOME'];
     if (home == null || home.isEmpty) {
       throw StateError('Cannot find the home folder to place the vault in');
     }
-    return Directory(_join(_join(home, 'Documents'), 'Zettel'));
+    return Directory(_join(_join(home, 'Documents'), name));
   }
 
   /// Loads the vault, or an empty one if the folder has no vault yet.
@@ -57,6 +59,71 @@ class VaultStore {
     _tempFile.writeAsStringSync(text, flush: true);
     if (vaultFile.existsSync()) vaultFile.copySync(backupFile.path);
     _tempFile.renameSync(vaultFile.path);
+  }
+
+  // Markdown copy
+
+  late final MarkdownMirror _mirror = MarkdownMirror(dir);
+
+  /// `Notes/`: every note as a .md file, in the app's folders.
+  Directory get notesDir => Directory(_join(dir.path, exportRoot));
+
+  /// Brings `Notes/` in step with [vault]. Returns files skipped because a
+  /// file the app did not write has the same name.
+  List<String> exportMarkdown(Vault vault) =>
+      _mirror.write(buildMarkdownExport(vault));
+
+  // Moving a vault
+
+  /// Everything that belongs to a vault folder.
+  static const entries = [
+    'vault.json',
+    'vault.json.bak',
+    'settings.json',
+    'files',
+    exportRoot,
+  ];
+
+  /// Copies the vault in [from] into [to] (created if needed). Refuses, and
+  /// copies nothing, if [to] already holds any vault entry. The original
+  /// stays where it is. Returns an error message, or null on success.
+  static String? copyVault(Directory from, Directory to) {
+    for (final e in entries) {
+      if (FileSystemEntity.typeSync(_join(to.path, e)) !=
+          FileSystemEntityType.notFound) {
+        return '${to.path} already has $e. Pick an empty folder, or one '
+            'that already holds a vault to switch to it.';
+      }
+    }
+    try {
+      to.createSync(recursive: true);
+      for (final e in entries) {
+        final src = _join(from.path, e);
+        switch (FileSystemEntity.typeSync(src)) {
+          case FileSystemEntityType.file:
+            File(src).copySync(_join(to.path, e));
+          case FileSystemEntityType.directory:
+            _copyDir(Directory(src), Directory(_join(to.path, e)));
+          default:
+            break;
+        }
+      }
+    } on FileSystemException catch (e) {
+      return 'Could not copy the vault: ${e.message} (${e.path})';
+    }
+    return null;
+  }
+
+  static void _copyDir(Directory from, Directory to) {
+    to.createSync(recursive: true);
+    for (final entity in from.listSync()) {
+      final name = entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+      if (entity is Directory) {
+        _copyDir(entity, Directory(_join(to.path, name)));
+      } else if (entity is File) {
+        entity.copySync(_join(to.path, name));
+      }
+    }
   }
 
   /// Copies [sourcePath] into `files/` and returns its path relative to the

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' as fm;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:zettel_app/ui/note/math.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 const _mono = TextStyle(
@@ -71,28 +72,90 @@ final _fallbackTheme = fm.ThemeData(
   ),
 );
 
+final _imageLine = RegExp(r'^\s*!\[[^\]]*\]\(.*\)\s*$');
+
+/// Gives every line that holds only an image a blank line before and
+/// after, so it renders as its own block (a figure) instead of sitting
+/// inside the neighbouring paragraph. Code fences are left alone. Display
+/// only: the stored text is not changed.
+String isolateImages(String md) {
+  final out = <String>[];
+  var inFence = false;
+  var afterImage = false;
+  for (final line in md.split('\n')) {
+    if (line.trimLeft().startsWith('```')) inFence = !inFence;
+    final isImage = !inFence && _imageLine.hasMatch(line);
+    final blank = line.trim().isEmpty;
+    if ((isImage || (afterImage && !blank)) &&
+        out.isNotEmpty &&
+        out.last.trim().isNotEmpty) {
+      out.add('');
+    }
+    out.add(line);
+    afterImage = isImage;
+  }
+  return out.join('\n');
+}
+
 /// Renders a note body as Markdown. Selection comes from the surrounding
 /// [SelectionArea] (material_ui), not the package's own selectable mode.
 class MarkdownView extends StatelessWidget {
-  const MarkdownView(this.data, {super.key, this.resolvePath});
+  const MarkdownView(
+    this.data, {
+    super.key,
+    this.resolvePath,
+    this.onOpen,
+    this.selectable = true,
+  });
+
+  /// False in the live editor, where a click on the text means "edit this
+  /// paragraph" rather than "start selecting".
 
   final String data;
 
   /// Turns a stored relative path (`files/x.png`) into an absolute one.
   final String Function(String)? resolvePath;
 
+  /// Opens a clicked link: a web address as is, a file link (a PDF in the
+  /// vault) as an absolute path. Links do nothing when null.
+  final void Function(String target)? onOpen;
+
+  final bool selectable;
+
+  void _tapLink(String text, String? href, String title) {
+    final open = onOpen;
+    if (open == null || href == null || href.isEmpty) return;
+    final uri = Uri.tryParse(href);
+    if (uri == null) return;
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      open(href);
+    } else if (uri.scheme == 'file') {
+      open(uri.toFilePath());
+    } else if (!uri.hasScheme) {
+      final rel = Uri.decodeFull(uri.path);
+      open(resolvePath?.call(rel) ?? rel);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final body = MarkdownBody(
+      data: isolateImages(data),
+      styleSheet: _sheet,
+      onTapLink: _tapLink,
+      blockSyntaxes: [BlockMathSyntax()],
+      inlineSyntaxes: [InlineMathSyntax()],
+      builders: {'math': InlineMathBuilder(), 'mathblock': BlockMathBuilder()},
+      imageBuilder: (uri, title, alt) => NoteImage(
+        uri: uri,
+        alt: alt,
+        caption: title,
+        resolvePath: resolvePath,
+      ),
+    );
     return fm.Theme(
       data: _fallbackTheme,
-      child: SelectionArea(
-        child: MarkdownBody(
-          data: data,
-          styleSheet: _sheet,
-          imageBuilder: (uri, title, alt) =>
-              NoteImage(uri: uri, alt: alt, resolvePath: resolvePath),
-        ),
-      ),
+      child: selectable ? SelectionArea(child: body) : body,
     );
   }
 }
@@ -100,10 +163,19 @@ class MarkdownView extends StatelessWidget {
 /// Image inside a note. Replaces the package default, which shows nothing at
 /// all for a missing file; here a missing or unreadable image says so.
 class NoteImage extends StatelessWidget {
-  const NoteImage({super.key, required this.uri, this.alt, this.resolvePath});
+  const NoteImage({
+    super.key,
+    required this.uri,
+    this.alt,
+    this.caption,
+    this.resolvePath,
+  });
 
   final Uri uri;
   final String? alt;
+
+  /// Figure caption, from the Markdown image title (`![a](x.png "Caption")`).
+  final String? caption;
   final String Function(String)? resolvePath;
 
   static const _maxHeight = 480.0;
@@ -139,12 +211,28 @@ class NoteImage extends StatelessWidget {
         errorBuilder: (_, _, _) => _missing(),
       );
     }
+    final framed = ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: _maxHeight),
+      child: ClipRRect(borderRadius: BorderRadius.circular(6), child: image),
+    );
+    final c = caption?.trim() ?? '';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: _maxHeight),
-        child: ClipRRect(borderRadius: BorderRadius.circular(6), child: image),
-      ),
+      child: c.isEmpty
+          ? framed
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                framed,
+                const SizedBox(height: 6),
+                Text(
+                  c,
+                  key: const Key('figure-caption'),
+                  style: TextStyles.body.copyWith(fontStyle: FontStyle.italic),
+                ),
+              ],
+            ),
     );
   }
 
@@ -173,6 +261,7 @@ class NoteImage extends StatelessWidget {
             child: Text(
               'Image not found: $name',
               style: TextStyles.body,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),

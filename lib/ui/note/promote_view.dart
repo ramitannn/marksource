@@ -101,6 +101,7 @@ class _PromoteViewState extends State<PromoteView> {
           child: MarkdownView(
             widget.source.body,
             resolvePath: widget.state.resolvePath,
+            onOpen: widget.state.openLink,
           ),
         ),
       ],

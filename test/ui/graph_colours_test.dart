@@ -110,4 +110,24 @@ void main() {
     expect(vault.keywordColor('exam'), 0xC678DD);
     expect(state.section, Section.inbox);
   });
+
+  testWidgets('note header fits beside the graph at its narrowest', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final ref = vault.addReference(_cite);
+    final lit = vault.addLiterature('Own words.', referenceId: ref.id);
+    final state = AppState(vault)
+      ..select(Section.graph)
+      ..graphPaneWidth = AppState.graphPaneWidthMin;
+    await _pump(tester, state);
+    state
+      ..open(lit.id)
+      ..toggleGraph(); // local graph on: the widest set of header buttons
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('toggle-graph')), findsOneWidget);
+    expect(find.text('1 link'), findsOneWidget);
+  });
 }

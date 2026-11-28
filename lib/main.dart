@@ -1,21 +1,50 @@
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart'
     show SizeToNative, TitleBarStyle, WindowManager;
 
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/sample_vault.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/platform/app_config.dart';
 import 'package:zettel_app/platform/store.dart';
+import 'package:zettel_app/ui/app_shortcuts.dart';
 import 'package:zettel_app/ui/shell.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/vault_root.dart';
 
-void main() {
+/// `--demo` opens a separate vault, `Documents/Zettel Demo`, filled with a
+/// Calculus 1 sample on first run. The real vault is never touched; delete
+/// the demo folder to start the demo over.
+void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = VaultStore(VaultStore.defaultDir());
+  final demo = args.contains('--demo');
+  // The vault folder chosen in Settings, else Documents/Zettel. A chosen
+  // folder that has gone missing (an unplugged drive) is not silently
+  // replaced by a new empty vault there: the default opens with a notice.
+  final config = demo ? null : AppConfig.system();
+  final chosen = config?.vaultPath;
+  String? notice;
+  var dir = VaultStore.defaultDir(name: demo ? 'Zettel Demo' : 'Zettel');
+  if (chosen != null) {
+    if (Directory(chosen).existsSync()) {
+      dir = Directory(chosen);
+    } else {
+      notice =
+          'Your vault folder $chosen was not found, so ${dir.path} is open. '
+          'Reconnect the drive and restart, or choose a folder in Settings.';
+    }
+  }
+  final store = VaultStore(dir);
   final Vault vault;
   try {
+    final fresh = !store.vaultFile.existsSync();
     vault = store.load();
+    if (demo && fresh) {
+      addCalculusSample(vault);
+      store.save(vault);
+    }
   } on VaultFormatError catch (e) {
     // Never start with an empty vault over an unreadable file: the next
     // save would overwrite it.
@@ -24,8 +53,15 @@ void main() {
   }
   final state = AppState(vault, store: store)
     ..applySettings(store.loadSettings())
-    ..customTitleBar = _hideNativeTitleBar();
-  runApp(ZettelApp(state: state));
+    ..notice = notice
+    ..exportMarkdown();
+  runApp(
+    VaultRoot(
+      initial: state,
+      config: config,
+      customTitleBar: _hideNativeTitleBar(),
+    ),
+  );
 }
 
 /// Hides the system title bar so the app draws its own (see
@@ -45,10 +81,17 @@ bool _hideNativeTitleBar() {
   }
 }
 
-class ZettelApp extends StatelessWidget {
+class ZettelApp extends StatefulWidget {
   const ZettelApp({super.key, required this.state});
 
   final AppState state;
+
+  @override
+  State<ZettelApp> createState() => _ZettelAppState();
+}
+
+class _ZettelAppState extends State<ZettelApp> {
+  final _navigator = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +99,13 @@ class ZettelApp extends StatelessWidget {
       title: 'Zettel',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: Shell(state: state),
+      navigatorKey: _navigator,
+      builder: (context, child) => AppShortcuts(
+        state: widget.state,
+        navigator: _navigator,
+        child: child!,
+      ),
+      home: Shell(state: widget.state),
     );
   }
 }

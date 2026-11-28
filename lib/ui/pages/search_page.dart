@@ -59,7 +59,8 @@ class _SearchPageState extends State<SearchPage> {
             autofocus: true,
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search, size: 18, color: Palette.faint),
-              hintText: 'Search text, or #keyword',
+              hintText:
+                  'Words in any order, part of a word is enough. #keyword',
               isDense: true,
             ),
             onChanged: state.setSearchQuery,
@@ -74,8 +75,8 @@ class _SearchPageState extends State<SearchPage> {
               : results.isEmpty
               ? EmptyMessage(
                   byKeyword
-                      ? 'No notes have the keyword "${query.substring(1)}".'
-                      : 'No notes contain "$query".',
+                      ? 'No keyword contains "${query.substring(1).trim()}".'
+                      : 'No note contains every word of "$query".',
                 )
               : NoteList(state: state, notes: results.cast()),
         ),

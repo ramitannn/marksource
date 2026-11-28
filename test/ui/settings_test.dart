@@ -89,12 +89,16 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.comma);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    expect(state.section, Section.settings);
+    expect(state.settingsOpen, isTrue);
 
+    await tester.tap(find.byKey(const Key('settings-cat-appearance')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Large'));
     await tester.pumpAndSettle();
     expect(state.readingScale, 1.15);
 
+    await tester.tap(find.byKey(const Key('settings-cat-general')));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('setting-start')),
@@ -108,6 +112,8 @@ void main() {
       ..listWidth = 500
       ..sidebarExpanded = false
       ..listVisible = false;
+    await tester.tap(find.byKey(const Key('settings-cat-appearance')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('setting-reset-layout')));
     await tester.pumpAndSettle();
     expect(state.listWidth, AppState.listWidthDefault);
@@ -115,11 +121,13 @@ void main() {
     expect(state.listVisible, isTrue);
 
     // Sidebar's own entry works too.
-    state.select(Section.capture);
+    state
+      ..closeSettings()
+      ..select(Section.capture);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-settings')));
     await tester.pumpAndSettle();
-    expect(state.section, Section.settings);
+    expect(state.settingsOpen, isTrue);
   });
 
   testWidgets('a 300-note graph settles (neighbour-only repulsion)', (

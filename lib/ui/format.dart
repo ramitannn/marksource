@@ -19,16 +19,81 @@ extension NoteLabel on Note {
 
 final _blockMarker = RegExp(r'^\s*(#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)');
 final _inlineMarker = RegExp(r'(\*\*|__|\*|`|~~)');
+final _mdImage = RegExp(r'!\[([^\]]*)\]\([^)]*\)');
 final _mdLink = RegExp(r'\[([^\]]*)\]\([^)]*\)');
+final _displayMath = RegExp(r'\$\$(.+?)\$\$');
+final _inlineMath = RegExp(r'\$([^$\n]+?)\$');
+
+const _texSymbols = {
+  r'\int': '∫',
+  r'\sum': 'Σ',
+  r'\to': '→',
+  r'\infty': '∞',
+  r'\cdot': '·',
+  r'\times': '×',
+  r'\pm': '±',
+  r'\approx': '≈',
+  r'\le': '≤',
+  r'\ge': '≥',
+  r'\ne': '≠',
+  r'\implies': '⇒',
+  r'\Longrightarrow': '⇒',
+  r'\Rightarrow': '⇒',
+  r'\partial': '∂',
+  r'\sqrt': '√',
+  r'\alpha': 'α',
+  r'\beta': 'β',
+  r'\gamma': 'γ',
+  r'\theta': 'θ',
+  r'\pi': 'π',
+  r'\delta': 'δ',
+  r'\Delta': 'Δ',
+  r'\epsilon': 'ε',
+  r'\varepsilon': 'ε',
+  r'\lambda': 'λ',
+  r'\mu': 'μ',
+  r'\sigma': 'σ',
+};
+
+final _frac = RegExp(r'\\frac\{([^{}]*)\}\{([^{}]*)\}');
+final _texCommand = RegExp(r'\\([A-Za-z]+)');
+
+/// LaTeX in a one-line preview, made readable: `\frac{df}{dx}` -> df/dx,
+/// `\int` -> ∫, Greek letters as letters; other commands lose their
+/// backslash, braces and spacing commands go.
+String plainTex(String tex) {
+  var t = tex.replaceAllMapped(_frac, (m) => '${m[1]}/${m[2]}');
+  t = t.replaceAllMapped(_texCommand, (m) {
+    final cmd = '\\${m[1]}';
+    if (_texSymbols.containsKey(cmd)) return _texSymbols[cmd]!;
+    if (m[1] == 'quad' || m[1] == 'qquad') return ' ';
+    if (m[1] == 'left' || m[1] == 'right') return '';
+    return m[1]!;
+  });
+  return t
+      .replaceAll(RegExp(r'\\[,;:! ]'), ' ')
+      .replaceAll(RegExp(r'[{}]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+}
 
 /// Rough Markdown-to-plain-text for one line: drops heading, quote and list
-/// markers, emphasis and code ticks, and keeps link text. Underscores are
-/// left alone because they appear in ordinary words.
+/// markers, emphasis and code ticks, images, keeps link text, and turns
+/// math into a readable short form. Underscores are left alone because they
+/// appear in ordinary words.
 String plainMarkdown(String line) => line
     .replaceFirst(_blockMarker, '')
+    .replaceAll(_mdImage, '')
     .replaceAllMapped(_mdLink, (m) => m[1]!)
+    .replaceAllMapped(_displayMath, (m) => plainTex(m[1]!))
+    .replaceAllMapped(_inlineMath, (m) => plainTex(m[1]!))
     .replaceAll(_inlineMarker, '')
+    .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
+
+/// A note body as one line of plain text, for list previews.
+String plainPreview(String body) =>
+    body.split('\n').map(plainMarkdown).where((l) => l.isNotEmpty).join(' ');
 
 extension NoteTypeLook on NoteType {
   IconData get icon => switch (this) {
@@ -83,9 +148,23 @@ String titleFromFileName(String path) {
 }
 
 /// Markdown for a local image. Uses a file URI (`file:///C:/a%20b.png`) so
-/// Windows drive letters and spaces survive the Markdown parser.
-String imageMarkdown(String path) =>
-    '![${titleFromFileName(path)}](${Uri.file(path)})';
+/// Windows drive letters and spaces survive the Markdown parser. A
+/// [caption] goes in the image title (`"..."`), which the reader shows
+/// under the image as a figure caption.
+String imageMarkdown(String path, {String? caption}) {
+  final c = caption?.trim().replaceAll('"', "'") ?? '';
+  final title = c.isEmpty ? '' : ' "$c"';
+  return '![${titleFromFileName(path)}](${Uri.file(path)}$title)';
+}
+
+/// Markdown link to a local file such as a PDF: `[PDF: name.pdf](...)`.
+/// Clicking it in the reader opens the file in its system app.
+String fileLinkMarkdown(String path) {
+  final name = fileName(path);
+  final dot = name.lastIndexOf('.');
+  final kind = dot > 0 ? name.substring(dot + 1).toUpperCase() : 'File';
+  return '[$kind: $name](${Uri.file(path)})';
+}
 
 /// "Sonke Ahrens" + "2017" -> "ahrens2017". Last word of the author, letters
 /// only, lower case. Empty if there is no author yet.

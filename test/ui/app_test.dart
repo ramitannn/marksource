@@ -16,6 +16,8 @@ class FakeFiles implements FileActions {
 
   @override
   Future<String?> pickImage() async => nextPick;
+  @override
+  Future<String?> pickFolder() async => nextPick;
 
   @override
   Future<void> open(String path) async => opened.add(path);
@@ -38,12 +40,17 @@ void main() {
     final vault = Vault();
     final f = vault.capture('before');
     final files = FakeFiles()..nextPick = r'C:\no such dir\my diagram.png';
-    final state = AppState(vault, files: files)..open(f.id);
+    // Inbox, not Capture, beside the note: Capture has its own toolbar.
+    final state = AppState(vault, files: files)
+      ..select(Section.inbox)
+      ..open(f.id);
     await tester.pumpWidget(ZettelApp(state: state));
 
     state.startEdit();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Insert image'));
+    await tester.tap(find.byKey(const Key('insert-figure')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('figure-skip-caption')));
     await tester.pumpAndSettle();
 
     final body = tester
@@ -52,7 +59,7 @@ void main() {
         .text;
     expect(
       body,
-      'before\n![my diagram](file:///C:/no%20such%20dir/my%20diagram.png)',
+      'before\n\n![my diagram](file:///C:/no%20such%20dir/my%20diagram.png)\n\n',
     );
 
     // The file does not exist, so the preview shows a clear placeholder.
@@ -147,7 +154,12 @@ void main() {
     final state = AppState(Vault());
     await tester.pumpWidget(ZettelApp(state: state));
 
-    await tester.enterText(find.byType(TextField), 'A thought');
+    await tester.tap(find.byKey(const Key('live-editor')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('live-block-input')),
+      'A thought',
+    );
     await tester.tap(find.text('Save to inbox'));
     await tester.pumpAndSettle();
     expect(find.text('Captured. 1 in inbox.'), findsOneWidget);

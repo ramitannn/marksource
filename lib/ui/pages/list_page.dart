@@ -63,6 +63,7 @@ class NoteList extends StatelessWidget {
     required this.notes,
     this.onDiscard,
     this.showPromote = false,
+    this.leading = const [],
   });
 
   final AppState state;
@@ -70,12 +71,17 @@ class NoteList extends StatelessWidget {
   final void Function(String id)? onDiscard;
   final bool showPromote;
 
+  /// Rows shown before the notes (the Folders page puts subfolders here).
+  final List<Widget> leading;
+
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 16),
-      itemCount: notes.length,
-      itemBuilder: (context, i) {
+      itemCount: leading.length + notes.length,
+      itemBuilder: (context, index) {
+        if (index < leading.length) return leading[index];
+        final i = index - leading.length;
         final n = notes[i];
         return _NoteRow(
           note: n,
@@ -115,7 +121,7 @@ class _NoteRow extends StatelessWidget {
   String get _preview {
     final c = note.citation;
     if (c != null) return c.year == null ? c.author : '${c.author}, ${c.year}';
-    return note.title.isNotEmpty ? note.body : '';
+    return note.title.isNotEmpty ? plainPreview(note.body) : '';
   }
 
   @override
@@ -131,59 +137,41 @@ class _NoteRow extends StatelessWidget {
           hoverColor: Palette.hover,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(
-                    note.type.icon,
-                    size: 16,
-                    color: color ?? (selected ? Palette.accent : Palette.faint),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        note.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Palette.text,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (preview.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          preview,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyles.body,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+            // Narrow pane: date and actions move under the text, so the
+            // text keeps the full width instead of breaking mid-word.
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final text = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, right: 6),
-                      child: Text(
-                        shortDate(note.created),
-                        style: TextStyles.meta,
+                    Text(
+                      note.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Palette.text,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
+                    if (preview.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        preview,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyles.body,
+                      ),
+                    ],
+                  ],
+                );
+                final meta = Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     if (note.pdfPath != null)
                       const Padding(
-                        padding: EdgeInsets.only(top: 6, right: 6),
+                        padding: EdgeInsets.only(right: 6),
                         child: Tooltip(
                           message: 'Has PDF',
                           child: Icon(
@@ -193,37 +181,90 @@ class _NoteRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (onPromote != null)
-                      IconButton(
-                        tooltip: "Promote",
-                        onPressed: onPromote,
-                        icon: const Icon(Icons.upgrade, size: 16),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 30,
-                          height: 30,
-                        ),
+                    Text(shortDate(note.created), style: TextStyles.meta),
+                    if (onPromote != null) ...[
+                      const SizedBox(width: 4),
+                      _RowAction(
+                        tooltip: 'Promote',
+                        icon: Icons.upgrade,
+                        onPressed: onPromote!,
                       ),
+                    ],
                     if (onDiscard != null)
-                      IconButton(
+                      _RowAction(
                         tooltip: 'Discard',
-                        onPressed: onDiscard,
-                        icon: const Icon(Icons.delete_outline, size: 16),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 30,
-                          height: 30,
-                        ),
+                        icon: Icons.delete_outline,
+                        onPressed: onDiscard!,
                       ),
                   ],
-                ),
-              ],
+                );
+                final icon = Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    note.type.icon,
+                    size: 16,
+                    color: color ?? (selected ? Palette.accent : Palette.faint),
+                  ),
+                );
+                if (c.maxWidth < 300) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      icon,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            text,
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: meta,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: text),
+                    const SizedBox(width: 8),
+                    meta,
+                  ],
+                );
+              },
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _RowAction extends StatelessWidget {
+  const _RowAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    icon: Icon(icon, size: 16),
+    visualDensity: VisualDensity.compact,
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints.tightFor(width: 26, height: 22),
+  );
 }

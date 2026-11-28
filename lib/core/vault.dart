@@ -64,6 +64,12 @@ class Note {
   int? _color;
   int? get color => _color;
 
+  // Folder path ("Calculus/Limits"), set through Vault.moveToFolder. Null
+  // means no folder. Organisation only: links and keywords still carry the
+  // structure, and no method rule depends on folders.
+  String? _folder;
+  String? get folder => _folder;
+
   @override
   String toString() => '${type.name}($id): ${title.isNotEmpty ? title : body}';
 }
@@ -105,6 +111,9 @@ class Vault {
   final Map<String, Note> _byId = {}; // index over _notes, kept in step
   final List<Link> _links = [];
   final Map<String, int> _keywordColors = {};
+
+  /// Every folder, parents included, so empty folders exist too.
+  final Set<String> _folders = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
   int _lastIdMicros = 0;
 
@@ -375,6 +384,158 @@ class Vault {
   List<String> get allKeywords =>
       {for (final n in _notes) ...n._keywords}.toList()..sort();
 
+  // Folders. Each one becomes a real directory in the Markdown export, so
+  // names follow Windows' rules (the strictest of the target platforms).
+
+  static final _badFolderChars = RegExp(r'[<>:"/\\|?*\x00-\x1F]');
+  static final _reservedNames = RegExp(
+    r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$',
+    caseSensitive: false,
+  );
+
+  /// Cleans a folder path typed by the user ("  Calculus / Limits ") into
+  /// "Calculus/Limits". Throws [VaultRuleError] if a part cannot be a
+  /// folder name on disk. Returns null for an empty path (no folder).
+  static String? normaliseFolder(String path) {
+    final parts = path
+        .split(RegExp(r'[/\\]'))
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return null;
+    for (final p in parts) {
+      if (p == '.' || p == '..') {
+        throw VaultRuleError('"$p" cannot be a folder name');
+      }
+      if (_badFolderChars.hasMatch(p)) {
+        throw VaultRuleError(
+          'Folder names cannot contain < > : " / \\ | ? or *',
+        );
+      }
+      if (p.endsWith('.')) {
+        throw VaultRuleError('Folder names cannot end with a full stop');
+      }
+      if (_reservedNames.hasMatch(p)) {
+        throw VaultRuleError('"$p" is reserved by Windows');
+      }
+      if (p.length > 60) {
+        throw VaultRuleError('Folder names are limited to 60 characters');
+      }
+    }
+    return parts.join('/');
+  }
+
+  /// All folders, sorted, parents before children.
+  List<String> get folders =>
+      _folders.toList()
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+  /// Folders directly inside [parent] (top level when null).
+  List<String> subfolders(String? parent) => [
+    for (final f in folders)
+      if (_parentOf(f) == parent) f,
+  ];
+
+  static String? _parentOf(String folder) {
+    final i = folder.lastIndexOf('/');
+    return i < 0 ? null : folder.substring(0, i);
+  }
+
+  /// Same folder ignoring case (as on Windows), or null.
+  String? _existing(String folder) {
+    final lower = folder.toLowerCase();
+    for (final f in _folders) {
+      if (f.toLowerCase() == lower) return f;
+    }
+    return null;
+  }
+
+  static bool _inside(String folder, String parent) =>
+      folder == parent || folder.startsWith('$parent/');
+
+  /// Creates [path] and any missing parents. Returns the folder as stored;
+  /// an existing folder differing only in case is reused.
+  String createFolder(String path) {
+    final clean = normaliseFolder(path);
+    if (clean == null) throw VaultRuleError('Folder name is empty');
+    final result = _ensureFolder(clean);
+    _changed();
+    return result;
+  }
+
+  String _ensureFolder(String clean) {
+    var built = '';
+    for (final part in clean.split('/')) {
+      final next = built.isEmpty ? part : '$built/$part';
+      built = _existing(next) ?? next;
+      _folders.add(built);
+    }
+    return built;
+  }
+
+  /// Puts a note in [folder] (created if needed), or in no folder if null.
+  void moveToFolder(String noteId, String? folder) {
+    final note = _require(noteId);
+    final clean = folder == null ? null : normaliseFolder(folder);
+    final target = clean == null ? null : _ensureFolder(clean);
+    if (note._folder == target) return;
+    note._folder = target;
+    _changed();
+  }
+
+  /// Renames or moves a folder, with everything inside it.
+  void renameFolder(String from, String to) {
+    final source = _existing(from) ?? (throw VaultRuleError('No folder $from'));
+    final clean = normaliseFolder(to);
+    if (clean == null) throw VaultRuleError('Folder name is empty');
+    if (clean == source) return;
+    if (_inside(clean, source)) {
+      throw VaultRuleError('A folder cannot move inside itself');
+    }
+    final clash = _existing(clean);
+    if (clash != null && clash.toLowerCase() != source.toLowerCase()) {
+      throw VaultRuleError('A folder called $clean already exists');
+    }
+    final affected = _folders.where((f) => _inside(f, source)).toList();
+    _folders.removeAll(affected);
+    // Existing parents keep their spelling.
+    final target = _ensureFolder(clean);
+    String moved(String f) => target + f.substring(source.length);
+    for (final f in affected) {
+      _folders.add(moved(f));
+    }
+    for (final n in _notes) {
+      final f = n._folder;
+      if (f != null && _inside(f, source)) n._folder = moved(f);
+    }
+    _changed();
+  }
+
+  /// Deletes a folder and its subfolders. Notes inside move up to the
+  /// folder's parent (or to no folder); no note is ever deleted.
+  void deleteFolder(String path) {
+    final source = _existing(path) ?? (throw VaultRuleError('No folder $path'));
+    final parent = _parentOf(source);
+    _folders.removeWhere((f) => _inside(f, source));
+    for (final n in _notes) {
+      final f = n._folder;
+      if (f != null && _inside(f, source)) n._folder = parent;
+    }
+    _changed();
+  }
+
+  /// Notes in [folder] (no folder when null); with [recursive], also those
+  /// in its subfolders.
+  List<Note> notesIn(String? folder, {bool recursive = false}) => [
+    for (final n in _notes)
+      if (n._folder == folder ||
+          (recursive &&
+              folder != null &&
+              n._folder != null &&
+              _inside(n._folder!, folder)))
+        n,
+  ];
+
   // Colours. Cosmetic metadata, allowed on every note type including
   // references, since it changes nothing about the note's content.
 
@@ -429,17 +590,129 @@ class Vault {
     return _notes.where((n) => n._keywords.contains(k)).toList();
   }
 
-  /// Case-insensitive substring match on title and body.
+  /// Lower case with accents removed, so "Hôpital" matches "hopital".
+  static String foldForSearch(String s) {
+    final lower = s.toLowerCase();
+    final out = StringBuffer();
+    for (final ch in lower.runes) {
+      out.write(_accentFold[ch] ?? String.fromCharCode(ch));
+    }
+    return out.toString();
+  }
+
+  static final Map<int, String> _accentFold = {
+    for (final (from, to) in const [
+      ('àáâãäåā', 'a'),
+      ('çćč', 'c'),
+      ('èéêëēė', 'e'),
+      ('ìíîïī', 'i'),
+      ('ñń', 'n'),
+      ('òóôõöøō', 'o'),
+      ('ùúûüū', 'u'),
+      ('ýÿ', 'y'),
+      ('śš', 's'),
+      ('źżž', 'z'),
+      ('ß', 'ss'),
+      ('æ', 'ae'),
+      ('œ', 'oe'),
+    ])
+      for (final r in from.runes) r: to,
+  };
+
+  /// Every word of [query] must appear somewhere in the note, in any order
+  /// and as part of a longer word ("deriv" finds "derivative"). Case and
+  /// accents are ignored. Searches title, keywords, a source's citation
+  /// (author, title, key, locator) and body. A word starting with `#` must
+  /// be part of one of the note's keywords. Best matches first: words in
+  /// the title count most, then keywords and citation, then body; a match
+  /// at the start of a word beats one in the middle.
   List<Note> search(String query) {
-    final q = query.trim().toLowerCase();
-    if (q.isEmpty) return [];
-    return _notes
-        .where(
-          (n) =>
-              n.title.toLowerCase().contains(q) ||
-              n.body.toLowerCase().contains(q),
-        )
+    final words = foldForSearch(query)
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty && w != '#')
         .toList();
+    if (words.isEmpty) return [];
+
+    final scored = <(Note, int)>[];
+    for (final n in _notes) {
+      final title = foldForSearch(n.title);
+      final keywords = n._keywords.map(foldForSearch).toList();
+      final c = n.citation;
+      final cite = c == null
+          ? ''
+          : foldForSearch(
+              '${c.author} ${c.title} ${c.citationKey} ${c.locator ?? ''}',
+            );
+      final body = foldForSearch(n.body);
+      var score = 0;
+      var all = true;
+      for (final w in words) {
+        if (w.startsWith('#')) {
+          final k = w.substring(1);
+          final hit = keywords.where((kw) => kw.contains(k));
+          if (hit.isEmpty) {
+            all = false;
+            break;
+          }
+          score += hit.any((kw) => kw.startsWith(k)) ? 6 : 4;
+          continue;
+        }
+        final s =
+            _fieldScore(title, w, 10) +
+            _fieldScore(keywords.join(' '), w, 6) +
+            _fieldScore(cite, w, 5) +
+            _fieldScore(body, w, 2);
+        if (s == 0) {
+          all = false;
+          break;
+        }
+        score += s;
+      }
+      if (all) scored.add((n, score));
+    }
+    scored.sort((a, b) {
+      final byScore = b.$2.compareTo(a.$2);
+      return byScore != 0 ? byScore : b.$1.created.compareTo(a.$1.created);
+    });
+    return [for (final (n, _) in scored) n];
+  }
+
+  /// Notes with a keyword containing [partial] (`exam` finds "exam:
+  /// limits"), case and accents ignored. Exact keyword matches first, then
+  /// keywords starting with it, then the rest.
+  List<Note> searchKeyword(String partial) {
+    final k = foldForSearch(partial.trim());
+    if (k.isEmpty) return [];
+    int rank(Note n) {
+      var best = 0;
+      for (final kw in n._keywords.map(foldForSearch)) {
+        final r = kw == k
+            ? 3
+            : kw.startsWith(k)
+            ? 2
+            : kw.contains(k)
+            ? 1
+            : 0;
+        if (r > best) best = r;
+      }
+      return best;
+    }
+
+    final hits = [
+      for (final n in _notes)
+        if (rank(n) > 0) (n, rank(n)),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    return [for (final (n, _) in hits) n];
+  }
+
+  /// [weight] if [word] is in [field], plus half again if it starts a word
+  /// there; 0 if absent.
+  static int _fieldScore(String field, String word, int weight) {
+    final at = field.indexOf(word);
+    if (at < 0) return 0;
+    final startsWord = RegExp(r'(^|[^a-z0-9])' + RegExp.escape(word))
+        .hasMatch(field);
+    return startsWord ? weight + weight ~/ 2 : weight;
   }
 
   List<Link> outgoing(String id) =>
@@ -492,10 +765,13 @@ class Vault {
   //   "format": "zettel-vault", "version": 1,
   //   "notes": [{ "id", "type", "title", "body", "created", "updated"?,
   //               "keywords": [...], "citation"?: {...}, "pdf"?,
-  //               "color"? }],
+  //               "color"?, "folder"? }],
   //   "links": [{ "from", "to", "reason" }],
-  //   "keywordColors"?: { "keyword": "#rrggbb" }
+  //   "keywordColors"?: { "keyword": "#rrggbb" },
+  //   "folders"?: ["Calculus", "Calculus/Limits"]
   // }
+  // Folders are "/"-separated paths. Like colours they are optional; a
+  // folder name that is not valid on disk is dropped on load.
   // Colours are "#rrggbb". They are optional and cosmetic, so a malformed
   // colour is dropped on load rather than refusing the vault.
   // Dates are ISO 8601. "pdf" is relative to the vault folder when the file
@@ -528,6 +804,7 @@ class Vault {
             },
           if (n._pdfPath != null) 'pdf': n._pdfPath,
           if (n._color != null) 'color': _hex(n._color!),
+          if (n._folder != null) 'folder': n._folder,
         },
     ],
     'links': [
@@ -538,7 +815,17 @@ class Vault {
       'keywordColors': {
         for (final e in _keywordColors.entries) e.key: _hex(e.value),
       },
+    if (_folders.isNotEmpty) 'folders': folders,
   };
+
+  static String? _tryFolder(Object? raw) {
+    if (raw is! String) return null;
+    try {
+      return normaliseFolder(raw);
+    } on VaultRuleError {
+      return null;
+    }
+  }
 
   static String _hex(int rgb) => '#${rgb.toRadixString(16).padLeft(6, '0')}';
 
@@ -617,6 +904,8 @@ class Vault {
       if (kws is List) note._keywords.addAll(kws.whereType<String>());
       if (raw['pdf'] is String) note._pdfPath = raw['pdf'] as String;
       note._color = _parseHex(raw['color']);
+      final folder = _tryFolder(raw['folder']);
+      if (folder != null) note._folder = v._ensureFolder(folder);
       v._addNote(note);
 
       // Keep new ids increasing past every loaded one.
@@ -642,6 +931,13 @@ class Vault {
         final k = _normalise(e.key);
         final c = _parseHex(e.value);
         if (k.isNotEmpty && c != null) v._keywordColors[k] = c;
+      }
+    }
+
+    final fs = json['folders'];
+    if (fs is List) {
+      for (final f in fs.map(_tryFolder).nonNulls) {
+        v._ensureFolder(f);
       }
     }
     return v;

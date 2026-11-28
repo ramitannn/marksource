@@ -8,11 +8,14 @@ import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/note/note_pane.dart';
 import 'package:zettel_app/ui/pages/add_source_dialog.dart';
 import 'package:zettel_app/ui/pages/capture_page.dart';
+import 'package:zettel_app/ui/pages/folders_page.dart';
 import 'package:zettel_app/ui/pages/graph_page.dart';
 import 'package:zettel_app/ui/pages/list_page.dart';
 import 'package:zettel_app/ui/pages/placeholder_page.dart';
 import 'package:zettel_app/ui/pages/search_page.dart';
+import 'package:zettel_app/ui/quick_capture.dart';
 import 'package:zettel_app/ui/pages/settings_page.dart';
+import 'package:zettel_app/ui/pdf_reader.dart';
 import 'package:zettel_app/ui/sidebar.dart';
 import 'package:zettel_app/ui/title_bar.dart';
 import 'package:zettel_app/ui/widgets/resize_handle.dart';
@@ -26,9 +29,14 @@ class Shell extends StatelessWidget {
   static const _listSections = {
     Section.inbox,
     Section.sources,
+    Section.literature,
     Section.notes,
+    Section.folders,
     Section.search,
   };
+
+  /// Pages that need room: never squeezed to list width.
+  static const _widePages = {Section.graph, Section.capture, Section.drafts};
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +44,10 @@ class Shell extends StatelessWidget {
       listenable: state,
       builder: (context, _) {
         final note = state.openNote;
-        // The graph takes the wide middle; an open note sits to its right.
-        final graphMode = state.section == Section.graph;
+        // Full pages (graph, capture, drafts) keep the wide middle and an
+        // open note sits in a resizable pane to their right. Squeezing them
+        // into the list column broke their toolbars.
+        final graphMode = _widePages.contains(state.section);
         final showPane =
             !graphMode &&
             (note != null || _listSections.contains(state.section));
@@ -47,7 +57,7 @@ class Shell extends StatelessWidget {
           color: Palette.paper,
           child: note != null
               ? NotePane(key: ValueKey(note.id), state: state, note: note)
-              : const EmptyPane(),
+              : EmptyPane(state: state),
         );
         // GlobalObjectKey keeps page state (a half-typed capture, a search
         // query) when the layout switches between full width and list width.
@@ -56,156 +66,191 @@ class Shell extends StatelessWidget {
           child: _page(),
         );
 
-        return CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
-                state.select(Section.capture),
-            const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-                state.select(Section.search),
-            const SingleActivator(LogicalKeyboardKey.keyG, control: true): () =>
-                state.select(Section.graph),
-            const SingleActivator(
-              LogicalKeyboardKey.comma,
-              control: true,
-            ): () =>
-                state.select(Section.settings),
-            const SingleActivator(LogicalKeyboardKey.backslash, control: true):
-                state.toggleSidebar,
-            const SingleActivator(LogicalKeyboardKey.keyE, control: true):
-                state.startEdit,
-          },
-          child: Focus(
-            autofocus: true,
-            child: Scaffold(
-              body: Column(
-                children: [
-                  if (state.customTitleBar) TitleBar(state: state),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final sideW = state.sidebarExpanded
-                            ? state.sidebarWidth
-                            : Sidebar.collapsedWidth;
-                        // Keep at least this much for the note pane.
-                        const notePaneMin = 380.0;
-                        final maxList = math.max(
-                          AppState.listWidthMin,
-                          constraints.maxWidth - sideW - notePaneMin,
-                        );
-                        final listW = math.min(state.listWidth, maxList);
-                        // Beside the graph: keep at least this much for the graph.
-                        const graphMin = 360.0;
-                        final maxGraphPane = math.max(
-                          AppState.graphPaneWidthMin,
-                          constraints.maxWidth - sideW - graphMin,
-                        );
-                        final graphPaneW = math.min(
-                          state.graphPaneWidth,
-                          maxGraphPane,
-                        );
-                        final graphPaneOpen = graphMode && note != null;
-                        const divider = VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: Palette.border,
-                        );
+        // App-wide shortcuts live in AppShortcuts (main.dart), above the
+        // navigator, so they work wherever focus has ended up.
+        return Focus(
+          autofocus: true,
+          child: Scaffold(
+            body: Column(
+              children: [
+                if (state.customTitleBar) TitleBar(state: state),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final sideW = state.sidebarExpanded
+                          ? state.sidebarWidth
+                          : Sidebar.collapsedWidth;
+                      // Keep at least this much for the note pane.
+                      const notePaneMin = 380.0;
+                      final maxList = math.max(
+                        AppState.listWidthMin,
+                        constraints.maxWidth - sideW - notePaneMin,
+                      );
+                      final listW = math.min(state.listWidth, maxList);
+                      // Beside the graph: keep at least this much for the graph.
+                      const graphMin = 360.0;
+                      final maxGraphPane = math.max(
+                        AppState.graphPaneWidthMin,
+                        constraints.maxWidth - sideW - graphMin,
+                      );
+                      final graphPaneW = math.min(
+                        state.graphPaneWidth,
+                        maxGraphPane,
+                      );
+                      final graphPaneOpen = graphMode && note != null;
+                      const divider = VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: Palette.border,
+                      );
 
-                        final row = Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Sidebar(state: state),
-                            if (graphMode) ...[
-                              Expanded(child: page),
-                              if (graphPaneOpen) ...[
-                                divider,
-                                SizedBox(width: graphPaneW, child: notePane),
-                              ],
-                            ] else if (showPane) ...[
-                              if (showList) ...[
-                                SizedBox(width: listW, child: page),
-                                divider,
-                              ],
-                              Expanded(child: notePane),
-                            ] else
-                              Expanded(child: page),
-                          ],
-                        );
+                      final row = Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Sidebar(state: state),
+                          if (graphMode) ...[
+                            Expanded(child: page),
+                            if (graphPaneOpen) ...[
+                              divider,
+                              SizedBox(width: graphPaneW, child: notePane),
+                            ],
+                          ] else if (showPane) ...[
+                            if (showList) ...[
+                              SizedBox(width: listW, child: page),
+                              divider,
+                            ],
+                            Expanded(child: notePane),
+                          ] else
+                            Expanded(child: page),
+                        ],
+                      );
 
-                        // Handles sit over the seams so they take no layout space.
-                        return Stack(
-                          children: [
-                            Positioned.fill(child: row),
-                            // Present when collapsed too: drag the icon strip
-                            // wider to open it.
+                      // Handles sit over the seams so they take no layout space.
+                      return Stack(
+                        children: [
+                          Positioned.fill(child: row),
+                          // Present when collapsed too: drag the icon strip
+                          // wider to open it.
+                          Positioned(
+                            left: sideW - 4,
+                            top: 0,
+                            bottom: 0,
+                            width: 8,
+                            child: ResizeHandle(
+                              key: const Key('resize-sidebar'),
+                              onDrag: state.resizeSidebar,
+                              onStart: () =>
+                                  state.startSidebarDrag(currentWidth: sideW),
+                              onEnd: () => state.setResizing(false),
+                              onReset: state.resetSidebarWidth,
+                            ),
+                          ),
+                          if (showPane && showList)
                             Positioned(
-                              left: sideW - 4,
+                              left: sideW + listW - 4,
                               top: 0,
                               bottom: 0,
                               width: 8,
                               child: ResizeHandle(
-                                key: const Key('resize-sidebar'),
-                                onDrag: state.resizeSidebar,
-                                onStart: () =>
-                                    state.startSidebarDrag(currentWidth: sideW),
+                                key: const Key('resize-list'),
+                                onDrag: (dx) =>
+                                    state.resizeList(dx, max: maxList),
+                                onStart: () => state.setResizing(true),
                                 onEnd: () => state.setResizing(false),
-                                onReset: state.resetSidebarWidth,
+                                onReset: state.resetListWidth,
                               ),
                             ),
-                            if (showPane && showList)
-                              Positioned(
-                                left: sideW + listW - 4,
-                                top: 0,
-                                bottom: 0,
-                                width: 8,
-                                child: ResizeHandle(
-                                  key: const Key('resize-list'),
-                                  onDrag: (dx) =>
-                                      state.resizeList(dx, max: maxList),
-                                  onStart: () => state.setResizing(true),
-                                  onEnd: () => state.setResizing(false),
-                                  onReset: state.resetListWidth,
+                          if (graphPaneOpen)
+                            Positioned(
+                              left: constraints.maxWidth - graphPaneW - 4,
+                              top: 0,
+                              bottom: 0,
+                              width: 8,
+                              child: ResizeHandle(
+                                key: const Key('resize-graph-pane'),
+                                onDrag: (dx) => state.resizeGraphPane(
+                                  dx,
+                                  max: maxGraphPane,
                                 ),
+                                onStart: () => state.setResizing(true),
+                                onEnd: () => state.setResizing(false),
+                                onReset: state.resetGraphPaneWidth,
                               ),
-                            if (graphPaneOpen)
-                              Positioned(
-                                left: constraints.maxWidth - graphPaneW - 4,
-                                top: 0,
-                                bottom: 0,
-                                width: 8,
-                                child: ResizeHandle(
-                                  key: const Key('resize-graph-pane'),
-                                  onDrag: (dx) => state.resizeGraphPane(
-                                    dx,
-                                    max: maxGraphPane,
-                                  ),
-                                  onStart: () => state.setResizing(true),
-                                  onEnd: () => state.setResizing(false),
-                                  onReset: state.resetGraphPaneWidth,
-                                ),
+                            ),
+                          // The PDF reader covers everything right of the
+                          // sidebar, so the sidebar still navigates.
+                          if (state.openPdfPath != null)
+                            Positioned(
+                              left: sideW,
+                              top: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: PdfReader(
+                                key: ValueKey(state.openPdfPath),
+                                state: state,
+                                path: state.openPdfPath!,
                               ),
-                            if (state.saveError != null)
-                              Positioned(
-                                left: sideW + 16,
-                                right: 16,
-                                bottom: 16,
-                                child: _SaveErrorBanner(
-                                  message: state.saveError!,
-                                ),
+                            ),
+                          if (state.saveError != null ||
+                              state.exportWarning != null ||
+                              state.notice != null)
+                            Positioned(
+                              left: sideW + 16,
+                              right: 16,
+                              bottom: 16,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (state.saveError != null)
+                                    _SaveErrorBanner(message: state.saveError!),
+                                  if (state.exportWarning != null)
+                                    _NoticeBanner(
+                                      key: const Key('export-warning'),
+                                      message: state.exportWarning!,
+                                    ),
+                                  if (state.notice != null)
+                                    _NoticeBanner(
+                                      key: const Key('notice'),
+                                      message: state.notice!,
+                                      onClose: state.dismissNotice,
+                                    ),
+                                ],
                               ),
-                            if (state.pendingDiscard != null) ...[
-                              const ModalBarrier(
-                                dismissible: false,
-                                color: Color(0x99000000),
-                              ),
-                              Center(child: _DiscardPrompt(state: state)),
-                            ],
+                            ),
+                          if (state.settingsOpen) ...[
+                            ModalBarrier(
+                              color: const Color(0x99000000),
+                              onDismiss: state.closeSettings,
+                            ),
+                            Center(child: SettingsWindow(state: state)),
                           ],
-                        );
-                      },
-                    ),
+                          if (state.quickCaptureOpen) ...[
+                            ModalBarrier(
+                              color: const Color(0x66000000),
+                              onDismiss: state.closeQuickCapture,
+                            ),
+                            Align(
+                              alignment: const Alignment(0, -0.6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: QuickCapture(state: state),
+                              ),
+                            ),
+                          ],
+                          if (state.pendingDiscard != null) ...[
+                            const ModalBarrier(
+                              dismissible: false,
+                              color: Color(0x99000000),
+                            ),
+                            Center(child: _DiscardPrompt(state: state)),
+                          ],
+                        ],
+                      );
+                    },
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
@@ -234,20 +279,26 @@ class Shell extends StatelessWidget {
         empty: 'No sources yet. Add one, with its PDF if you have it.',
         action: AddSourceButton(state: state),
       ),
+      Section.literature => ListPage(
+        state: state,
+        title: 'Literature notes',
+        subtitle:
+            'Your own words on a source. Promote the ideas worth keeping.',
+        notes: vault.notes.where((n) => n.type == NoteType.literature).toList(),
+        empty: 'No literature notes yet. Open a source and write one.',
+        showPromote: true,
+      ),
       Section.notes => ListPage(
         state: state,
-        title: 'Notes',
-        subtitle: 'Permanent and literature notes.',
-        notes: vault.notes
-            .where(
-              (n) =>
-                  n.type == NoteType.permanent || n.type == NoteType.literature,
-            )
-            .toList(),
-        empty: 'No notes yet. Promote something from the inbox.',
+        title: 'Permanent notes',
+        subtitle: 'One idea each, linked to others with a reason.',
+        notes: vault.notes.where((n) => n.type == NoteType.permanent).toList(),
+        empty: 'No permanent notes yet. Promote something from the inbox.',
       ),
+      Section.folders => FoldersPage(state: state),
       Section.graph => GraphPage(state: state),
-      Section.settings => SettingsPage(state: state),
+      // Settings opens as a window over the app, never as a page.
+      Section.settings => const SizedBox.shrink(),
       Section.drafts => const PlaceholderPage(
         title: 'Drafts',
         subtitle: 'Pick a starting note, gather what it links to, and arrange it into a draft.',
@@ -325,6 +376,51 @@ class _SaveErrorBanner extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Something worth knowing that is not a failed save: the Markdown copy is
+/// behind, or the chosen vault folder was missing at startup.
+class _NoticeBanner extends StatelessWidget {
+  const _NoticeBanner({super.key, required this.message, this.onClose});
+
+  final String message;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: Palette.raised,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Palette.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline, size: 18, color: Palette.accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(color: Palette.text, fontSize: 13),
+                ),
+              ),
+              if (onClose != null)
+                IconButton(
+                  tooltip: 'Dismiss',
+                  onPressed: onClose,
+                  icon: const Icon(Icons.close, size: 16),
+                ),
+            ],
+          ),
         ),
       ),
     );
