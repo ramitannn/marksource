@@ -44,10 +44,11 @@ lib/
   ui/
     theme.dart         Palette, TextStyles, buildTheme
     format.dart        note labels (Markdown stripped), type icons/names, dates
+    colors.dart        note/keyword colour swatches, ColorMenu picker, displayColor
     shell.dart         desktop layout, global shortcuts, resize seams
     sidebar.dart
-    pages/             one file per section page (capture, list/inbox/sources/notes, search, placeholder)
-    note/              note pane, Markdown editor and renderer, local graph
+    pages/             one file per section page (capture, list/inbox/sources/notes, graph, search, placeholder)
+    note/              note pane, Markdown editor and renderer, graph widget (local and global)
     widgets/           shared pieces (page header, empty message, resize handle)
 test/core/             Vault rules (no widgets)
 test/ui/               widget tests
@@ -60,7 +61,9 @@ Imports use `package:zettel_app/...`, not relative paths.
 
 Two collections are the whole data model:
 
-- `Note`: id (stable, timestamp-based, never changes), type (`NoteType` enum: fleeting, literature, reference, permanent), title, body, keywords, created.
+- `Note`: id (stable, timestamp-based, never changes), type (`NoteType` enum: fleeting, literature, reference, permanent), title, body, keywords, created, optional colour.
+
+Colours are cosmetic metadata (no rule depends on them), allowed on every note type: `Vault.setNoteColor` for a note, `Vault.setKeywordColor` for a keyword (kept even when no note uses it). `Vault.colorOf` resolves the colour shown: the note's own, else its first coloured keyword, else none (UI grey). Stored as `0xRRGGBB` ints, saved as `"#rrggbb"`; malformed colours are dropped on load instead of refusing the vault. The UI offers a fixed swatch set (`ui/colors.dart`), not a free picker.
 - `Link`: fromId, toId, reason. Stored separately from notes. Backlinks are a reverse lookup on links, never stored twice.
 
 `Vault` is the single "brain": it owns both lists and every action (capture, inbox, addReference, addLiterature, promote, addKeywords, search, backlinks, gather for reassembly). All method rules are enforced in `Vault`, not in widgets. Screens call `Vault`; they never mutate data directly. Keep `Vault` pure Dart (no Flutter imports) so it can be checked with `dart run` and tested without a widget harness.
@@ -95,6 +98,8 @@ Notes and links
 - Note pane: Markdown reading view, type and dates, links shown reason first, backlinks, everything clickable.
 - Add link dialog on permanent and literature notes, reason required per link. Fleeting notes are never offered as link targets.
 - Local graph of the open note (1 or 2 links out): hover highlights neighbours, drag nodes, click to open.
+- Global graph (Graph in the sidebar, Ctrl+G): every note, filter by type (fleeting hidden at first) and hide unlinked notes; scroll to zoom, drag the background to pan, Fit to reset; labels show only when zoomed in or near the hovered note. Clicking a node opens the note in a resizable pane beside the graph.
+- Colours: set a colour per note (palette button in the note pane) and per keyword (the dot on a keyword chip, or the keyword list beside the global graph). A note's own colour wins over its keywords'. Colours show in both graphs, list rows, the sidebar and the note header.
 - Favourites and recent notes in the sidebar (not saved between runs).
 
 Editing
@@ -111,10 +116,10 @@ Storage
 - Unreadable vault file: error screen, file left untouched. Failed save: banner, no crash.
 
 Layout
-- Grey-dark theme; serif for reading and writing, sans for the interface.
+- Grey-dark theme; serif for reading and writing, sans for the interface. Windows title bar is forced dark in the sidebar grey and reads "Zettel" (caption colour needs Windows 11).
 - Drag to resize sidebar, list and editor/preview split; double-click a seam to reset; the sidebar folds to icons when dragged narrow or with Ctrl+.
 
-Not built yet: Draft builder (reassemble), in-app PDF viewer, pasting or dragging images in, sync, iOS, Folgezettel ids, resurfacing forgotten notes.
+Not built yet: Draft builder (reassemble), in-app PDF viewer, pasting or dragging images in, sync, iOS, Folgezettel ids, resurfacing forgotten notes, custom title bar with app buttons (planned with `window_manager` once its 0.7.x release is two weeks old, about 7 December 2026).
 
 ## Market gaps (product context)
 
@@ -123,7 +128,7 @@ What existing apps get wrong, and therefore what this app is for. Use these to j
 - **No opinionated workflow.** Obsidian and Logseq are blank canvases; users tweak plugins instead of writing, and nothing stops the inbox becoming a graveyard. This app enforces the pipeline above and keeps the inbox in front of the user.
 - **Poor Folgezettel support.** Luhmann used alphanumeric branching ids (1, 1a, 1a1) to fix trains of thought; modern apps only offer flat wiki-links and tags, so users hack numbering by hand. Not yet in the data model: `Note.id` is timestamp-based and links are flat. Adding branching is an open design decision; raise it before implementing.
 - **Lock-in versus sync friction.** Cloud apps (Notion, Roam, Bear) trap notes in proprietary formats that break links on export; local plain-text apps (Obsidian, The Archive) need paid add-ons or workarounds for mobile sync. Keep storage in an open, documented format with links that survive export, and treat the sync decision accordingly.
-- **Graph views fail at scale.** They become unreadable past a few thousand notes. Do not build a global graph; retrieval runs on backlinks, keywords and 1-2 hop gathering. A local neighbourhood view of the open note is the most that is justified.
+- **Graph views fail at scale.** They become unreadable past a few thousand notes. Retrieval runs on backlinks, keywords and 1-2 hop gathering, never on the graph. A global graph exists at the user's request (November 2026) for seeing clusters and gaps; it is kept readable with type filters, fleeting notes hidden by default, labels only when zoomed in, and colours by keyword. Its repulsion is all-pairs, fine for a few hundred notes; add a Barnes-Hut grid before it gets slow, and do not make the graph a navigation dependency.
 - **Capture-to-synthesis friction.** Apps make clipping effortless but do little to turn material into original thought, and few resurface forgotten notes. The Promote screen addresses the first half; resurfacing old or weakly linked notes is a candidate feature, not yet planned.
 - **Weak mobile experience.** The method relies on deep reading, side-by-side reference and keyboard linking, so mobile companions feel like stripped-down editors. On iOS, prioritise fast capture and inbox processing; keep heavy linking work desktop-first without making it impossible on phone.
 
@@ -136,7 +141,7 @@ What existing apps get wrong, and therefore what this app is for. Use these to j
 5. Keyword search, then Draft builder. (Keyword search done; Draft builder not built)
 6. JSON persistence, then sync decision. (Persistence done; sync undecided)
 
-Current state: steps 1-4 and keyword search are done. Capture, inbox (promote or discard), sources (add source, PDF, write literature note), notes, search (`#word` searches keywords) all work; Drafts is a placeholder. Promote (`ui/note/promote_view.dart`) replaces the note pane body: original beside a blank rewrite (nothing copied across, on purpose), `LinkPicker` below, Save disabled with a stated reason until the body is written and there is at least one link with a reason. `LinkPicker` (`ui/note/link_picker.dart`) is shared with the "Add link" dialog on permanent and literature notes; it never offers fleeting notes as targets. Keywords are edited inline on every note (`ui/note/keyword_editor.dart`); clicking a chip searches `#keyword`. Favourites, recent and pane sizes are UI-only state in `AppState`, not saved. The local graph (`ui/note/local_graph.dart`) is a hand-rolled force-directed `CustomPainter` of the open note's 1- or 2-link neighbourhood, no package. Pane sizes (sidebar, list, editor/preview split) live in `AppState` and change by dragging `ResizeHandle` seams, overlaid via `Stack` so they take no layout space; the note pane keeps a 380px minimum; dragging the sidebar below 130px folds it to icons.
+Current state: steps 1-4 and keyword search are done. Capture, inbox (promote or discard), sources (add source, PDF, write literature note), notes, search (`#word` searches keywords) all work; Drafts is a placeholder. Promote (`ui/note/promote_view.dart`) replaces the note pane body: original beside a blank rewrite (nothing copied across, on purpose), `LinkPicker` below, Save disabled with a stated reason until the body is written and there is at least one link with a reason. `LinkPicker` (`ui/note/link_picker.dart`) is shared with the "Add link" dialog on permanent and literature notes; it never offers fleeting notes as targets. Keywords are edited inline on every note (`ui/note/keyword_editor.dart`); clicking a chip searches `#keyword`. Favourites, recent and pane sizes are UI-only state in `AppState`, not saved. Both graphs use `NoteGraph` in `ui/note/graph.dart`, a hand-rolled force-directed `CustomPainter` (no package): `LocalGraph` feeds it the open note's 1- or 2-link neighbourhood, `GraphPage` the filtered whole vault with zoom and pan on. In the Graph section the shell lays out sidebar, graph, then the open note at `graphPaneWidth`. Pane sizes (sidebar, list, editor/preview split) live in `AppState` and change by dragging `ResizeHandle` seams, overlaid via `Stack` so they take no layout space; the note pane keeps a 380px minimum; dragging the sidebar below 130px folds it to icons.
 
 Markdown: note bodies are Markdown. Fleeting, literature and permanent notes can be edited in place via `Vault.editNote` (reference notes cannot; fleeting notes never get a title); promotion still always creates a new note. `[[...]]` in a body is plain text and never creates a `Link`: links only come from the link picker, with a reason. Editor is `lib/ui/note/note_editor.dart` (source editing, toolbar, live preview side by side at 760px or wider, stacked below that); rendering is `lib/ui/note/markdown.dart` via `flutter_markdown_plus` (approved dependency). That package still imports the SDK's deprecated `package:flutter/material.dart`, a separate copy of Material that cannot see the `material_ui` theme, so `MarkdownView` wraps it in that library's own dark `Theme` plus a full style sheet, and uses `material_ui`'s `SelectionArea` instead of the package's `selectable` mode. Check this when upgrading Flutter or the package. `NoteLabel.label` strips Markdown for list and sidebar titles.
 

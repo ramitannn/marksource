@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/theme.dart';
 
@@ -17,6 +18,7 @@ class Sidebar extends StatelessWidget {
     (Section.inbox, Icons.inbox_outlined, 'Inbox'),
     (Section.sources, Icons.menu_book_outlined, 'Sources'),
     (Section.notes, Icons.sticky_note_2_outlined, 'Notes'),
+    (Section.graph, Icons.hub_outlined, 'Graph'),
     (Section.drafts, Icons.article_outlined, 'Drafts'),
   ];
 
@@ -83,6 +85,7 @@ class Sidebar extends StatelessWidget {
 
   Widget _noteItem(Note n) => _NavItem(
     icon: n.type.icon,
+    iconColor: state.vault.displayColor(n),
     label: n.label,
     selected: state.openNoteId == n.id,
     onTap: () => state.open(n.id),
@@ -190,9 +193,13 @@ class _NavItem extends StatelessWidget {
     this.selected = false,
     this.compact = false,
     this.badge = 0,
+    this.iconColor,
   });
 
   final IconData icon;
+
+  /// Note colour, if any; otherwise accent when selected, muted when not.
+  final Color? iconColor;
   final String label;
   final VoidCallback onTap;
   final bool selected;
@@ -204,7 +211,7 @@ class _NavItem extends StatelessWidget {
     Widget glyph = Icon(
       icon,
       size: 18,
-      color: selected ? Palette.accent : Palette.muted,
+      color: iconColor ?? (selected ? Palette.accent : Palette.muted),
     );
     if (compact && badge > 0) {
       glyph = Badge.count(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 /// Keywords on a note: click one to find every note with it, x to remove,
@@ -37,6 +38,87 @@ class _KeywordEditorState extends State<KeywordEditor> {
     _focus.requestFocus();
   }
 
+  /// Chip tinted with the keyword's colour, in three parts: the dot opens
+  /// the colour menu, the word searches for the keyword, x removes it.
+  /// Hand-built because InputChip routes every tap to its label.
+  Widget _chip(String k) {
+    final vault = widget.state.vault;
+    final rgb = vault.keywordColor(k);
+    final color = rgb == null ? null : fromRgb(rgb);
+    final shape = BorderRadius.circular(8);
+    return Container(
+      height: 30,
+      decoration: BoxDecoration(
+        color: Palette.surface,
+        borderRadius: shape,
+        border: Border.all(
+          color: color?.withValues(alpha: 0.55) ?? Palette.border,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: shape,
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ColorMenu(
+              current: rgb,
+              onPick: (c) => vault.setKeywordColor(k, c),
+              trigger: (toggle) => Tooltip(
+                message: 'Colour for "$k"',
+                child: InkWell(
+                  key: Key('keyword-dot-$k'),
+                  hoverColor: Palette.hover,
+                  onTap: toggle,
+                  child: SizedBox(
+                    width: 26,
+                    height: 30,
+                    child: Center(child: ColorDot(color: color)),
+                  ),
+                ),
+              ),
+            ),
+            Tooltip(
+              message: 'Find notes with "$k"',
+              child: InkWell(
+                key: Key('keyword-$k'),
+                hoverColor: Palette.hover,
+                onTap: () => widget.state.searchFor('#$k'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 6,
+                  ),
+                  child: Text(
+                    k,
+                    style: TextStyle(
+                      color: color ?? Palette.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Tooltip(
+              message: 'Remove',
+              child: InkWell(
+                key: Key('keyword-remove-$k'),
+                hoverColor: Palette.hover,
+                onTap: () => vault.removeKeyword(widget.note.id, k),
+                child: const SizedBox(
+                  width: 26,
+                  height: 30,
+                  child: Icon(Icons.close, size: 14, color: Palette.faint),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final note = widget.note;
@@ -45,16 +127,7 @@ class _KeywordEditorState extends State<KeywordEditor> {
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final k in note.keywords)
-          InputChip(
-            label: Text(k),
-            tooltip: 'Find notes with "$k"',
-            onPressed: () => widget.state.searchFor('#$k'),
-            onDeleted: () => widget.state.vault.removeKeyword(note.id, k),
-            deleteButtonTooltipMessage: 'Remove',
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
+        for (final k in note.keywords) _chip(k),
         SizedBox(
           width: 220,
           child: Tooltip(

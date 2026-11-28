@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
+import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
 
@@ -78,6 +79,7 @@ class NoteList extends StatelessWidget {
         final n = notes[i];
         return _NoteRow(
           note: n,
+          color: state.vault.displayColor(n),
           selected: state.openNoteId == n.id,
           onTap: () => state.open(n.id),
           onPromote: showPromote ? () => state.startPromote(n.id) : null,
@@ -100,9 +102,11 @@ class _NoteRow extends StatelessWidget {
     required this.onTap,
     this.onDiscard,
     this.onPromote,
+    this.color,
   });
 
   final Note note;
+  final Color? color;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onDiscard;
@@ -136,7 +140,7 @@ class _NoteRow extends StatelessWidget {
                   child: Icon(
                     note.type.icon,
                     size: 16,
-                    color: selected ? Palette.accent : Palette.faint,
+                    color: color ?? (selected ? Palette.accent : Palette.faint),
                   ),
                 ),
                 const SizedBox(width: 12),

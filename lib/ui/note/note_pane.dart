@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/note/keyword_editor.dart';
-import 'package:zettel_app/ui/note/local_graph.dart';
+import 'package:zettel_app/ui/note/graph.dart';
 import 'package:zettel_app/ui/note/note_dialogs.dart';
 import 'package:zettel_app/ui/note/promote_view.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
@@ -38,7 +39,11 @@ class NotePane extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(40, 14, 24, 0),
       child: Row(
         children: [
-          Icon(note.type.icon, size: 16, color: Palette.accent),
+          Icon(
+            note.type.icon,
+            size: 16,
+            color: vault.displayColor(note) ?? Palette.accent,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -94,6 +99,25 @@ class NotePane extends StatelessWidget {
               ),
               onPressed: state.toggleGraph,
             ),
+          ColorMenu(
+            current: note.color,
+            onPick: (c) => vault.setNoteColor(note.id, c),
+            trigger: (toggle) => IconButton(
+              key: const Key('note-colour'),
+              tooltip: switch (Swatches.nameOf(note.color)) {
+                final name? => 'Colour: $name',
+                null => 'Set colour',
+              },
+              icon: Icon(
+                note.color == null ? Icons.palette_outlined : Icons.palette,
+                size: 20,
+                color: note.color == null
+                    ? Palette.muted
+                    : fromRgb(note.color!),
+              ),
+              onPressed: toggle,
+            ),
+          ),
           IconButton(
             tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
             icon: Icon(

@@ -8,7 +8,7 @@ import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
 import 'package:zettel_app/platform/store.dart';
 
-enum Section { capture, inbox, sources, notes, drafts, search }
+enum Section { capture, inbox, sources, notes, graph, drafts, search }
 
 /// UI-side wrapper around [Vault]. Re-broadcasts vault changes as a
 /// ChangeNotifier and holds view state (current section, open note,
@@ -181,6 +181,62 @@ class AppState extends ChangeNotifier {
 
   /// How many links out from the open note the local graph reaches (1 or 2).
   int graphDepth = 1;
+
+  // Global graph
+
+  /// Note types shown in the global graph. Fleeting notes start hidden:
+  /// they are temporary and would crowd out the permanent web.
+  final Set<NoteType> graphTypes = {
+    NoteType.permanent,
+    NoteType.literature,
+    NoteType.reference,
+  };
+
+  /// Whether notes with no links appear in the global graph.
+  bool graphShowUnlinked = true;
+
+  void toggleGraphType(NoteType t) {
+    if (!graphTypes.remove(t)) graphTypes.add(t);
+    notifyListeners();
+  }
+
+  void toggleGraphUnlinked() {
+    graphShowUnlinked = !graphShowUnlinked;
+    notifyListeners();
+  }
+
+  /// Notes in the global graph, after the type and unlinked filters.
+  List<Note> graphNotes() {
+    final linked = <String>{
+      for (final l in vault.links) ...[l.fromId, l.toId],
+    };
+    return vault.notes
+        .where(
+          (n) =>
+              graphTypes.contains(n.type) &&
+              (graphShowUnlinked || linked.contains(n.id)),
+        )
+        .toList();
+  }
+
+  /// Width of the note pane beside the global graph.
+  static const graphPaneWidthDefault = 440.0;
+  static const graphPaneWidthMin = 340.0;
+  double graphPaneWidth = graphPaneWidthDefault;
+
+  /// Dragging the seam right ([dx] > 0) narrows the pane.
+  void resizeGraphPane(double dx, {required double max}) {
+    graphPaneWidth = (math.min(graphPaneWidth, max) - dx).clamp(
+      graphPaneWidthMin,
+      max,
+    );
+    notifyListeners();
+  }
+
+  void resetGraphPaneWidth() {
+    graphPaneWidth = graphPaneWidthDefault;
+    notifyListeners();
+  }
 
   final List<String> _favourites = [];
   final List<String> _recent = [];

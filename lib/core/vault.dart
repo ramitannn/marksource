@@ -58,6 +58,11 @@ class Note {
 
   List<String> get keywords => List.unmodifiable(_keywords);
 
+  // Display colour as 0xRRGGBB, set through Vault.setNoteColor. Cosmetic
+  // only: no rule depends on it.
+  int? _color;
+  int? get color => _color;
+
   @override
   String toString() => '${type.name}($id): ${title.isNotEmpty ? title : body}';
 }
@@ -97,6 +102,7 @@ class Vault {
 
   final List<Note> _notes = [];
   final List<Link> _links = [];
+  final Map<String, int> _keywordColors = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
   int _lastIdMicros = 0;
 
@@ -351,6 +357,59 @@ class Vault {
     if (note._keywords.remove(_normalise(keyword))) _changed();
   }
 
+  /// Every keyword in use, sorted.
+  List<String> get allKeywords =>
+      {for (final n in _notes) ...n._keywords}.toList()..sort();
+
+  // Colours. Cosmetic metadata, allowed on every note type including
+  // references, since it changes nothing about the note's content.
+
+  static void _checkColor(int? rgb) {
+    if (rgb != null && (rgb < 0 || rgb > 0xFFFFFF)) {
+      throw VaultRuleError('Colour must be 0xRRGGBB');
+    }
+  }
+
+  /// Sets or clears (null) a note's own colour.
+  void setNoteColor(String id, int? rgb) {
+    _checkColor(rgb);
+    final note = _require(id);
+    if (note._color == rgb) return;
+    note._color = rgb;
+    _changed();
+  }
+
+  /// Keyword colours, keyed by normalised keyword. Kept when no note uses
+  /// the keyword any more, so re-adding it brings its colour back.
+  Map<String, int> get keywordColors => Map.unmodifiable(_keywordColors);
+
+  int? keywordColor(String keyword) => _keywordColors[_normalise(keyword)];
+
+  /// Sets or clears (null) the colour of [keyword].
+  void setKeywordColor(String keyword, int? rgb) {
+    _checkColor(rgb);
+    final k = _normalise(keyword);
+    if (k.isEmpty) throw VaultRuleError('Keyword is empty');
+    if (_keywordColors[k] == rgb) return;
+    if (rgb == null) {
+      _keywordColors.remove(k);
+    } else {
+      _keywordColors[k] = rgb;
+    }
+    _changed();
+  }
+
+  /// Colour to show for [note]: its own colour, else the colour of its first
+  /// coloured keyword, else null (the UI falls back to a neutral grey).
+  int? colorOf(Note note) {
+    if (note._color != null) return note._color;
+    for (final k in note._keywords) {
+      final c = _keywordColors[k];
+      if (c != null) return c;
+    }
+    return null;
+  }
+
   List<Note> byKeyword(String keyword) {
     final k = _normalise(keyword);
     return _notes.where((n) => n._keywords.contains(k)).toList();
@@ -418,9 +477,13 @@ class Vault {
   // {
   //   "format": "zettel-vault", "version": 1,
   //   "notes": [{ "id", "type", "title", "body", "created", "updated"?,
-  //               "keywords": [...], "citation"?: {...}, "pdf"? }],
-  //   "links": [{ "from", "to", "reason" }]
+  //               "keywords": [...], "citation"?: {...}, "pdf"?,
+  //               "color"? }],
+  //   "links": [{ "from", "to", "reason" }],
+  //   "keywordColors"?: { "keyword": "#rrggbb" }
   // }
+  // Colours are "#rrggbb". They are optional and cosmetic, so a malformed
+  // colour is dropped on load rather than refusing the vault.
   // Dates are ISO 8601. "pdf" is relative to the vault folder when the file
   // was imported, absolute otherwise.
 
@@ -450,13 +513,27 @@ class Vault {
               'citationKey': n.citation!.citationKey,
             },
           if (n._pdfPath != null) 'pdf': n._pdfPath,
+          if (n._color != null) 'color': _hex(n._color!),
         },
     ],
     'links': [
       for (final l in _links)
         {'from': l.fromId, 'to': l.toId, 'reason': l.reason},
     ],
+    if (_keywordColors.isNotEmpty)
+      'keywordColors': {
+        for (final e in _keywordColors.entries) e.key: _hex(e.value),
+      },
   };
+
+  static String _hex(int rgb) => '#${rgb.toRadixString(16).padLeft(6, '0')}';
+
+  static int? _parseHex(Object? v) {
+    if (v is! String || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v)) {
+      return null;
+    }
+    return int.parse(v.substring(1), radix: 16);
+  }
 
   /// Rebuilds a vault from [toJson] output. Throws [VaultFormatError] on
   /// anything malformed rather than loading part of a vault.
@@ -525,6 +602,7 @@ class Vault {
       final kws = raw['keywords'];
       if (kws is List) note._keywords.addAll(kws.whereType<String>());
       if (raw['pdf'] is String) note._pdfPath = raw['pdf'] as String;
+      note._color = _parseHex(raw['color']);
       v._notes.add(note);
 
       // Keep new ids increasing past every loaded one.
@@ -542,6 +620,15 @@ class Vault {
         throw VaultFormatError('link $i: points at a missing note');
       }
       v._links.add(Link(from, to, field<String>(raw, 'reason', 'link $i')));
+    }
+
+    final kc = json['keywordColors'];
+    if (kc is Map<String, Object?>) {
+      for (final e in kc.entries) {
+        final k = _normalise(e.key);
+        final c = _parseHex(e.value);
+        if (k.isNotEmpty && c != null) v._keywordColors[k] = c;
+      }
     }
     return v;
   }

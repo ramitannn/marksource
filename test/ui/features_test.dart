@@ -129,18 +129,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(vault.byId(lit.id)!.keywords, containsAll(['learning', 'writing']));
 
-    await tester.tap(find.widgetWithText(InputChip, 'learning'));
+    await tester.tap(find.byKey(const Key('keyword-learning')));
     await tester.pumpAndSettle();
     expect(state.section, Section.search);
     expect(state.searchQuery, '#learning');
     expect(state.searchResults().single.id, lit.id);
 
-    await tester.tap(
-      find.descendant(
-        of: find.widgetWithText(InputChip, 'writing'),
-        matching: find.byTooltip('Remove'),
-      ),
-    );
+    await tester.tap(find.byKey(const Key('keyword-remove-writing')));
     await tester.pumpAndSettle();
     expect(vault.byId(lit.id)!.keywords, ['learning']);
   });
