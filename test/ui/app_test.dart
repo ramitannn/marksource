@@ -18,6 +18,8 @@ class FakeFiles implements FileActions {
   Future<String?> pickImage() async => nextPick;
   @override
   Future<String?> pickFolder() async => nextPick;
+  @override
+  Future<String?> pickAttachment() async => nextPick;
 
   @override
   Future<void> open(String path) async => opened.add(path);

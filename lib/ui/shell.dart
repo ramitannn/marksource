@@ -5,9 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/note/ai_entry_pane.dart';
+import 'package:zettel_app/ui/note/ai_graph.dart';
 import 'package:zettel_app/ui/note/note_pane.dart';
 import 'package:zettel_app/ui/pages/add_source_dialog.dart';
 import 'package:zettel_app/ui/pages/capture_page.dart';
+import 'package:zettel_app/ui/pages/ai_vault_page.dart';
 import 'package:zettel_app/ui/pages/folders_page.dart';
 import 'package:zettel_app/ui/pages/graph_page.dart';
 import 'package:zettel_app/ui/pages/list_page.dart';
@@ -32,6 +35,7 @@ class Shell extends StatelessWidget {
     Section.literature,
     Section.notes,
     Section.folders,
+    Section.ai,
     Section.search,
   };
 
@@ -53,9 +57,21 @@ class Shell extends StatelessWidget {
             (note != null || _listSections.contains(state.section));
         // Title bar toggle: hide the list beside an open note.
         final showList = !(note != null && !state.listVisible);
+        // The AI vault has its own right pane: the entry being edited.
+        final aiId = state.openAiEntryId;
         final notePane = ColoredBox(
           color: Palette.paper,
-          child: note != null
+          child: state.section == Section.ai
+              ? (state.aiGraph
+                    ? AiGraphPane(state: state)
+                    : aiId == null
+                    ? AiEmptyPane(state: state)
+                    : AiEntryPane(
+                        key: ValueKey('ai-$aiId'),
+                        state: state,
+                        entry: aiId.isEmpty ? null : state.ai.byId(aiId),
+                      ))
+              : note != null
               ? NotePane(key: ValueKey(note.id), state: state, note: note)
               : EmptyPane(state: state),
         );
@@ -296,6 +312,7 @@ class Shell extends StatelessWidget {
         empty: 'No permanent notes yet. Promote something from the inbox.',
       ),
       Section.folders => FoldersPage(state: state),
+      Section.ai => AiVaultPage(state: state),
       Section.graph => GraphPage(state: state),
       // Settings opens as a window over the app, never as a page.
       Section.settings => const SizedBox.shrink(),

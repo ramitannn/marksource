@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/colors.dart';
+import 'package:zettel_app/ui/note/ai_graph.dart';
 import 'package:zettel_app/ui/note/graph.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
@@ -63,6 +64,58 @@ class GraphPage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final showPanel = constraints.maxWidth >= 640;
+        final ai = state.graphShowsAi;
+        final which = SegmentedButton<bool>(
+          key: const Key('graph-which'),
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            textStyle: const TextStyle(fontSize: 12.5),
+            selectedBackgroundColor: Palette.selected,
+            selectedForegroundColor: Palette.text,
+            foregroundColor: Palette.muted,
+            side: const BorderSide(color: Palette.border),
+          ),
+          segments: const [
+            ButtonSegment(value: false, label: Text('Notes')),
+            ButtonSegment(value: true, label: Text('AI vault')),
+          ],
+          selected: {ai},
+          onSelectionChanged: (v) => state.setGraphShowsAi(v.first),
+        );
+        if (ai) {
+          final entries = state.ai.entries;
+          final links = entries.fold(0, (n, e) => n + e.links.length);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageHeader(
+                title: 'Graph',
+                subtitle:
+                    '${entries.length} AI vault entries, $links links, '
+                    '${state.ai.tagCounts.length} tags.',
+                action: which,
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
+                child: AiKindLegend(),
+              ),
+              const Divider(height: 1, color: Palette.border),
+              Expanded(
+                child: AiForceGraph(
+                  paintKey: const Key('global-ai-graph'),
+                  state: state,
+                  onOpenEntry: (id) => state
+                    ..select(Section.ai)
+                    ..openAiEntry(id),
+                  onTag: (t) => state
+                    ..select(Section.ai)
+                    ..filterAiTag(t),
+                ),
+              ),
+            ],
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -71,6 +124,7 @@ class GraphPage extends StatelessWidget {
               subtitle:
                   '${notes.length} notes, $linkCount links. '
                   'Scroll to zoom, drag the background to pan.',
+              action: which,
             ),
             filters,
             const Divider(height: 1, color: Palette.border),

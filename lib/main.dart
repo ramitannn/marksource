@@ -54,7 +54,8 @@ void main(List<String> args) {
   final state = AppState(vault, store: store)
     ..applySettings(store.loadSettings())
     ..notice = notice
-    ..exportMarkdown();
+    ..exportMarkdown()
+    ..exportAi();
   runApp(
     VaultRoot(
       initial: state,

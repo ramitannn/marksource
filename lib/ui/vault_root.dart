@@ -60,10 +60,13 @@ class _VaultRootState extends State<VaultRoot> {
     } on VaultFormatError catch (e) {
       return 'The vault in $path could not be opened: ${e.message}';
     }
-    final next = _wire(
-      AppState(vault, store: store, files: widget.files)
-        ..applySettings(store.loadSettings()),
-    )..exportMarkdown();
+    final next =
+        _wire(
+            AppState(vault, store: store, files: widget.files)
+              ..applySettings(store.loadSettings()),
+          )
+          ..exportMarkdown()
+          ..exportAi();
     try {
       widget.config?.vaultPath = to.absolute.path;
     } on FileSystemException {

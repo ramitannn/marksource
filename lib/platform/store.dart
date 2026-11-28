@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:zettel_app/core/ai_export.dart';
+import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/markdown_export.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/markdown_mirror.dart';
@@ -73,11 +75,74 @@ class VaultStore {
   List<String> exportMarkdown(Vault vault) =>
       _mirror.write(buildMarkdownExport(vault));
 
+  // AI vault: its own data file, written for an assistant to AI/.
+
+  File get aiFile => File(_join(dir.path, 'ai_vault.json'));
+  File get _aiTemp => File(_join(dir.path, 'ai_vault.json.tmp'));
+  Directory get aiDir => Directory(_join(dir.path, aiRoot));
+  Directory get aiInbox => Directory(_join(aiDir.path, 'inbox'));
+
+  late final MarkdownMirror _aiMirror = MarkdownMirror(dir, root: aiRoot);
+
+  /// Missing or unreadable means empty: the AI vault is rebuilt by hand
+  /// more easily than the notes, and must never block the app starting.
+  AiVault loadAi() {
+    try {
+      if (!aiFile.existsSync()) return AiVault();
+      return AiVault.fromJson(jsonDecode(aiFile.readAsStringSync()));
+    } on Object {
+      return AiVault();
+    }
+  }
+
+  void saveAi(AiVault ai) {
+    dir.createSync(recursive: true);
+    _aiTemp.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert(ai.toJson()),
+      flush: true,
+    );
+    _aiTemp.renameSync(aiFile.path);
+  }
+
+  List<String> exportAi(AiVault ai) => _aiMirror.write(buildAiExport(ai));
+
+  /// Suggestions the assistant left in `AI/inbox/` (README excluded).
+  List<AiProposal> readProposals() {
+    if (!aiInbox.existsSync()) return [];
+    final out = <AiProposal>[];
+    for (final f in aiInbox.listSync().whereType<File>()) {
+      final name = f.uri.pathSegments.last;
+      if (!name.toLowerCase().endsWith('.md') || name == 'README.md') continue;
+      try {
+        out.add(AiProposal.parse(name, f.readAsStringSync()));
+      } on FileSystemException {
+        // Being written right now; picked up next time.
+      }
+    }
+    out.sort((a, b) => a.fileName.compareTo(b.fileName));
+    return out;
+  }
+
+  /// Moves a handled suggestion to `AI/inbox/done/` (kept, not deleted).
+  void finishProposal(String fileName) {
+    final f = File(_join(aiInbox.path, fileName));
+    if (!f.existsSync()) return;
+    final done = Directory(_join(aiInbox.path, 'done'))
+      ..createSync(recursive: true);
+    var target = File(_join(done.path, fileName));
+    for (var i = 2; target.existsSync(); i++) {
+      target = File(_join(done.path, fileName.replaceFirst('.md', '-$i.md')));
+    }
+    f.renameSync(target.path);
+  }
+
   // Moving a vault
 
   /// Everything that belongs to a vault folder.
   static const entries = [
     'vault.json',
+    'ai_vault.json',
+    aiRoot,
     'vault.json.bak',
     'settings.json',
     'files',

@@ -145,6 +145,32 @@ ThemeData buildTheme() {
       labelStyle: TextStyle(color: Palette.muted, fontSize: 12),
       padding: EdgeInsets.symmetric(horizontal: 4),
     ),
+    // Menus: neutral grey with a border. The default mixes the gold accent
+    // into the surface, which read as yellow.
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: const WidgetStatePropertyAll(Palette.raised),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: const WidgetStatePropertyAll(Colors.black),
+        elevation: const WidgetStatePropertyAll(8),
+        side: const WidgetStatePropertyAll(BorderSide(color: Palette.border)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 6),
+        ),
+      ),
+    ),
+    menuButtonTheme: MenuButtonThemeData(
+      style: MenuItemButton.styleFrom(
+        foregroundColor: Palette.text,
+        iconColor: Palette.muted,
+        overlayColor: Palette.text,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        textStyle: const TextStyle(fontSize: 13.5),
+      ),
+    ),
     scrollbarTheme: const ScrollbarThemeData(
       thumbColor: WidgetStatePropertyAll(Palette.border),
       thickness: WidgetStatePropertyAll(6),

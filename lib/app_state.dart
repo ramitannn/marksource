@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
 import 'package:zettel_app/platform/store.dart';
@@ -18,6 +19,7 @@ enum Section {
   literature,
   notes,
   folders,
+  ai,
   graph,
   drafts,
   search,
@@ -31,9 +33,18 @@ enum Section {
 class AppState extends ChangeNotifier {
   /// [store] is null in tests and the headless script: the vault then lives
   /// in memory only.
-  AppState(this.vault, {this.files = const SystemFileActions(), this.store}) {
+  AppState(
+    this.vault, {
+    this.files = const SystemFileActions(),
+    this.store,
+    AiVault? ai,
+  }) : ai = ai ?? store?.loadAi() ?? AiVault() {
     _sub = vault.changes.listen((_) {
       _save();
+      notifyListeners();
+    });
+    _aiSub = this.ai.changes.listen((_) {
+      _saveAi();
       notifyListeners();
     });
   }
@@ -42,6 +53,121 @@ class AppState extends ChangeNotifier {
   final FileActions files;
   final VaultStore? store;
   late final StreamSubscription<void> _sub;
+
+  // AI vault: knowledge kept for an assistant, separate from the notes.
+
+  final AiVault ai;
+  late final StreamSubscription<void> _aiSub;
+
+  /// Entry open in the AI vault's pane.
+  String? openAiEntryId;
+
+  /// The AI vault's search box.
+  String aiQuery = '';
+
+  /// Suggestions the assistant left in `AI/inbox/`, waiting for a decision.
+  List<AiProposal> proposals = [];
+
+  void openAiEntry(String? id) {
+    if (!_guard(() => openAiEntry(id))) return;
+    openAiEntryId = id;
+    if (id != null) aiGraph = false;
+    notifyListeners();
+  }
+
+  /// The AI vault's right pane shows the tag graph instead of an entry.
+  bool aiGraph = false;
+
+  void toggleAiGraph() {
+    if (!aiGraph && !_guard(toggleAiGraph)) return;
+    aiGraph = !aiGraph;
+    notifyListeners();
+  }
+
+  /// Filters the AI vault list to one tag (from a chip or a graph node).
+  void filterAiTag(String tag) {
+    aiQuery = '#$tag';
+    notifyListeners();
+  }
+
+  void setAiQuery(String q) {
+    aiQuery = q;
+    notifyListeners();
+  }
+
+  void _saveAi() {
+    final s = store;
+    if (s == null) return;
+    try {
+      s.saveAi(ai);
+      exportAi();
+    } on FileSystemException catch (e) {
+      saveError = 'Could not save the AI vault: ${e.message}';
+    }
+  }
+
+  /// Rewrites `AI/` (index, entries, inbox README). Runs after every AI
+  /// vault change and once at startup.
+  void exportAi() {
+    final s = store;
+    if (s == null) return;
+    try {
+      s.exportAi(ai);
+    } on FileSystemException catch (e) {
+      exportWarning = 'The AI folder is not up to date: ${e.message}';
+    }
+  }
+
+  /// Rereads `AI/inbox/` for suggestions.
+  void refreshProposals() {
+    final s = store;
+    if (s == null) return;
+    try {
+      proposals = s.readProposals();
+    } on FileSystemException {
+      proposals = [];
+    }
+    notifyListeners();
+  }
+
+  /// Adds a suggestion as an entry ([edited] replaces its fields if given)
+  /// and files the suggestion away. Throws [AiVaultError] if unusable.
+  AiEntry acceptProposal(AiProposal p) {
+    final e = ai.add(
+      kind: p.kind,
+      title: p.title,
+      hook: p.hook,
+      body: p.body,
+      tags: p.tags,
+      fromAssistant: true,
+      folder: p.folder,
+    );
+    // Link the titles it named that exist; others are ignored.
+    for (final title in p.related) {
+      final target = ai.entries
+          .where((x) => x.title.toLowerCase() == title.toLowerCase())
+          .firstOrNull;
+      if (target != null && target.id != e.id) ai.link(e.id, target.id);
+    }
+    _finish(p);
+    openAiEntryId = e.id;
+    notifyListeners();
+    return e;
+  }
+
+  void discardProposal(AiProposal p) {
+    _finish(p);
+    notifyListeners();
+  }
+
+  void _finish(AiProposal p) {
+    proposals = [...proposals]..remove(p);
+    try {
+      store?.finishProposal(p.fileName);
+    } on FileSystemException {
+      // Left in the inbox; it shows again on the next refresh.
+    }
+  }
 
   // Saving
 
@@ -362,6 +488,14 @@ class AppState extends ChangeNotifier {
     NoteType.literature,
     NoteType.reference,
   };
+
+  /// The Graph page shows the AI vault instead of the notes.
+  bool graphShowsAi = false;
+
+  void setGraphShowsAi(bool v) {
+    graphShowsAi = v;
+    notifyListeners();
+  }
 
   /// Whether notes with no links appear in the global graph.
   bool graphShowUnlinked = true;
@@ -755,6 +889,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _sub.cancel();
+    _aiSub.cancel();
     super.dispose();
   }
 }

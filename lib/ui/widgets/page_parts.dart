@@ -11,6 +11,7 @@ class PageHeader extends StatelessWidget {
     this.count,
     this.subtitle,
     this.action,
+    this.stackAction = true,
   });
 
   final String title;
@@ -19,6 +20,9 @@ class PageHeader extends StatelessWidget {
 
   /// Optional button at the right of the title row.
   final Widget? action;
+
+  /// False for small icon buttons, which fit beside the title at any width.
+  final bool stackAction;
 
   /// Below this width a wide action (a labelled button) moves under the
   /// title instead of squeezing it.
@@ -49,7 +53,8 @@ class PageHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
       child: LayoutBuilder(
         builder: (context, c) {
-          final stacked = action != null && c.maxWidth < _stackBelow;
+          final stacked =
+              stackAction && action != null && c.maxWidth < _stackBelow;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

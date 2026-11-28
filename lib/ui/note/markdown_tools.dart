@@ -90,6 +90,7 @@ class MarkdownToolbar extends StatelessWidget {
     required this.target,
     required this.onError,
     this.onBlockInserted,
+    this.showFiles = true,
   });
 
   final AppState state;
@@ -103,6 +104,10 @@ class MarkdownToolbar extends StatelessWidget {
   /// Called after a figure or PDF is inserted (the live editor renders it
   /// and moves on to a fresh paragraph).
   final VoidCallback? onBlockInserted;
+
+  /// False hides Figure and PDF (the AI vault keeps files as attachments,
+  /// each with a summary).
+  final bool showFiles;
 
   void _then(void Function(TextEditingController c) edit) {
     final t = target();
@@ -202,20 +207,22 @@ class MarkdownToolbar extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 6),
                 color: Palette.border,
               ),
-              attach(
-                key: const Key('insert-figure'),
-                tooltip: 'Insert an image into the text, with a caption',
-                icon: Icons.image_outlined,
-                label: 'Figure',
-                onPressed: () => _figure(context),
-              ),
-              attach(
-                key: const Key('insert-pdf'),
-                tooltip: 'Attach a PDF as a link that opens it',
-                icon: Icons.picture_as_pdf_outlined,
-                label: 'PDF',
-                onPressed: _pdf,
-              ),
+              if (showFiles)
+                attach(
+                  key: const Key('insert-figure'),
+                  tooltip: 'Insert an image into the text, with a caption',
+                  icon: Icons.image_outlined,
+                  label: 'Figure',
+                  onPressed: () => _figure(context),
+                ),
+              if (showFiles)
+                attach(
+                  key: const Key('insert-pdf'),
+                  tooltip: 'Attach a PDF as a link that opens it',
+                  icon: Icons.picture_as_pdf_outlined,
+                  label: 'PDF',
+                  onPressed: _pdf,
+                ),
               _MathMenu(
                 onEdit: (edit) => _then(edit),
                 style: attachStyle,

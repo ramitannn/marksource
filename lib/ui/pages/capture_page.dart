@@ -180,6 +180,7 @@ class _CapturePageState extends State<CapturePage> {
             title: 'Capture',
             subtitle: 'Write it down now. Sort it in the inbox later.',
             // Icon only: this page can be squeezed to list width.
+            stackAction: false,
             action: IconButton(
               key: const Key('open-quick-capture'),
               tooltip: 'Quick capture (Ctrl+N)',

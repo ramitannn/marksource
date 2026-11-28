@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/sample_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
@@ -53,6 +54,7 @@ void main() {
     Section.literature,
     Section.notes,
     Section.folders,
+    Section.ai,
     Section.graph,
     Section.drafts,
     Section.search,
@@ -120,6 +122,69 @@ void main() {
       vault.attachPdf(source.id, 'files/a long source file name.pdf');
       state.open(source.id);
       await check('source with a PDF beside graph');
+
+      // The AI vault with an entry open, and a new one.
+      final entry = state.ai.add(
+        kind: AiKind.knowledge,
+        title: 'Compositing and keying for visual effects',
+        hook: 'Questions about keying, layering or matching plates in VFX',
+        tags: ['vfx', 'compositing'],
+        attachments: const [
+          AiAttachment(
+            path: 'files/a long compositing guide.pdf',
+            type: AttachmentType.pdf,
+            summary: 'Keying steps',
+            pages: '3-7',
+          ),
+        ],
+        folder: 'Visual effects work/Compositing and keying notes',
+      );
+      final method = state.ai.add(
+        kind: AiKind.rule,
+        title: 'Match the plate before keying anything at all',
+        hook: 'Starting a composite',
+        folder: 'Visual effects work',
+      );
+      state.ai
+        ..link(
+          entry.id,
+          method.id,
+          'the method this workflow follows step by step',
+        )
+        ..link(method.id, entry.id, 'where the method is used');
+      state
+        ..closeNote()
+        ..select(Section.ai)
+        ..openAiEntry(entry.id);
+      await check('AI entry open, in a folder, with links');
+      // The Related section sits at the end of a lazy list: scroll to it.
+      final form = find
+          .descendant(
+            of: find.byKey(const Key('ai-form')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      for (var i = 0; i < 3; i++) {
+        final pos = tester.state<ScrollableState>(form).position;
+        pos.jumpTo(pos.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      expect(find.textContaining('Linked from'), findsOneWidget);
+      await check('AI entry related section');
+      state.openAiEntry('');
+      await check('new AI entry');
+      state.openAiEntry(null);
+      await check('AI vault, nothing open');
+      state.toggleAiGraph();
+      await check('AI vault graph');
+      state.toggleAiGraph();
+      state
+        ..select(Section.graph)
+        ..setGraphShowsAi(true);
+      await check('Graph page, AI vault');
+      state
+        ..setGraphShowsAi(false)
+        ..select(Section.ai);
 
       // Overlays.
       state.openQuickCapture();

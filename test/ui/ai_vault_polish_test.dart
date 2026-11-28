@@ -1,0 +1,202 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/ai_vault.dart';
+import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/main.dart';
+
+Future<void> _pump(WidgetTester tester, AppState state) async {
+  tester.view.physicalSize = const Size(1500, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpAndSettle();
+}
+
+const _longBody = '''# Zettel app
+
+A Flutter Zettelkasten app.
+
+## The method
+
+Fleeting, literature, permanent. Promotion needs a link.
+
+## Commands
+
+Run with flutter run. Test with flutter test.
+
+```
+## not a heading inside code
+```
+
+## Layout
+
+Sidebar, list, note pane.''';
+
+void main() {
+  test('split by headings: one entry per section, code fences respected', () {
+    final ai = AiVault();
+    final big = ai.add(
+      kind: AiKind.project,
+      title: 'Zettel App',
+      hook: 'Working on the Zettel Flutter app',
+      body: _longBody,
+      tags: ['zettelkasten'],
+    );
+    final parts = ai.splitByHeadings(big.id);
+    expect(parts.map((e) => e.title), ['The method', 'Commands', 'Layout']);
+    expect(parts[1].body, contains('## not a heading inside code'));
+    expect(parts.first.hook, 'Fleeting, literature, permanent.');
+    expect(parts.every((e) => e.kind == AiKind.project), isTrue);
+    expect(parts.every((e) => e.tags.contains('zettelkasten')), isTrue);
+    final parent = ai.byId(big.id)!;
+    expect(parent.body, startsWith('A Flutter Zettelkasten app.'));
+    expect(parent.body, contains('- Commands'));
+    expect(
+      () => ai.splitByHeadings(parts.first.id),
+      throwsA(isA<AiVaultError>()),
+    );
+  });
+
+  test('tag colours, #tag search, hook advice', () {
+    final ai = AiVault()
+      ..add(
+        kind: AiKind.knowledge,
+        title: 'Keying',
+        hook: 'Removing green screens in VFX shots',
+        tags: ['vfx'],
+      )
+      ..add(
+        kind: AiKind.knowledge,
+        title: 'Layering',
+        hook: 'Building sound effects from layers',
+        tags: ['sfx'],
+      )
+      ..setTagColor('VFX', 0x61AFEF);
+    expect(ai.tagColor('vfx'), 0x61AFEF);
+    expect(ai.tagCounts, {'sfx': 1, 'vfx': 1});
+    expect(ai.search('#vf').single.title, 'Keying');
+    expect(ai.search('#sfx layers').single.title, 'Layering');
+    final back = AiVault.fromJson(jsonDecode(jsonEncode(ai.toJson())));
+    expect(back.tagColor('vfx'), 0x61AFEF);
+    expect(AiVault.hookAdvice('zettelkasten_app_flutter'), isNotNull);
+    expect(AiVault.hookAdvice('Working on the Zettel app'), isNull);
+  });
+
+  testWidgets('editor: tag chips, weak hook hint, split from the bar', (
+    tester,
+  ) async {
+    final state = AppState(Vault())..select(Section.ai);
+    final e = state.ai.add(
+      kind: AiKind.knowledge,
+      title: 'Zettel App',
+      hook: 'zettelkasten_app_flutter',
+      body: _longBody,
+      tags: ['zettelkasten'],
+    );
+    state.openAiEntry(e.id);
+    await _pump(tester, state);
+
+    expect(find.textContaining('as a situation'), findsOneWidget);
+    expect(find.byKey(const Key('ai-save')), findsOneWidget);
+
+    // Tag chip: click filters the list by the tag.
+    await tester.tap(find.byKey(const Key('ai-tag-zettelkasten')));
+    await tester.pumpAndSettle();
+    expect(state.aiQuery, '#zettelkasten');
+    expect(find.byKey(const Key('ai-tag-filter')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('ai-split')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(state.ai.entries, hasLength(4));
+    expect(find.byKey(const Key('ai-split')), findsNothing, reason: 'done');
+  });
+
+  testWidgets('graph: tags as nodes; a tag filters, an entry opens', (
+    tester,
+  ) async {
+    final state = AppState(Vault())..select(Section.ai);
+    final keying = state.ai.add(
+      kind: AiKind.knowledge,
+      title: 'Keying',
+      hook: 'Removing green screens in VFX shots',
+      tags: ['vfx'],
+    );
+    state.ai.add(
+      kind: AiKind.rule,
+      title: 'Name layers',
+      hook: 'Naming layers in a VFX comp',
+      tags: ['vfx'],
+    );
+    await _pump(tester, state);
+    await tester.tap(find.byKey(const Key('ai-graph-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ai-graph')), findsOneWidget);
+    expect(find.text('AI vault graph'), findsOneWidget);
+
+    // Opening an entry from the list closes the graph.
+    await tester.tap(find.byKey(Key('ai-entry-${keying.id}')));
+    await tester.pumpAndSettle();
+    expect(state.aiGraph, isFalse);
+    expect(find.byKey(const Key('ai-title')), findsOneWidget);
+  });
+
+  test('text pasted from Windows (CRLF) still splits by headings', () {
+    final ai = AiVault();
+    final e = ai.add(
+      kind: AiKind.knowledge,
+      title: 'Pasted',
+      hook: 'A note pasted from a Windows file',
+      body: 'Intro\r\n\r\n## One\r\nFirst part.\r\n\r\n## Two\r\nSecond.',
+    );
+    expect(ai.byId(e.id)!.body.contains('\r'), isFalse, reason: 'cleaned');
+    expect(ai.splitByHeadings(e.id).map((x) => x.title), ['One', 'Two']);
+    expect(AiVault.sectionsOf('## A\r\nx\r\n## B\r\ny').sections, hasLength(2));
+  });
+
+  testWidgets('body previews live; index line shows what Claude reads', (
+    tester,
+  ) async {
+    final state = AppState(Vault())..select(Section.ai);
+    final e = state.ai.add(
+      kind: AiKind.knowledge,
+      title: 'Keying',
+      hook: 'Removing green screens in VFX shots',
+      body: '# Steps\n\n**Pull** a key, then clean the matte.',
+      tags: ['vfx'],
+    );
+    state.openAiEntry(e.id);
+    await _pump(tester, state);
+
+    // Live by default: Markdown renders, no raw ** on screen.
+    expect(find.byKey(const Key('live-editor')), findsOneWidget);
+    expect(find.textContaining('**', findRichText: true), findsNothing);
+    expect(find.byKey(const Key('insert-figure')), findsNothing);
+    expect(find.byKey(const Key('insert-math')), findsOneWidget);
+
+    expect(
+      find.text('Keying: Removing green screens in VFX shots (vfx)'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(const Key('ai-hook')), 'Green screens');
+    await tester.pumpAndSettle();
+    expect(find.text('Keying: Green screens (vfx)'), findsOneWidget);
+
+    // The index line is attached right under "when to use", inside the card.
+    final hook = tester.getRect(find.byKey(const Key('ai-hook')));
+    final strip = tester.getRect(find.byKey(const Key('ai-index-preview')));
+    expect((strip.top - hook.bottom).abs(), lessThan(4));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('ai-index-card')),
+        matching: find.byKey(const Key('ai-index-preview')),
+      ),
+      findsOneWidget,
+    );
+  });
+}

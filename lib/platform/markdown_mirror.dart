@@ -11,9 +11,12 @@ import 'package:zettel_app/core/markdown_export.dart';
 /// export file's name is left alone and reported. Folders the app created
 /// are removed only when empty.
 class MarkdownMirror {
-  MarkdownMirror(this.vaultDir);
+  MarkdownMirror(this.vaultDir, {this.root = exportRoot});
 
   final Directory vaultDir;
+
+  /// Folder this mirror owns inside the vault (`Notes`, or `AI`).
+  final String root;
 
   /// Content last written, by relative path, so unchanged notes are not
   /// rewritten on every save.
@@ -26,7 +29,7 @@ class MarkdownMirror {
       '${vaultDir.path}${Platform.pathSeparator}'
       '${rel.replaceAll('/', Platform.pathSeparator)}';
 
-  File get manifest => File(_abs('$exportRoot/.zettel-export.json'));
+  File get manifest => File(_abs('$root/.zettel-export.json'));
 
   void _loadManifest() {
     if (_loaded) return;

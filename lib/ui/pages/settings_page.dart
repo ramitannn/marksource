@@ -1,12 +1,16 @@
-import 'dart:io' show Directory;
+import 'dart:io' show Directory, File;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/ai_export.dart';
+import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/platform/claude_skill.dart';
 import 'package:zettel_app/platform/store.dart';
 import 'package:zettel_app/ui/app_shortcuts.dart';
 import 'package:zettel_app/ui/colors.dart';
+import 'package:zettel_app/ui/pages/ai_vault_page.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 enum _Category {
@@ -14,6 +18,7 @@ enum _Category {
   appearance('Appearance', Icons.palette_outlined),
   keywords('Keywords', Icons.tag),
   files('Files and vault', Icons.folder_outlined),
+  ai('AI vault', Icons.auto_awesome),
   hotkeys('Hotkeys', Icons.keyboard_outlined),
   about('About', Icons.info_outline);
 
@@ -90,6 +95,129 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Picks a folder, then either switches to the vault already there or
   /// moves (copies) the current vault into it, after saying which.
+  /// AI vault: where Claude reads it, what the index costs, and the
+  /// one-click (confirmed) Claude Code skill.
+  List<_Item> _aiItems() {
+    final state = widget.state;
+    final store = state.store;
+    final tokens = estimateTokens(
+      buildAiExport(state.ai).files['$aiRoot/INDEX.md']!,
+    );
+    final skillFile = claudeSkillFile();
+    return [
+      _Item(
+        _Category.ai,
+        'AI folder',
+        store == null
+            ? 'In memory only (not saved).'
+            : '${store.aiDir.path}\nINDEX.md (read first), entries/, and '
+                  "inbox/ for Claude's suggestions. Rewritten after every "
+                  'change.',
+        store != null && state.files.canOpenExternally
+            ? OutlinedButton.icon(
+                key: const Key('setting-open-ai'),
+                onPressed: () => state.files.open(store.aiDir.path),
+                style: _button,
+                icon: const Icon(Icons.folder_open_outlined, size: 18),
+                label: const Text('Open'),
+              )
+            : const SizedBox.shrink(),
+      ),
+      _Item(
+        _Category.ai,
+        'Index size',
+        '${state.ai.entries.length} entries, about $tokens tokens each time '
+            'Claude uses the vault (budget $indexTokenBudget). Entries are '
+            'opened only when they fit the question. Entries not checked for '
+            '${AiEntry.staleAfter.inDays} days are marked stale.',
+        const SizedBox.shrink(),
+      ),
+      if (store != null)
+        _Item(
+          _Category.ai,
+          'Connect Claude Code',
+          'Installs a skill so you can type /zettel-vault followed by a '
+              'question in Claude Code. Until you use it, Claude loads only '
+              'its one-line description.'
+              '${skillFile == null ? '' : '\nInstalls to ${skillFile.path}'}',
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (skillFile != null)
+                OutlinedButton.icon(
+                  key: const Key('setting-install-skill'),
+                  onPressed: () => _installSkill(skillFile),
+                  style: _button,
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: const Text('Install skill'),
+                ),
+              OutlinedButton.icon(
+                key: const Key('setting-copy-skill'),
+                onPressed: () {
+                  Clipboard.setData(
+                    ClipboardData(text: buildClaudeSkill(store.aiDir.path)),
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Skill text copied.')),
+                  );
+                },
+                style: _button,
+                icon: const Icon(Icons.copy, size: 18),
+                label: const Text('Copy text'),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _installSkill(File file) async {
+    final store = widget.state.store;
+    if (store == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Palette.paper,
+        title: const Text(
+          'Install the Claude Code skill?',
+          style: TextStyles.pageTitle,
+        ),
+        content: SizedBox(
+          width: 460,
+          child: Text(
+            'This writes ${file.path}. Claude Code then offers /zettel-vault, '
+            'which reads ${store.aiDir.path}. Nothing else in your Claude '
+            'settings changes. Restart Claude Code to pick it up.',
+            style: TextStyles.body,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            style: TextButton.styleFrom(foregroundColor: Palette.muted),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('install-skill-ok'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Install'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final error = installClaudeSkill(file, buildClaudeSkill(store.aiDir.path));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          error ??
+              'Installed. In Claude Code: /zettel-vault and your question.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _changeVaultFolder() async {
     final state = widget.state;
     final open = state.openVaultAt;
@@ -306,6 +434,7 @@ class _SettingsPageState extends State<SettingsPage> {
             'Markdown copy. settings.json holds these settings.',
         SizedBox.shrink(),
       ),
+      ..._aiItems(),
       for (final (keys, what) in [...AppShortcuts.list, ..._editorShortcuts])
         _Item(_Category.hotkeys, what, '', _Keycap(keys)),
       const _Item(

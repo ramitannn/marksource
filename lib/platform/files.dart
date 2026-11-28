@@ -14,6 +14,9 @@ abstract interface class FileActions {
   /// Opens the system folder picker. Null if cancelled.
   Future<String?> pickFolder();
 
+  /// Picks an image, PDF or video to attach to an AI vault entry.
+  Future<String?> pickAttachment();
+
   /// Opens [path] in the system's default app.
   Future<void> open(String path);
 
@@ -49,6 +52,20 @@ class SystemFileActions implements FileActions {
   @override
   Future<String?> pickImage() async {
     final file = await openFile(acceptedTypeGroups: const [_image]);
+    return file?.path;
+  }
+
+  static const _attachment = XTypeGroup(
+    label: 'Images, PDFs and videos',
+    extensions: [
+      'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'pdf', //
+      'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v',
+    ],
+  );
+
+  @override
+  Future<String?> pickAttachment() async {
+    final file = await openFile(acceptedTypeGroups: const [_attachment]);
     return file?.path;
   }
 

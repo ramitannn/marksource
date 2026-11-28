@@ -20,6 +20,7 @@ class Sidebar extends StatelessWidget {
     (Section.literature, Icons.format_quote_outlined, 'Literature'),
     (Section.notes, Icons.sticky_note_2_outlined, 'Permanent'),
     (Section.folders, Icons.folder_outlined, 'Folders'),
+    (Section.ai, Icons.auto_awesome, 'AI vault'),
     (Section.graph, Icons.hub_outlined, 'Graph'),
     (Section.drafts, Icons.article_outlined, 'Drafts'),
   ];

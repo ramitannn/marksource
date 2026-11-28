@@ -56,13 +56,84 @@ class LocalGraph extends StatelessWidget {
   }
 }
 
-/// Force-directed graph of [ids] and the links among them, drawn with a
-/// hand-rolled simulation (no package). Node colour comes from the note's
-/// own colour, else its first coloured keyword.
+/// One node in a [ForceGraph]: a note, an AI vault entry, a tag.
+class GraphItem {
+  const GraphItem({
+    required this.id,
+    required this.label,
+    this.color,
+    this.hollow = false,
+    this.small = false,
+    this.detail,
+  });
+
+  final String id;
+  final String label;
+
+  /// Fill colour; null draws the neutral grey.
+  final Color? color;
+
+  /// Drawn as a ring (unprocessed fleeting notes).
+  final bool hollow;
+
+  /// A minor node (a tag): smaller dot, never sized by its links.
+  final bool small;
+
+  /// Shown at the bottom while hovered; defaults to [label].
+  final String? detail;
+}
+
+/// An undirected edge between two [GraphItem] ids.
+typedef GraphLink = (String, String);
+
+/// Force-directed graph of [items] and [links], drawn with a hand-rolled
+/// simulation (no package).
 ///
-/// Repulsion is all-pairs, fine for a few hundred notes. Past that, add a
-/// Barnes-Hut grid before anything else.
-class NoteGraph extends StatefulWidget {
+/// Repulsion is all-pairs up to 150 nodes, then neighbouring grid cells
+/// only, so a few thousand nodes stay smooth.
+class ForceGraph extends StatefulWidget {
+  const ForceGraph({
+    super.key,
+    required this.items,
+    required this.links,
+    required this.onOpen,
+    this.depths,
+    this.centreId,
+    this.selectedId,
+    this.interactive = false,
+    this.paintKey,
+    this.emptyText = 'Nothing to show.',
+    this.hint = 'Click to open.',
+  });
+
+  final List<GraphItem> items;
+  final List<GraphLink> links;
+
+  /// Called with the id of a clicked node (never the centre).
+  final void Function(String id) onOpen;
+
+  /// Distance from the centre, used to seed rings. Null seeds a spiral.
+  final Map<String, int>? depths;
+
+  /// Pinned in the middle and never opened on click (it is already open).
+  final String? centreId;
+
+  /// Highlighted with a ring, e.g. the item open beside the graph.
+  final String? selectedId;
+
+  /// Wheel zoom, drag empty space to pan, labels only when zoomed in.
+  final bool interactive;
+  final Key? paintKey;
+  final String emptyText;
+  final String hint;
+
+  @override
+  State<ForceGraph> createState() => _ForceGraphState();
+}
+
+/// The note graph: notes as nodes, links as edges, colour from the note's
+/// own colour or its first coloured keyword, fleeting notes hollow.
+class NoteGraph extends StatelessWidget {
   const NoteGraph({
     super.key,
     required this.state,
@@ -78,30 +149,53 @@ class NoteGraph extends StatefulWidget {
 
   final AppState state;
   final List<String> ids;
-
-  /// Distance from the centre, used to seed rings. Null seeds a spiral.
   final Map<String, int>? depths;
-
-  /// Pinned in the middle and never opened on click (it is already open).
   final String? centreId;
-
-  /// Highlighted with a ring, e.g. the note open beside the global graph.
   final String? selectedId;
-
-  /// Wheel zoom, drag empty space to pan, labels only when zoomed in.
   final bool interactive;
   final Key? paintKey;
   final String emptyText;
   final String hint;
 
   @override
-  State<NoteGraph> createState() => _NoteGraphState();
+  Widget build(BuildContext context) {
+    final vault = state.vault;
+    final items = <GraphItem>[
+      for (final id in ids)
+        if (vault.byId(id) case final n?)
+          GraphItem(
+            id: n.id,
+            label: n.label,
+            color: vault.displayColor(n),
+            hollow: n.type == NoteType.fleeting,
+            detail: '${n.type.noun}: ${n.label}',
+          ),
+    ];
+    final present = {for (final i in items) i.id};
+    final links = <GraphLink>[
+      for (final l in vault.links)
+        if (present.contains(l.fromId) && present.contains(l.toId))
+          (l.fromId, l.toId),
+    ];
+    return ForceGraph(
+      items: items,
+      links: links,
+      onOpen: state.open,
+      depths: depths,
+      centreId: centreId,
+      selectedId: selectedId,
+      interactive: interactive,
+      paintKey: paintKey,
+      emptyText: emptyText,
+      hint: hint,
+    );
+  }
 }
 
 class _Node {
-  _Node(this.note, this.pos);
+  _Node(this.item, this.pos);
 
-  final Note note;
+  GraphItem item;
   Offset pos;
   Offset vel = Offset.zero;
   Offset force = Offset.zero;
@@ -115,7 +209,7 @@ class _Edge {
   final String b;
 }
 
-class _NoteGraphState extends State<NoteGraph>
+class _ForceGraphState extends State<ForceGraph>
     with SingleTickerProviderStateMixin {
   // Simulation constants, tuned for up to a few hundred notes.
   static const _repulsion = 9000.0;
@@ -157,7 +251,7 @@ class _NoteGraphState extends State<NoteGraph>
   }
 
   @override
-  void didUpdateWidget(NoteGraph old) {
+  void didUpdateWidget(ForceGraph old) {
     super.didUpdateWidget(old);
     _rebuildGraph();
   }
@@ -174,11 +268,19 @@ class _NoteGraphState extends State<NoteGraph>
   /// Recomputes nodes and edges. Keeps positions of nodes still present so
   /// a change elsewhere does not scramble the layout.
   void _rebuildGraph() {
-    final vault = widget.state.vault;
+    final byId = {for (final i in widget.items) i.id: i};
+    final ids = [for (final i in widget.items) i.id];
     final signature =
-        '${widget.centreId}|${vault.links.length}|${widget.ids.join(',')}';
-    if (signature == _signature) return;
+        '${widget.centreId}|${widget.links.length}|${ids.join(',')}';
+    if (signature == _signature) {
+      // Same shape: only labels or colours may have changed.
+      for (final n in _nodes.values) {
+        n.item = byId[n.item.id] ?? n.item;
+      }
+      return;
+    }
     _signature = signature;
+    _byId = byId;
 
     final previous = Map.of(_nodes);
     _nodes.clear();
@@ -186,7 +288,7 @@ class _NoteGraphState extends State<NoteGraph>
     if (depths != null) {
       // Rings by depth so the first frame is already tidy.
       final byDepth = <int, List<String>>{};
-      for (final id in widget.ids) {
+      for (final id in ids) {
         byDepth.putIfAbsent(depths[id] ?? 1, () => []).add(id);
       }
       for (final entry in byDepth.entries) {
@@ -203,10 +305,10 @@ class _NoteGraphState extends State<NoteGraph>
     } else {
       // Sunflower spiral: even spread for any count.
       const golden = 2.39996;
-      for (var i = 0; i < widget.ids.length; i++) {
+      for (var i = 0; i < ids.length; i++) {
         final r = 40.0 * math.sqrt(i + 0.5);
         _add(
-          widget.ids[i],
+          ids[i],
           previous,
           Offset(math.cos(i * golden), math.sin(i * golden)) * r,
         );
@@ -215,16 +317,14 @@ class _NoteGraphState extends State<NoteGraph>
 
     _edges.clear();
     final seen = <String>{};
-    for (final l in vault.links) {
-      if (l.fromId == l.toId) continue;
-      if (!_nodes.containsKey(l.fromId) || !_nodes.containsKey(l.toId)) {
-        continue;
-      }
-      final key = ([l.fromId, l.toId]..sort()).join('|');
+    for (final (a, b) in widget.links) {
+      if (a == b) continue;
+      if (!_nodes.containsKey(a) || !_nodes.containsKey(b)) continue;
+      final key = ([a, b]..sort()).join('|');
       if (!seen.add(key)) continue;
-      _edges.add(_Edge(l.fromId, l.toId));
-      _nodes[l.fromId]!.degree++;
-      _nodes[l.toId]!.degree++;
+      _edges.add(_Edge(a, b));
+      _nodes[a]!.degree++;
+      _nodes[b]!.degree++;
     }
 
     _alpha = 1;
@@ -237,10 +337,12 @@ class _NoteGraphState extends State<NoteGraph>
     }
   }
 
+  Map<String, GraphItem> _byId = {};
+
   void _add(String id, Map<String, _Node> previous, Offset seed) {
-    final note = widget.state.vault.byId(id);
-    if (note == null) return;
-    _nodes[id] = _Node(note, previous[id]?.pos ?? seed);
+    final item = _byId[id];
+    if (item == null) return;
+    _nodes[id] = _Node(item, previous[id]?.pos ?? seed);
   }
 
   void _simulate() {
@@ -266,7 +368,7 @@ class _NoteGraphState extends State<NoteGraph>
       b.force -= f;
     }
     for (final n in list) {
-      if (n.note.id == widget.centreId || n.note.id == _dragging) continue;
+      if (n.item.id == widget.centreId || n.item.id == _dragging) continue;
       n.vel = (n.vel + n.force * _alpha) * _damping;
       n.pos += n.vel;
     }
@@ -328,17 +430,20 @@ class _NoteGraphState extends State<NoteGraph>
   Offset _toScreen(Offset world) => _origin + _pan + world * _scale;
   Offset _toWorld(Offset screen) => (screen - _origin - _pan) / _scale;
 
-  static double radiusOf(_Node n, bool centre) =>
-      centre ? 9 : 5 + 1.6 * math.sqrt(n.degree.toDouble());
+  static double radiusOf(_Node n, bool centre) => centre
+      ? 9
+      : n.item.small
+      ? 3.5
+      : 5 + 1.6 * math.sqrt(n.degree.toDouble());
 
   String? _hit(Offset screen) {
     String? best;
     var bestDist = double.infinity;
     for (final n in _nodes.values) {
       final d = (_toScreen(n.pos) - screen).distance;
-      final reach = radiusOf(n, n.note.id == widget.centreId) * _scale + 8;
+      final reach = radiusOf(n, n.item.id == widget.centreId) * _scale + 8;
       if (d < reach && d < bestDist) {
-        best = n.note.id;
+        best = n.item.id;
         bestDist = d;
       }
     }
@@ -379,8 +484,7 @@ class _NoteGraphState extends State<NoteGraph>
 
   @override
   Widget build(BuildContext context) {
-    final hoveredNote = _hovered == null ? null : _nodes[_hovered]?.note;
-    final vault = widget.state.vault;
+    final hoveredItem = _hovered == null ? null : _nodes[_hovered]?.item;
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
@@ -391,9 +495,7 @@ class _NoteGraphState extends State<NoteGraph>
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) {
             final hit = _hit(d.localPosition);
-            if (hit != null && hit != widget.centreId) {
-              widget.state.open(hit);
-            }
+            if (hit != null && hit != widget.centreId) widget.onOpen(hit);
           },
           onPanStart: (d) {
             _dragging = _hit(d.localPosition);
@@ -433,7 +535,6 @@ class _NoteGraphState extends State<NoteGraph>
               toScreen: _toScreen,
               scale: _scale,
               allLabels: !widget.interactive || _scale >= 0.75,
-              colorOf: vault.displayColor,
               labels: _labels,
             ),
           ),
@@ -471,8 +572,8 @@ class _NoteGraphState extends State<NoteGraph>
                   _nodes.length <= 1 && widget.centreId != null ||
                           _nodes.isEmpty
                       ? widget.emptyText
-                      : hoveredNote != null
-                      ? '${hoveredNote.type.noun}: ${hoveredNote.label}'
+                      : hoveredItem != null
+                      ? (hoveredItem.detail ?? hoveredItem.label)
                       : widget.hint,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -513,7 +614,6 @@ class _GraphPainter extends CustomPainter {
     required this.toScreen,
     required this.scale,
     required this.allLabels,
-    required this.colorOf,
     required this.labels,
   });
 
@@ -526,7 +626,6 @@ class _GraphPainter extends CustomPainter {
   final Offset Function(Offset) toScreen;
   final double scale;
   final bool allLabels;
-  final Color? Function(Note) colorOf;
   final Map<String, TextPainter> labels;
 
   @override
@@ -554,18 +653,18 @@ class _GraphPainter extends CustomPainter {
     }
 
     for (final n in nodes) {
-      final id = n.note.id;
+      final id = n.item.id;
       final isCentre = id == centreId;
       final marked = isCentre || id == selectedId;
-      final r = _NoteGraphState.radiusOf(n, isCentre) * scale.clamp(0.6, 1.0);
+      final r = _ForceGraphState.radiusOf(n, isCentre) * scale.clamp(0.6, 1.0);
       final p = toScreen(n.pos);
       final fade = dimmed(id) ? 0.3 : 1.0;
-      final own = colorOf(n.note);
+      final own = n.item.color;
 
       final fill = own ?? (id == hovered ? Palette.text : Palette.muted);
       canvas.drawCircle(p, r, Paint()..color = fill.withValues(alpha: fade));
       // Fleeting notes are drawn hollow: unprocessed, not yet part of the web.
-      if (n.note.type == NoteType.fleeting) {
+      if (n.item.hollow) {
         canvas.drawCircle(
           p,
           r - 2,
@@ -587,7 +686,7 @@ class _GraphPainter extends CustomPainter {
       }
 
       if (!allLabels && !marked && !focus.contains(id)) continue;
-      final label = n.note.label;
+      final label = n.item.label;
       final bright = marked || id == hovered;
       final key = '$id|$label|$bright|$marked|$fade';
       final tp = labels[key] ??= _layoutLabel(label, bright, marked, fade);
