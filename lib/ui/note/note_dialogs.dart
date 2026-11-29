@@ -191,15 +191,22 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
   }
 }
 
-/// Picks the note an inline link in [note]'s text points to, and returns
-/// its id. An inline link is only a place in the text: the connection is a
-/// reasoned [Link], so the choice is either a note [note] already links to,
-/// or a new note with a reason, which is linked here and now.
+/// Picks the note an inline link points to, and returns its id.
+///
+/// From a literature or permanent [note] the connection is a reasoned
+/// [Link], so the choice is either a note it already links to, or a new
+/// note with a reason, which is linked here and now.
+///
+/// From a fleeting note, or from Capture ([note] null), the link is a
+/// draft: no reason and no [Link] yet. Promote offers it in the link
+/// picker, where it gets its reason.
 class NoteLinkDialog extends StatefulWidget {
-  const NoteLinkDialog({super.key, required this.state, required this.note});
+  const NoteLinkDialog({super.key, required this.state, this.note});
 
   final AppState state;
-  final Note note;
+  final Note? note;
+
+  bool get draft => note == null || note!.type == NoteType.fleeting;
 
   @override
   State<NoteLinkDialog> createState() => _NoteLinkDialogState();
@@ -219,8 +226,12 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
 
   void _linkNew() {
     final d = _links.single;
+    if (widget.draft) {
+      Navigator.of(context).pop(d.targetId);
+      return;
+    }
     try {
-      widget.state.vault.link(widget.note.id, d.targetId, d.reason.text);
+      widget.state.vault.link(widget.note!.id, d.targetId, d.reason.text);
       Navigator.of(context).pop(d.targetId);
     } on VaultRuleError catch (e) {
       setState(() => _error = e.message);
@@ -230,14 +241,16 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
   @override
   Widget build(BuildContext context) {
     final vault = widget.state.vault;
-    final outgoing = vault.outgoing(widget.note.id);
+    final from = widget.note;
+    final draft = widget.draft;
     // Fleeting notes are never link targets, so not inline ones either.
     final existing = [
-      for (final l in outgoing)
-        if (vault.byId(l.toId) case final t? when t.type != NoteType.fleeting)
-          (target: t, reason: l.reason),
+      if (from != null && !draft)
+        for (final l in vault.outgoing(from.id))
+          if (vault.byId(l.toId) case final t? when t.type != NoteType.fleeting)
+            (target: t, reason: l.reason),
     ];
-    final ready = linksReady(_links);
+    final ready = draft ? _links.isNotEmpty : linksReady(_links);
 
     return AlertDialog(
       backgroundColor: Palette.paper,
@@ -302,14 +315,20 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
                 Text('Or link a new note', style: TextStyles.groupLabel),
                 const SizedBox(height: 6),
               ],
+              if (draft) ...[
+                Text(
+                  'A draft link: it opens the note now, and when you promote '
+                  'this note it is offered as a link to give a reason for.',
+                  style: TextStyles.body,
+                ),
+                const SizedBox(height: 10),
+              ],
               LinkPicker(
                 state: widget.state,
                 drafts: _links,
                 single: true,
-                exclude: {
-                  widget.note.id,
-                  for (final e in existing) e.target.id,
-                },
+                askReason: !draft,
+                exclude: {?from?.id, for (final e in existing) e.target.id},
                 onChanged: () => setState(() {}),
               ),
               if (_error != null || (!ready && _links.isNotEmpty)) ...[
@@ -334,7 +353,7 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
         FilledButton(
           key: const Key('inline-link-insert'),
           onPressed: ready ? _linkNew : null,
-          child: const Text('Link and insert'),
+          child: Text(draft ? 'Insert link' : 'Link and insert'),
         ),
       ],
     );

@@ -95,12 +95,21 @@ class MarkdownToolbar extends StatelessWidget {
     this.onBlockInserted,
     this.showFiles = true,
     this.linkFrom,
+    this.draftLinks = false,
   });
 
-  /// The note being edited, when it can hold links (literature and
-  /// permanent notes): shows "Link note", which places a link to another
-  /// note in the text. Null hides it (Capture, Promote, the AI vault).
+  /// The note being edited: shows "Link note", which places a link to
+  /// another note in the text (a reasoned link from literature and
+  /// permanent notes, a draft link from fleeting ones). Reference notes
+  /// get none.
   final Note? linkFrom;
+
+  /// True shows "Link note" for text that is not a note yet (Capture):
+  /// links inserted there are drafts, like in a fleeting note.
+  final bool draftLinks;
+
+  bool get _canLink =>
+      draftLinks || (linkFrom != null && linkFrom!.type != NoteType.reference);
 
   final AppState state;
 
@@ -155,10 +164,10 @@ class MarkdownToolbar extends StatelessWidget {
   /// Picks a note (an existing link, or a new one with a reason) and puts
   /// `[text](note:id)` in place of the selection. The selected text becomes
   /// the link text; with none, the note's title does.
-  Future<void> _noteLink(BuildContext context, Note from) async {
+  Future<void> _noteLink(BuildContext context) async {
     final id = await showDialog<String>(
       context: context,
-      builder: (_) => NoteLinkDialog(state: state, note: from),
+      builder: (_) => NoteLinkDialog(state: state, note: linkFrom),
     );
     final target = id == null ? null : state.vault.byId(id);
     if (target == null) return;
@@ -242,9 +251,7 @@ class MarkdownToolbar extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 6),
                 color: Palette.border,
               ),
-              if (linkFrom case final from?
-                  when from.type == NoteType.literature ||
-                      from.type == NoteType.permanent)
+              if (_canLink)
                 attach(
                   key: const Key('insert-note-link'),
                   tooltip:
@@ -252,7 +259,7 @@ class MarkdownToolbar extends StatelessWidget {
                       'the note',
                   icon: Icons.link,
                   label: 'Link note',
-                  onPressed: () => _noteLink(context, from),
+                  onPressed: () => _noteLink(context),
                 ),
               if (showFiles)
                 attach(

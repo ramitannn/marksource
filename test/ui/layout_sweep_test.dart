@@ -104,6 +104,9 @@ void main() {
         ..select(Section.graph)
         ..open(permanent.id);
       await check('reading beside graph');
+      state.setLinksExpanded(true);
+      await check('links unfolded beside graph');
+      state.setLinksExpanded(false);
       state.startEdit();
       await check('editing beside graph');
       state.cancelEdit();

@@ -229,6 +229,7 @@ class _CapturePageState extends State<CapturePage> {
                       state: state,
                       target: _target,
                       onError: (m) => setState(() => _error = m),
+                      draftLinks: true,
                       onBlockInserted: () =>
                           _source ? null : _live.currentState?.afterInsert(),
                     );

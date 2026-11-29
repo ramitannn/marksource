@@ -6,6 +6,7 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
+import 'package:zettel_app/ui/note/note_editor.dart';
 
 const _cite = Citation(
   author: 'Sonke Ahrens',
@@ -21,6 +22,12 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   await tester.pumpWidget(ZettelApp(state: state));
   await tester.pumpAndSettle();
 }
+
+/// Link note in the note editor (Capture has one too).
+final _editorLinkNote = find.descendant(
+  of: find.byType(NoteEditor),
+  matching: find.byKey(const Key('insert-note-link')),
+);
 
 bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
@@ -112,7 +119,8 @@ void main() {
 
     final lits = vault.literatureFor(ref.id);
     expect(lits.single.body, 'Writing is the medium of thinking, p. 12.');
-    // Shows up as a backlink on the source.
+    // Shows up as a backlink on the source, once the links are unfolded.
+    await _tapVisible(tester, find.byKey(const Key('links-toggle')));
     expect(find.textContaining('Writing is the medium'), findsWidgets);
   });
 
@@ -193,13 +201,13 @@ void main() {
     await tester.pump();
 
     // An existing link needs no new reason.
-    await _tapVisible(tester, find.byKey(const Key('insert-note-link')));
+    await _tapVisible(tester, _editorLinkNote);
     await tester.tap(find.byKey(Key('inline-link-existing-${b.id}')));
     await tester.pumpAndSettle();
     expect(text(), 'See [Second idea.](note:${b.id})');
 
     // A new note must get a reason, and becomes a real link.
-    await _tapVisible(tester, find.byKey(const Key('insert-note-link')));
+    await _tapVisible(tester, _editorLinkNote);
     expect(find.byKey(Key('inline-link-existing-${c.id}')), findsNothing);
     await tester.tap(find.byKey(Key('link-candidate-${c.id}')));
     await tester.pumpAndSettle();
@@ -247,17 +255,83 @@ void main() {
     expect(state.openNoteId, c.id);
   });
 
-  testWidgets('Link note is offered only on literature and permanent notes', (
+  testWidgets('fleeting notes hold draft links that Promote offers', (
     tester,
   ) async {
     final vault = Vault();
+    final ref = vault.addReference(_cite);
+    final b = vault.addLiterature('Second idea.', referenceId: ref.id);
     final f = vault.capture('loose');
     final state = AppState(vault)..open(f.id);
     await _pump(tester, state);
     state.startEdit();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('edit-body')), findsOneWidget);
-    expect(find.byKey(const Key('insert-note-link')), findsNothing);
+
+    final body = find.byKey(const Key('edit-body'));
+    await tester.enterText(body, 'See ');
+    await tester.pump();
+    await _tapVisible(tester, _editorLinkNote);
+    // No reason asked: the link is a draft until promotion.
+    await tester.tap(find.byKey(Key('link-candidate-${b.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('link-reason-${b.id}')), findsNothing);
+    await tester.tap(find.byKey(const Key('inline-link-insert')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(body).controller!.text,
+      'See [Second idea.](note:${b.id})',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(vault.links.where((l) => l.fromId == f.id), isEmpty);
+
+    // Promote offers it, still needing a reason.
+    state.startPromote(f.id);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('promote-links-suggested')), findsOneWidget);
+    expect(find.byKey(Key('link-reason-${b.id}')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('promote-body')),
+      'A permanent idea.',
+    );
+    await tester.pump();
+    expect(_enabled(tester, 'promote-save'), isFalse);
+    await tester.enterText(
+      find.byKey(Key('link-reason-${b.id}')),
+      'It rests on this',
+    );
+    await tester.pump();
+    await _tapVisible(tester, find.byKey(const Key('promote-save')));
+    final p = vault.notes.singleWhere((n) => n.type == NoteType.permanent);
+    expect(
+      vault
+          .outgoing(p.id)
+          .any((l) => l.toId == b.id && l.reason == 'It rests on this'),
+      isTrue,
+    );
+  });
+
+  testWidgets('links fold to one line; derived-from is not listed', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final ref = vault.addReference(_cite);
+    final a = vault.addLiterature('First idea.', referenceId: ref.id);
+    final f = vault.capture('loose');
+    final p = vault.promote(
+      f.id,
+      title: 'Idea',
+      body: 'Idea.',
+      linksTo: {a.id: 'Grows from it'},
+    );
+    final state = AppState(vault)..open(p.id);
+    await _pump(tester, state);
+
+    expect(find.text('Links 1  ·  Backlinks 0'), findsOneWidget);
+    expect(find.text('Grows from it'), findsNothing);
+    await _tapVisible(tester, find.byKey(const Key('links-toggle')));
+    expect(find.text('Grows from it'), findsOneWidget);
+    expect(find.text(Vault.reasonDerivedFrom), findsNothing);
   });
 
   testWidgets("leaving an edit with unsaved text asks first", (tester) async {
@@ -346,6 +420,7 @@ void main() {
     await _pump(tester, state);
 
     expect(find.byKey(const Key('add-link')), findsNothing);
+    await _tapVisible(tester, find.byKey(const Key('links-toggle')));
     await _tapVisible(tester, find.byKey(const Key('links-hint-promote')));
     expect(state.promotingNoteId, f.id);
   });

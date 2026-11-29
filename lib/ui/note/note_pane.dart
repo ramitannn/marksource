@@ -22,8 +22,14 @@ class NotePane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = state.vault;
-    final outgoing = vault.outgoing(note.id);
-    final incoming = vault.links.where((l) => l.toId == note.id).toList();
+    // "Derived from" is bookkeeping for the inbox, not a connection worth
+    // reading, so it is left out of both lists.
+    bool shown(Link l) => l.reason != Vault.reasonDerivedFrom;
+    final outgoing = vault.outgoing(note.id).where(shown).toList();
+    final incoming = vault.links
+        .where((l) => l.toId == note.id && shown(l))
+        .toList();
+    final expanded = state.linksExpanded;
     final fav = state.isFavourite(note.id);
     final c = note.citation;
     final editing = state.editingNoteId == note.id;
@@ -240,60 +246,73 @@ class NotePane extends StatelessWidget {
                       resolvePath: state.resolvePath,
                       onOpen: state.openLink,
                     ),
-                  _SectionTitle(
-                    'Links',
-                    outgoing.length,
+                  _LinksToggle(
+                    outgoing: outgoing.length,
+                    incoming: incoming.length,
+                    expanded: expanded,
+                    onTap: () => state.setLinksExpanded(!expanded),
                     action: canLink
                         ? TextButton.icon(
                             key: const Key('add-link'),
-                            onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (_) =>
-                                  AddLinksDialog(state: state, note: note),
-                            ),
+                            onPressed: () async {
+                              final before = vault.outgoing(note.id).length;
+                              await showDialog<void>(
+                                context: context,
+                                builder: (_) =>
+                                    AddLinksDialog(state: state, note: note),
+                              );
+                              // Show what was just added.
+                              if (vault.outgoing(note.id).length > before) {
+                                state.setLinksExpanded(true);
+                              }
+                            },
                             style: smallButton,
                             icon: const Icon(Icons.add_link, size: 16),
                             label: const Text('Add link'),
                           )
                         : null,
                   ),
-                  if (outgoing.isEmpty)
-                    // Fleeting notes and sources get links another way; say how.
-                    switch (note.type) {
-                      NoteType.fleeting => _HintWithAction(
-                        text:
-                            'Fleeting notes get their links when you promote '
-                            'them to a permanent note.',
-                        label: 'Promote',
-                        icon: Icons.upgrade,
-                        buttonKey: const Key('links-hint-promote'),
-                        onPressed: busy
-                            ? null
-                            : () => state.startPromote(note.id),
+                  if (expanded) ...[
+                    _SectionTitle('Links', outgoing.length),
+                    if (outgoing.isEmpty)
+                      // Fleeting notes and sources get links another way; say how.
+                      switch (note.type) {
+                        NoteType.fleeting => _HintWithAction(
+                          text:
+                              'Fleeting notes get their links when you promote '
+                              'them to a permanent note.',
+                          label: 'Promote',
+                          icon: Icons.upgrade,
+                          buttonKey: const Key('links-hint-promote'),
+                          onPressed: busy
+                              ? null
+                              : () => state.startPromote(note.id),
+                        ),
+                        NoteType.reference => const _Muted(
+                          'Sources get links from the literature notes you write '
+                          'about them. Use "Write literature note" above.',
+                        ),
+                        _ => const _Muted(
+                          'No links yet. Use "Add link" to connect this note, '
+                          'with a reason.',
+                        ),
+                      },
+                    for (final l in outgoing)
+                      _LinkItem(
+                        state: state,
+                        target: vault.byId(l.toId),
+                        reason: l.reason,
                       ),
-                      NoteType.reference => const _Muted(
-                        'Sources get links from the literature notes you write '
-                        'about them. Use "Write literature note" above.',
+                    _SectionTitle('Backlinks', incoming.length),
+                    if (incoming.isEmpty)
+                      const _Muted('Nothing links here yet.'),
+                    for (final l in incoming)
+                      _LinkItem(
+                        state: state,
+                        target: vault.byId(l.fromId),
+                        reason: l.reason,
                       ),
-                      _ => const _Muted(
-                        'No links yet. Use "Add link" to connect this note, '
-                        'with a reason.',
-                      ),
-                    },
-                  for (final l in outgoing)
-                    _LinkItem(
-                      state: state,
-                      target: vault.byId(l.toId),
-                      reason: l.reason,
-                    ),
-                  _SectionTitle('Backlinks', incoming.length),
-                  if (incoming.isEmpty) const _Muted('Nothing links here yet.'),
-                  for (final l in incoming)
-                    _LinkItem(
-                      state: state,
-                      target: vault.byId(l.fromId),
-                      reason: l.reason,
-                    ),
+                  ],
                 ],
               ),
             ),
@@ -410,16 +429,77 @@ class _LinkItem extends StatelessWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text, this.count, {this.action});
+/// One line standing for Links and Backlinks: the counts, a chevron to
+/// unfold them, and Add link.
+class _LinksToggle extends StatelessWidget {
+  const _LinksToggle({
+    required this.outgoing,
+    required this.incoming,
+    required this.expanded,
+    required this.onTap,
+    this.action,
+  });
 
-  final String text;
-  final int count;
+  final int outgoing;
+  final int incoming;
+  final bool expanded;
+  final VoidCallback onTap;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(top: action == null ? 36 : 28, bottom: 10),
+    padding: const EdgeInsets.only(top: 28),
+    child: Row(
+      children: [
+        Flexible(
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            child: InkWell(
+              key: const Key('links-toggle'),
+              borderRadius: BorderRadius.circular(6),
+              hoverColor: Palette.hover,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      expanded ? Icons.expand_more : Icons.chevron_right,
+                      size: 18,
+                      color: Palette.faint,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        'Links $outgoing  ·  Backlinks $incoming',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyles.groupLabel.copyWith(fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (action != null) ...[const Spacer(), action!],
+      ],
+    ),
+  );
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text, this.count);
+
+  final String text;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 10),
     child: Row(
       children: [
         Text(text, style: TextStyles.groupLabel.copyWith(fontSize: 13)),
@@ -427,7 +507,6 @@ class _SectionTitle extends StatelessWidget {
           const SizedBox(width: 6),
           Text('$count', style: TextStyles.meta),
         ],
-        if (action != null) ...[const Spacer(), action!],
       ],
     ),
   );

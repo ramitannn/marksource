@@ -408,6 +408,16 @@ class AppState extends ChangeNotifier {
   /// How many links out from the open note the local graph reaches (1 or 2).
   int graphDepth = 1;
 
+  /// Links and Backlinks under a note: folded to one line by default, so
+  /// the text (with its inline links) comes first. Not saved between runs.
+  bool linksExpanded = false;
+
+  void setLinksExpanded(bool value) {
+    if (linksExpanded == value) return;
+    linksExpanded = value;
+    notifyListeners();
+  }
+
   // PDF reader
 
   /// Absolute path of the PDF open in the in-app reader, if any.

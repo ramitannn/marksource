@@ -20,6 +20,14 @@ void main() {
     expect(noteIdOf('files/x.pdf'), isNull);
   });
 
+  test('ids of inline note links, in order, no repeats', () {
+    expect(
+      noteLinkIds('[a](note:1) [b](note:2) [a again](note:1) [w](https://x)'),
+      ['1', '2'],
+    );
+    expect(noteLinkIds('no links'), isEmpty);
+  });
+
   test('export turns inline note links into relative .md links', () {
     final v = Vault();
     final ref = v.addReference(_cite);

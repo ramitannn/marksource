@@ -51,6 +51,7 @@ class LinkPicker extends StatefulWidget {
     required this.onChanged,
     this.exclude = const {},
     this.single = false,
+    this.askReason = true,
   });
 
   final AppState state;
@@ -60,6 +61,10 @@ class LinkPicker extends StatefulWidget {
 
   /// True picks one note only: the search hides once a note is chosen.
   final bool single;
+
+  /// False picks notes without a reason field (draft links in a fleeting
+  /// note, which get their reasons when promoted).
+  final bool askReason;
 
   @override
   State<LinkPicker> createState() => _LinkPickerState();
@@ -119,6 +124,7 @@ class _LinkPickerState extends State<LinkPicker> {
             target: vault.byId(d.targetId),
             draft: d,
             autofocus: d.targetId == _justAdded,
+            askReason: widget.askReason,
             onChanged: widget.onChanged,
             onRemove: () => _remove(d),
           ),
@@ -187,7 +193,10 @@ class _DraftRow extends StatelessWidget {
     required this.autofocus,
     required this.onChanged,
     required this.onRemove,
+    this.askReason = true,
   });
+
+  final bool askReason;
 
   final Note? target;
   final LinkDraft draft;
@@ -232,22 +241,23 @@ class _DraftRow extends StatelessWidget {
                 ),
               ],
             ),
-            TextField(
-              key: Key('link-reason-${draft.targetId}'),
-              controller: draft.reason,
-              autofocus: autofocus,
-              onChanged: (_) => onChanged(),
-              style: TextStyles.reason,
-              decoration: const InputDecoration(
-                hintText: 'Why does this connect?',
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.only(top: 4, right: 8),
+            if (askReason)
+              TextField(
+                key: Key('link-reason-${draft.targetId}'),
+                controller: draft.reason,
+                autofocus: autofocus,
+                onChanged: (_) => onChanged(),
+                style: TextStyles.reason,
+                decoration: const InputDecoration(
+                  hintText: 'Why does this connect?',
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.only(top: 4, right: 8),
+                ),
               ),
-            ),
           ],
         ),
       ),

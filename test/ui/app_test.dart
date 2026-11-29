@@ -172,6 +172,10 @@ void main() {
 
     await tester.tap(find.text('A thought'));
     await tester.pumpAndSettle();
+    expect(find.text('Links 0  ·  Backlinks 0'), findsOneWidget);
+    expect(find.text('Nothing links here yet.'), findsNothing);
+    await tester.tap(find.byKey(const Key('links-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('Nothing links here yet.'), findsOneWidget);
     expect(state.recent.single.body, 'A thought');
   });

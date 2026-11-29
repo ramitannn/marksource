@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/note_links.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/note/link_picker.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
@@ -27,9 +28,19 @@ class _PromoteViewState extends State<PromoteView> {
   final _links = <LinkDraft>[];
   String? _error;
 
+  /// Notes the original links to in its text. Offered as links up front,
+  /// each still needing a reason; removing one is allowed.
+  late final List<String> _suggested = [
+    for (final id in noteLinkIds(widget.source.body))
+      if (widget.state.vault.byId(id) case final n?
+          when n.type != NoteType.fleeting && n.id != widget.source.id)
+        id,
+  ];
+
   @override
   void initState() {
     super.initState();
+    _links.addAll(_suggested.map(LinkDraft.new));
     widget.state.registerDraft(this, _isDirty);
     _title.addListener(widget.state.draftEdited);
     _body.addListener(widget.state.draftEdited);
@@ -38,7 +49,17 @@ class _PromoteViewState extends State<PromoteView> {
   bool _isDirty() =>
       _title.text.trim().isNotEmpty ||
       _body.text.trim().isNotEmpty ||
-      _links.isNotEmpty;
+      _links.any((d) => d.reason.text.trim().isNotEmpty) ||
+      !_sameIds(_links.map((d) => d.targetId), _suggested);
+
+  static bool _sameIds(Iterable<String> a, List<String> b) {
+    final x = a.toList();
+    if (x.length != b.length) return false;
+    for (var i = 0; i < x.length; i++) {
+      if (x[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   @override
   void dispose() {
@@ -175,6 +196,15 @@ class _PromoteViewState extends State<PromoteView> {
           key: const Key('promote-links-hint'),
           style: TextStyles.body,
         ),
+        if (_suggested.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            'The links in the original are below: give each a reason, or '
+            'remove it.',
+            key: const Key('promote-links-suggested'),
+            style: TextStyles.body,
+          ),
+        ],
         const SizedBox(height: 10),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
