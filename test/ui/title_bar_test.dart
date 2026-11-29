@@ -38,6 +38,7 @@ void main() {
     final lit = vault.addLiterature('Own words.', referenceId: ref.id);
     final state = AppState(vault)
       ..customTitleBar = true
+      ..sourceMode = true
       ..select(Section.notes);
     await _pump(tester, state);
     expect(_title(tester), 'Vault - Zettel');

@@ -22,6 +22,8 @@ class FakeFiles implements FileActions {
   Future<String?> pickAttachment() async => nextPick;
 
   @override
+  Future<void> reveal(String path) async {}
+  @override
   Future<void> open(String path) async => opened.add(path);
 
   @override
@@ -44,6 +46,7 @@ void main() {
     final files = FakeFiles()..nextPick = r'C:\no such dir\my diagram.png';
     // Inbox, not Capture, beside the note: Capture has its own toolbar.
     final state = AppState(vault, files: files)
+      ..sourceMode = true
       ..select(Section.inbox)
       ..open(f.id);
     await tester.pumpWidget(ZettelApp(state: state));
@@ -218,7 +221,9 @@ void main() {
 
     final vault = Vault();
     final f = vault.capture('plain thought');
-    final state = AppState(vault)..open(f.id);
+    final state = AppState(vault)
+      ..sourceMode = true
+      ..open(f.id);
 
     await tester.pumpWidget(ZettelApp(state: state));
     await tester.tap(find.byKey(const Key('edit-note')));
@@ -267,6 +272,7 @@ void main() {
     final vault = Vault();
     final f = vault.capture('thought');
     final state = AppState(vault)
+      ..sourceMode = true
       ..select(Section.inbox)
       ..open(f.id);
     await tester.pumpWidget(ZettelApp(state: state));

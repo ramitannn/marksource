@@ -185,6 +185,27 @@ class Vault {
     _changed();
   }
 
+  /// Links that deleting [ids] would remove: every link to or from them.
+  int linksTouching(Iterable<String> ids) {
+    final set = ids.toSet();
+    return _links
+        .where((l) => set.contains(l.fromId) || set.contains(l.toId))
+        .length;
+  }
+
+  /// Deletes any notes, of any type (user decision, November 2026; the UI
+  /// confirms first), with every link to or from them. A deleted source
+  /// leaves the literature notes that cited it without that link.
+  /// Unknown ids are ignored. One change event for the whole batch.
+  void deleteNotes(Iterable<String> ids) {
+    final set = ids.where(_byId.containsKey).toSet();
+    if (set.isEmpty) return;
+    _notes.removeWhere((n) => set.contains(n.id));
+    set.forEach(_byId.remove);
+    _links.removeWhere((l) => set.contains(l.fromId) || set.contains(l.toId));
+    _changed();
+  }
+
   // Sources
 
   /// Returns an existing reference with the same citation key, if any.
@@ -246,8 +267,9 @@ class Vault {
   // Promotion
 
   /// Whether a note promoted from [sourceId] has anything to link to: any
-  /// note other than the source that is not fleeting (fleeting notes are
-  /// never link targets).
+  /// note other than the source that is not fleeting. Fleeting notes can be
+  /// linked to, but do not count here: they are temporary, and a first
+  /// permanent note linked only to one would lose that link on discard.
   bool hasLinkTargets({String? excluding}) =>
       _notes.any((n) => n.type != NoteType.fleeting && n.id != excluding);
 

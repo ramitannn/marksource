@@ -20,6 +20,9 @@ abstract interface class FileActions {
   /// Opens [path] in the system's default app.
   Future<void> open(String path);
 
+  /// Shows [path] in the system file manager, selected where the OS can.
+  Future<void> reveal(String path);
+
   bool exists(String path);
 
   /// False where the OS gives no way to hand a file to another app (iOS).
@@ -81,6 +84,19 @@ class SystemFileActions implements FileActions {
       await Process.run('open', [path]);
     } else if (Platform.isLinux) {
       await Process.run('xdg-open', [path]);
+    }
+  }
+
+  @override
+  Future<void> reveal(String path) async {
+    if (Platform.isWindows) {
+      // "/select," then the path as its own argument: Explorer opens the
+      // folder with the file highlighted.
+      await Process.run('explorer.exe', ['/select,', path]);
+    } else if (Platform.isMacOS) {
+      await Process.run('open', ['-R', path]);
+    } else if (Platform.isLinux) {
+      await Process.run('xdg-open', [File(path).parent.path]);
     }
   }
 

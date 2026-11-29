@@ -3,6 +3,7 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/ui/pages/list_page.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/folder_dialogs.dart';
+import 'package:zettel_app/ui/widgets/note_menu.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
 
 /// Browse folders: a breadcrumb, the subfolders, then the notes in the
@@ -53,6 +54,7 @@ class FoldersPage extends StatelessWidget {
           name: folderName(f),
           count: vault.notesIn(f, recursive: true).length,
           onOpen: () => state.showFolder(f),
+          onMenu: (at) => showFolderMenu(context, state, f, at),
           onRename: () => askFolderName(
             context,
             title: 'Rename folder',
@@ -151,6 +153,7 @@ class _FolderRow extends StatelessWidget {
     required this.name,
     required this.count,
     required this.onOpen,
+    required this.onMenu,
     required this.onRename,
     required this.onDelete,
   });
@@ -158,6 +161,7 @@ class _FolderRow extends StatelessWidget {
   final String name;
   final int count;
   final VoidCallback onOpen;
+  final ValueChanged<Offset> onMenu;
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
@@ -171,6 +175,7 @@ class _FolderRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         hoverColor: Palette.hover,
         onTap: onOpen,
+        onSecondaryTapUp: (d) => onMenu(d.globalPosition),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
           child: Row(

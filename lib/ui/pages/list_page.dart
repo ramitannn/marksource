@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/widgets/note_menu.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
 
 class ListPage extends StatelessWidget {
@@ -56,7 +58,10 @@ class ListPage extends StatelessWidget {
   }
 }
 
-class NoteList extends StatelessWidget {
+/// A list of notes. Click opens; Ctrl+click and Shift+click select (Ctrl+A
+/// all, Esc clears); right-click opens the note menu for the selection;
+/// Delete asks to delete it.
+class NoteList extends StatefulWidget {
   const NoteList({
     super.key,
     required this.state,
@@ -75,37 +80,106 @@ class NoteList extends StatelessWidget {
   final List<Widget> leading;
 
   @override
+  State<NoteList> createState() => _NoteListState();
+}
+
+class _NoteListState extends State<NoteList> {
+  final _focus = FocusNode(debugLabel: 'note list');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  List<String> get _order => [for (final n in widget.notes) n.id];
+
+  void _tap(String id) {
+    _focus.requestFocus();
+    final keys = HardwareKeyboard.instance;
+    widget.state.clickNote(
+      id,
+      _order,
+      toggle: keys.isControlPressed || keys.isMetaPressed,
+      range: keys.isShiftPressed,
+    );
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    final state = widget.state;
+    final keys = HardwareKeyboard.instance;
+    final key = e.logicalKey;
+    if (key == LogicalKeyboardKey.keyA &&
+        (keys.isControlPressed || keys.isMetaPressed)) {
+      state.selectAll(_order);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape && state.selectedIds.isNotEmpty) {
+      state.clearSelection();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.delete) {
+      final ids = state.selectedIds.isNotEmpty
+          ? state.selectedIds.toList()
+          : [?state.openNoteId];
+      final shown = _order.toSet();
+      final target = ids.where(shown.contains).toList();
+      if (target.isEmpty) return KeyEventResult.ignored;
+      confirmDeleteNotes(context, state, target);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 16),
-      itemCount: leading.length + notes.length,
-      itemBuilder: (context, index) {
-        if (index < leading.length) return leading[index];
-        final i = index - leading.length;
-        final n = notes[i];
-        return _NoteRow(
-          note: n,
-          color: state.vault.displayColor(n),
-          selected: state.openNoteId == n.id,
-          onTap: () => state.open(n.id),
-          onPromote: showPromote ? () => state.startPromote(n.id) : null,
-          onDiscard: onDiscard == null
-              ? null
-              : () {
-                  if (state.openNoteId == n.id) state.closeNote();
-                  onDiscard!(n.id);
-                },
-        );
-      },
+    final state = widget.state;
+    final leading = widget.leading;
+    final notes = widget.notes;
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: ListView.builder(
+        padding: const EdgeInsets.only(bottom: 16),
+        itemCount: leading.length + notes.length,
+        itemBuilder: (context, index) {
+          if (index < leading.length) return leading[index];
+          final i = index - leading.length;
+          final n = notes[i];
+          return _NoteRow(
+            key: Key('note-row-${n.id}'),
+            note: n,
+            color: state.vault.displayColor(n),
+            selected: state.isSelected(n.id),
+            onTap: () => _tap(n.id),
+            onMenu: (at) {
+              _focus.requestFocus();
+              showNoteMenu(context, state, n.id, at);
+            },
+            onPromote: widget.showPromote
+                ? () => state.startPromote(n.id)
+                : null,
+            onDiscard: widget.onDiscard == null
+                ? null
+                : () {
+                    if (state.openNoteId == n.id) state.closeNote();
+                    widget.onDiscard!(n.id);
+                  },
+          );
+        },
+      ),
     );
   }
 }
 
 class _NoteRow extends StatelessWidget {
   const _NoteRow({
+    super.key,
     required this.note,
     required this.selected,
     required this.onTap,
+    required this.onMenu,
     this.onDiscard,
     this.onPromote,
     this.color,
@@ -115,6 +189,7 @@ class _NoteRow extends StatelessWidget {
   final Color? color;
   final bool selected;
   final VoidCallback onTap;
+  final ValueChanged<Offset> onMenu;
   final VoidCallback? onDiscard;
   final VoidCallback? onPromote;
 
@@ -136,6 +211,7 @@ class _NoteRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
           hoverColor: Palette.hover,
           onTap: onTap,
+          onSecondaryTapUp: (d) => onMenu(d.globalPosition),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
             // Narrow pane: date and actions move under the text, so the

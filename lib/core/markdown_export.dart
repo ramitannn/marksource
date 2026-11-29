@@ -62,14 +62,14 @@ String _yaml(String s) =>
 /// Builds the whole export. File names are stable: notes are named in
 /// creation order, so an earlier note keeps its name when a later one
 /// would clash with it.
-MarkdownExport buildMarkdownExport(Vault v) {
-  final ordered = v.notes.toList()
-    ..sort((a, b) {
-      final c = a.created.compareTo(b.created);
-      return c != 0 ? c : a.id.compareTo(b.id);
-    });
+List<Note> _ordered(Vault v) => v.notes.toList()
+  ..sort((a, b) {
+    final c = a.created.compareTo(b.created);
+    return c != 0 ? c : a.id.compareTo(b.id);
+  });
 
-  // Path (without .md) per note, unique per folder ignoring case.
+/// Path (without .md) per note id, unique per folder ignoring case.
+Map<String, String> _paths(List<Note> ordered) {
   final paths = <String, String>{};
   final taken = <String>{};
   for (final n in ordered) {
@@ -82,6 +82,19 @@ MarkdownExport buildMarkdownExport(Vault v) {
     taken.add('$dir/$name'.toLowerCase());
     paths[n.id] = '$dir/$name';
   }
+  return paths;
+}
+
+/// Where note [id] sits in the export (`Notes/Calculus/Chain rule.md`),
+/// relative to the vault folder; null for an unknown id.
+String? exportPathOf(Vault v, String id) {
+  final p = _paths(_ordered(v))[id];
+  return p == null ? null : '$p.md';
+}
+
+MarkdownExport buildMarkdownExport(Vault v) {
+  final ordered = _ordered(v);
+  final paths = _paths(ordered);
 
   /// Obsidian wiki link: path from the export root, shown as the name.
   String wiki(Note n) {

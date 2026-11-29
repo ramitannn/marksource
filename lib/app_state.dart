@@ -386,6 +386,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Editors show plain Markdown (Source) instead of the Live editor.
+  /// Shared by every editor and remembered between runs.
+  bool sourceMode = false;
+
+  void setSourceMode(bool value) {
+    if (sourceMode == value) return;
+    sourceMode = value;
+    notifyListeners();
+  }
+
   void setEditorSplit(double fraction) {
     editorSplit = fraction.clamp(0.2, 0.8);
     notifyListeners();
@@ -580,6 +590,97 @@ class AppState extends ChangeNotifier {
       return;
     }
     section = s;
+    selectedIds.clear();
+    searchFolder = null;
+    notifyListeners();
+  }
+
+  // Selection in note lists
+
+  /// Notes picked with Ctrl or Shift in a list, for the right-click menu.
+  /// Empty means "just the open note": a plain click opens a note without
+  /// building a selection.
+  final Set<String> selectedIds = {};
+  String? _selectionAnchor;
+
+  /// A click on a note in a list showing [order]. Plain: open it (and
+  /// forget any selection). [toggle] (Ctrl): add or remove it. [range]
+  /// (Shift): select everything from the last clicked note to it.
+  void clickNote(
+    String id,
+    List<String> order, {
+    bool toggle = false,
+    bool range = false,
+  }) {
+    final anchor = _selectionAnchor;
+    if (range && anchor != null && order.contains(anchor)) {
+      final a = order.indexOf(anchor);
+      final b = order.indexOf(id);
+      if (!toggle) selectedIds.clear();
+      selectedIds.addAll(order.sublist(math.min(a, b), math.max(a, b) + 1));
+      notifyListeners();
+      return;
+    }
+    _selectionAnchor = id;
+    if (toggle || range) {
+      // The open note counts as selected when a selection starts.
+      final open = openNoteId;
+      if (selectedIds.isEmpty && open != null && order.contains(open)) {
+        selectedIds.add(open);
+      }
+      if (!selectedIds.remove(id)) selectedIds.add(id);
+      notifyListeners();
+      return;
+    }
+    selectedIds.clear();
+    open(id);
+  }
+
+  /// The notes a right-click on [id] acts on: the selection if [id] is in
+  /// it, else just [id] (which then becomes the selection).
+  List<String> selectionFor(String id) {
+    if (!selectedIds.contains(id)) {
+      selectedIds
+        ..clear()
+        ..add(id);
+      _selectionAnchor = id;
+      notifyListeners();
+    }
+    return selectedIds.toList();
+  }
+
+  bool isSelected(String id) =>
+      selectedIds.contains(id) || (selectedIds.isEmpty && openNoteId == id);
+
+  void selectAll(Iterable<String> ids) {
+    selectedIds
+      ..clear()
+      ..addAll(ids);
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    if (selectedIds.isEmpty) return;
+    selectedIds.clear();
+    notifyListeners();
+  }
+
+  /// Deletes notes of any type, with their links (the UI confirms first).
+  /// An open, edited or promoted note among them is closed without asking:
+  /// its unsaved text goes with it.
+  void deleteNotes(Iterable<String> ids) {
+    final set = ids.toSet();
+    if (set.contains(openNoteId) ||
+        set.contains(editingNoteId) ||
+        set.contains(promotingNoteId)) {
+      openNoteId = null;
+      editingNoteId = null;
+      promotingNoteId = null;
+    }
+    _favourites.removeWhere(set.contains);
+    _recent.removeWhere(set.contains);
+    selectedIds.removeAll(set);
+    vault.deleteNotes(set);
     notifyListeners();
   }
 
@@ -653,12 +754,45 @@ class AppState extends ChangeNotifier {
   /// Jumps to Search with [q] filled in, e.g. `#learning` from a keyword chip.
   void searchFor(String q) {
     searchQuery = q;
+    searchFolder = null;
     section = Section.search;
     notifyListeners();
   }
 
+  /// Limits Search to one folder and its subfolders (Search in folder on
+  /// the Folders page). Cleared when leaving Search.
+  String? searchFolder;
+
+  void searchInFolder(String folder) {
+    searchQuery = '';
+    searchFolder = folder;
+    section = Section.search;
+    selectedIds.clear();
+    notifyListeners();
+  }
+
+  void clearSearchFolder() {
+    searchFolder = null;
+    notifyListeners();
+  }
+
+  /// Matches for [searchQuery]; within [searchFolder] if set, where an
+  /// empty query lists the whole folder.
   List<Note> searchResults() {
     final q = searchQuery.trim();
+    final folder = searchFolder;
+    final hasQuery = q.isNotEmpty && q != '#';
+    if (folder != null) {
+      final inside = {
+        for (final n in vault.notesIn(folder, recursive: true)) n.id,
+      };
+      final pool = !hasQuery
+          ? vault.notesIn(folder, recursive: true)
+          : q.startsWith('#')
+          ? vault.searchKeyword(q.substring(1))
+          : vault.search(q);
+      return pool.where((n) => inside.contains(n.id)).toList();
+    }
     if (q.startsWith('#')) return vault.searchKeyword(q.substring(1));
     return vault.search(q);
   }
@@ -837,6 +971,7 @@ class AppState extends ChangeNotifier {
     'listWidth': listWidth,
     'listVisible': listVisible,
     'editorSplit': editorSplit,
+    'sourceMode': sourceMode,
     'graphPaneWidth': graphPaneWidth,
     'graphDepth': graphDepth,
     'graphTypes': [for (final t in graphTypes) t.name],
@@ -876,6 +1011,7 @@ class AppState extends ChangeNotifier {
     listWidth = math.max(number('listWidth') ?? listWidth, listWidthMin);
     listVisible = flag('listVisible') ?? listVisible;
     editorSplit = (number('editorSplit') ?? editorSplit).clamp(0.2, 0.8);
+    sourceMode = flag('sourceMode') ?? sourceMode;
     graphPaneWidth = math.max(
       number('graphPaneWidth') ?? graphPaneWidth,
       graphPaneWidthMin,

@@ -51,4 +51,20 @@ void main() {
     );
     expect(out, isNot(contains('note:')));
   });
+
+  test('deleteNotes removes any note type with its links', () {
+    final v = Vault();
+    final ref = v.addReference(_cite);
+    final lit = v.addLiterature('x', referenceId: ref.id);
+    final f = v.capture('loose');
+    v.link(f.id, lit.id, 'same topic');
+    expect(v.linksTouching([ref.id]), 1);
+    v.deleteNotes([ref.id, 'unknown']);
+    expect(v.byId(ref.id), isNull);
+    expect(v.literatureFor(ref.id), isEmpty);
+    expect(v.links.length, 1);
+    v.deleteNotes([lit.id]);
+    expect(v.links, isEmpty);
+    expect(v.byId(f.id), isNotNull);
+  });
 }

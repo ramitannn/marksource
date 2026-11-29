@@ -22,6 +22,8 @@ class _Files implements FileActions {
   @override
   Future<String?> pickAttachment() async => null;
   @override
+  Future<void> reveal(String path) async {}
+  @override
   Future<void> open(String path) async {}
   @override
   bool exists(String path) => true;

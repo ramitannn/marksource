@@ -15,7 +15,10 @@ const _cite = Citation(
   citationKey: 'ahrens2017',
 );
 
+/// Source mode: these tests type into the plain Markdown fields. The Live
+/// editor has its own test below.
 Future<void> _pump(WidgetTester tester, AppState state) async {
+  state.sourceMode = true;
   tester.view.physicalSize = const Size(1500, 1100);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -68,8 +71,8 @@ void main() {
       findsOneWidget,
     );
 
-    // Fleeting notes are not offered as link targets.
-    expect(find.byKey(Key('link-candidate-${other.id}')), findsNothing);
+    // Fleeting notes are offered as link targets too.
+    expect(find.byKey(Key('link-candidate-${other.id}')), findsOneWidget);
 
     await _tapVisible(tester, find.byKey(Key('link-candidate-${lit.id}')));
     expect(_enabled(tester, 'promote-save'), isFalse);
@@ -255,14 +258,17 @@ void main() {
     expect(state.openNoteId, c.id);
   });
 
-  testWidgets('fleeting notes hold draft links that Promote offers', (
+  testWidgets('fleeting notes link with a reason; Promote carries it over', (
     tester,
   ) async {
     final vault = Vault();
     final ref = vault.addReference(_cite);
     final b = vault.addLiterature('Second idea.', referenceId: ref.id);
+    final other = vault.capture('another loose one');
     final f = vault.capture('loose');
-    final state = AppState(vault)..open(f.id);
+    final state = AppState(vault)
+      ..select(Section.inbox)
+      ..open(f.id);
     await _pump(tester, state);
     state.startEdit();
     await tester.pumpAndSettle();
@@ -271,36 +277,43 @@ void main() {
     await tester.enterText(body, 'See ');
     await tester.pump();
     await _tapVisible(tester, _editorLinkNote);
-    // No reason asked: the link is a draft until promotion.
+    // Fleeting notes can be targets as well; this one links to a source note.
+    expect(find.byKey(Key('link-candidate-${other.id}')), findsOneWidget);
     await tester.tap(find.byKey(Key('link-candidate-${b.id}')));
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('link-reason-${b.id}')), findsNothing);
+    expect(_enabled(tester, 'inline-link-insert'), isFalse);
+    await tester.enterText(
+      find.byKey(Key('link-reason-${b.id}')),
+      'It rests on this',
+    );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('inline-link-insert')));
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(body).controller!.text,
       'See [Second idea.](note:${b.id})',
     );
+    expect(
+      vault.outgoing(f.id).single,
+      isA<Link>()
+          .having((l) => l.toId, 'to', b.id)
+          .having((l) => l.reason, 'reason', 'It rests on this'),
+    );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(vault.links.where((l) => l.fromId == f.id), isEmpty);
+    // Still in the inbox: linking is not promoting.
+    expect(vault.inbox().map((n) => n.id), contains(f.id));
 
-    // Promote offers it, still needing a reason.
+    // Promote offers the link with its reason, so it can be saved as is.
     state.startPromote(f.id);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('promote-links-suggested')), findsOneWidget);
-    expect(find.byKey(Key('link-reason-${b.id}')), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('promote-body')),
       'A permanent idea.',
     );
     await tester.pump();
-    expect(_enabled(tester, 'promote-save'), isFalse);
-    await tester.enterText(
-      find.byKey(Key('link-reason-${b.id}')),
-      'It rests on this',
-    );
-    await tester.pump();
+    expect(_enabled(tester, 'promote-save'), isTrue);
     await _tapVisible(tester, find.byKey(const Key('promote-save')));
     final p = vault.notes.singleWhere((n) => n.type == NoteType.permanent);
     expect(
@@ -309,6 +322,31 @@ void main() {
           .any((l) => l.toId == b.id && l.reason == 'It rests on this'),
       isTrue,
     );
+  });
+
+  testWidgets('a draft link from Capture needs its reason at Promote', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final ref = vault.addReference(_cite);
+    final b = vault.addLiterature('Second idea.', referenceId: ref.id);
+    final f = vault.capture('See [it](note:${b.id})');
+    final state = AppState(vault)
+      ..select(Section.inbox)
+      ..startPromote(f.id);
+    await _pump(tester, state);
+
+    await tester.enterText(
+      find.byKey(const Key('promote-body')),
+      'A permanent idea.',
+    );
+    await tester.pump();
+    final reason = find.byKey(Key('link-reason-${b.id}'));
+    expect(tester.widget<TextField>(reason).controller!.text, isEmpty);
+    expect(_enabled(tester, 'promote-save'), isFalse);
+    await tester.enterText(reason, 'Builds on it');
+    await tester.pump();
+    expect(_enabled(tester, 'promote-save'), isTrue);
   });
 
   testWidgets('links fold to one line; derived-from is not listed', (
@@ -332,6 +370,46 @@ void main() {
     await _tapVisible(tester, find.byKey(const Key('links-toggle')));
     expect(find.text('Grows from it'), findsOneWidget);
     expect(find.text(Vault.reasonDerivedFrom), findsNothing);
+  });
+
+  testWidgets('the note editor opens in Live; Source is one click away', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final ref = vault.addReference(_cite);
+    final lit = vault.addLiterature('Old words.', referenceId: ref.id);
+    final state = AppState(vault)
+      ..select(Section.notes)
+      ..open(lit.id);
+    await _pump(tester, state);
+    state.setSourceMode(false);
+    state.startEdit();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('live-editor')), findsOneWidget);
+    expect(find.byKey(const Key('edit-body')), findsNothing);
+    await tester.tap(find.byKey(const Key('live-block-0')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('live-block-input')),
+      'New **words**.',
+    );
+    await tester.pump();
+
+    // Source shows the same text as plain Markdown.
+    await tester.tap(find.text('Source'));
+    await tester.pumpAndSettle();
+    expect(state.sourceMode, isTrue);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('edit-body')))
+          .controller!
+          .text,
+      'New **words**.',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(vault.byId(lit.id)!.body, 'New **words**.');
   });
 
   testWidgets("leaving an edit with unsaved text asks first", (tester) async {
@@ -409,20 +487,32 @@ void main() {
     expect(top(keyword), lessThan(top(find.byKey(const Key('edit-body')))));
   });
 
-  testWidgets('empty links explain how each note type gets links', (
-    tester,
-  ) async {
+  testWidgets('fleeting notes and sources have Add link', (tester) async {
     final vault = Vault();
+    final ref = vault.addReference(_cite);
+    final lit = vault.addLiterature('Own words.', referenceId: ref.id);
     final f = vault.capture('A loose thought.');
     final state = AppState(vault)
       ..select(Section.inbox)
       ..open(f.id);
     await _pump(tester, state);
 
-    expect(find.byKey(const Key('add-link')), findsNothing);
-    await _tapVisible(tester, find.byKey(const Key('links-toggle')));
-    await _tapVisible(tester, find.byKey(const Key('links-hint-promote')));
-    expect(state.promotingNoteId, f.id);
+    await _tapVisible(tester, find.byKey(const Key('add-link')));
+    await tester.tap(find.byKey(Key('link-candidate-${lit.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(Key('link-reason-${lit.id}')),
+      'Same question',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('links-save')));
+    await tester.pumpAndSettle();
+    expect(vault.outgoing(f.id).single.toId, lit.id);
+    expect(find.text('Same question'), findsOneWidget);
+
+    state.open(ref.id);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('add-link')), findsOneWidget);
   });
 
   testWidgets('first permanent note saves without links, with a hint', (

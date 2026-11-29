@@ -98,18 +98,15 @@ class MarkdownToolbar extends StatelessWidget {
     this.draftLinks = false,
   });
 
-  /// The note being edited: shows "Link note", which places a link to
-  /// another note in the text (a reasoned link from literature and
-  /// permanent notes, a draft link from fleeting ones). Reference notes
-  /// get none.
+  /// The note being edited: shows "Link note", which places a reasoned
+  /// link to another note in the text.
   final Note? linkFrom;
 
   /// True shows "Link note" for text that is not a note yet (Capture):
-  /// links inserted there are drafts, like in a fleeting note.
+  /// links inserted there are drafts, with no reason until promotion.
   final bool draftLinks;
 
-  bool get _canLink =>
-      draftLinks || (linkFrom != null && linkFrom!.type != NoteType.reference);
+  bool get _canLink => draftLinks || linkFrom != null;
 
   final AppState state;
 

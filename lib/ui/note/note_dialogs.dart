@@ -3,6 +3,7 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/note/link_picker.dart';
+import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 /// Adds reasoned links from [note] to existing notes.
@@ -115,7 +116,17 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _body.addListener(_onBody);
+  }
+
+  // Save's state follows the text.
+  void _onBody() => setState(() {});
+
+  @override
   void dispose() {
+    _body.removeListener(_onBody);
     _body.dispose();
     super.dispose();
   }
@@ -150,20 +161,18 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('literature-body'),
+            MarkdownWriter(
+              state: widget.state,
               controller: _body,
+              sourceKey: const Key('literature-body'),
+              height: 280,
               autofocus: true,
-              minLines: 6,
-              maxLines: 14,
-              style: TextStyles.reading,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText:
-                    'What does the source say? Short, and in your own words. '
-                    'Add a page number if it helps.',
-                contentPadding: EdgeInsets.all(16),
-              ),
+              hint:
+                  'What does the source say? Short, and in your own words. '
+                  'Add a page number if it helps.',
+              sourceHint:
+                  'What does the source say? Short, and in your own words. '
+                  'Add a page number if it helps.',
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
@@ -193,12 +202,12 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
 
 /// Picks the note an inline link points to, and returns its id.
 ///
-/// From a literature or permanent [note] the connection is a reasoned
-/// [Link], so the choice is either a note it already links to, or a new
-/// note with a reason, which is linked here and now.
+/// From an existing [note] the connection is a reasoned [Link], so the
+/// choice is either a note it already links to, or a new note with a
+/// reason, which is linked here and now.
 ///
-/// From a fleeting note, or from Capture ([note] null), the link is a
-/// draft: no reason and no [Link] yet. Promote offers it in the link
+/// From Capture ([note] null) there is no note to link from yet, so the
+/// link is a draft: no reason and no [Link]. Promote offers it in the link
 /// picker, where it gets its reason.
 class NoteLinkDialog extends StatefulWidget {
   const NoteLinkDialog({super.key, required this.state, this.note});
@@ -206,7 +215,7 @@ class NoteLinkDialog extends StatefulWidget {
   final AppState state;
   final Note? note;
 
-  bool get draft => note == null || note!.type == NoteType.fleeting;
+  bool get draft => note == null;
 
   @override
   State<NoteLinkDialog> createState() => _NoteLinkDialogState();
@@ -243,12 +252,10 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
     final vault = widget.state.vault;
     final from = widget.note;
     final draft = widget.draft;
-    // Fleeting notes are never link targets, so not inline ones either.
     final existing = [
-      if (from != null && !draft)
+      if (from != null)
         for (final l in vault.outgoing(from.id))
-          if (vault.byId(l.toId) case final t? when t.type != NoteType.fleeting)
-            (target: t, reason: l.reason),
+          if (vault.byId(l.toId) case final t?) (target: t, reason: l.reason),
     ];
     final ready = draft ? _links.isNotEmpty : linksReady(_links);
 
@@ -317,8 +324,9 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
               ],
               if (draft) ...[
                 Text(
-                  'A draft link: it opens the note now, and when you promote '
-                  'this note it is offered as a link to give a reason for.',
+                  'A draft link: it opens the note now, and once this is in '
+                  'the inbox, Promote offers it as a link to give a reason '
+                  'for.',
                   style: TextStyles.body,
                 ),
                 const SizedBox(height: 10),

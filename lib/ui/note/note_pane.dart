@@ -35,8 +35,6 @@ class NotePane extends StatelessWidget {
     final editing = state.editingNoteId == note.id;
     final promoting = state.promotingNoteId == note.id;
     final busy = editing || promoting;
-    final canLink =
-        note.type == NoteType.permanent || note.type == NoteType.literature;
     final smallButton = TextButton.styleFrom(
       foregroundColor: Palette.muted,
       visualDensity: VisualDensity.compact,
@@ -251,52 +249,32 @@ class NotePane extends StatelessWidget {
                     incoming: incoming.length,
                     expanded: expanded,
                     onTap: () => state.setLinksExpanded(!expanded),
-                    action: canLink
-                        ? TextButton.icon(
-                            key: const Key('add-link'),
-                            onPressed: () async {
-                              final before = vault.outgoing(note.id).length;
-                              await showDialog<void>(
-                                context: context,
-                                builder: (_) =>
-                                    AddLinksDialog(state: state, note: note),
-                              );
-                              // Show what was just added.
-                              if (vault.outgoing(note.id).length > before) {
-                                state.setLinksExpanded(true);
-                              }
-                            },
-                            style: smallButton,
-                            icon: const Icon(Icons.add_link, size: 16),
-                            label: const Text('Add link'),
-                          )
-                        : null,
+                    action: TextButton.icon(
+                      key: const Key('add-link'),
+                      onPressed: () async {
+                        final before = vault.outgoing(note.id).length;
+                        await showDialog<void>(
+                          context: context,
+                          builder: (_) =>
+                              AddLinksDialog(state: state, note: note),
+                        );
+                        // Show what was just added.
+                        if (vault.outgoing(note.id).length > before) {
+                          state.setLinksExpanded(true);
+                        }
+                      },
+                      style: smallButton,
+                      icon: const Icon(Icons.add_link, size: 16),
+                      label: const Text('Add link'),
+                    ),
                   ),
                   if (expanded) ...[
                     _SectionTitle('Links', outgoing.length),
                     if (outgoing.isEmpty)
-                      // Fleeting notes and sources get links another way; say how.
-                      switch (note.type) {
-                        NoteType.fleeting => _HintWithAction(
-                          text:
-                              'Fleeting notes get their links when you promote '
-                              'them to a permanent note.',
-                          label: 'Promote',
-                          icon: Icons.upgrade,
-                          buttonKey: const Key('links-hint-promote'),
-                          onPressed: busy
-                              ? null
-                              : () => state.startPromote(note.id),
-                        ),
-                        NoteType.reference => const _Muted(
-                          'Sources get links from the literature notes you write '
-                          'about them. Use "Write literature note" above.',
-                        ),
-                        _ => const _Muted(
-                          'No links yet. Use "Add link" to connect this note, '
-                          'with a reason.',
-                        ),
-                      },
+                      const _Muted(
+                        'No links yet. Use "Add link" to connect this note, '
+                        'with a reason.',
+                      ),
                     for (final l in outgoing)
                       _LinkItem(
                         state: state,
@@ -509,42 +487,6 @@ class _SectionTitle extends StatelessWidget {
         ],
       ],
     ),
-  );
-}
-
-class _HintWithAction extends StatelessWidget {
-  const _HintWithAction({
-    required this.text,
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    this.buttonKey,
-  });
-
-  final String text;
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  final Key? buttonKey;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(text, style: TextStyles.body),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        key: buttonKey,
-        onPressed: onPressed,
-        icon: Icon(icon, size: 18),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Palette.text,
-          side: BorderSide(color: Palette.border),
-          visualDensity: VisualDensity.compact,
-        ),
-      ),
-    ],
   );
 }
 

@@ -43,7 +43,8 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final query = state.searchQuery.trim();
-    final hasQuery = query.isNotEmpty && query != '#';
+    final folder = state.searchFolder;
+    final hasQuery = (query.isNotEmpty && query != '#') || folder != null;
     final results = hasQuery ? state.searchResults() : const [];
     final byKeyword = query.startsWith('#');
 
@@ -66,6 +67,29 @@ class _SearchPageState extends State<SearchPage> {
             onChanged: state.setSearchQuery,
           ),
         ),
+        if (folder != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                key: const Key('search-folder-chip'),
+                avatar: Icon(
+                  Icons.folder_outlined,
+                  size: 16,
+                  color: Palette.accent,
+                ),
+                label: Text(
+                  'In $folder',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onDeleted: state.clearSearchFolder,
+                deleteButtonTooltipMessage: 'Search everywhere',
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ),
         const SizedBox(height: 10),
         Expanded(
           child: !hasQuery
@@ -74,7 +98,9 @@ class _SearchPageState extends State<SearchPage> {
                 )
               : results.isEmpty
               ? EmptyMessage(
-                  byKeyword
+                  query.isEmpty
+                      ? 'No notes in $folder.'
+                      : byKeyword
                       ? 'No keyword contains "${query.substring(1).trim()}".'
                       : 'No note contains every word of "$query".',
                 )

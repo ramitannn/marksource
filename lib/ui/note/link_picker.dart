@@ -40,9 +40,7 @@ Map<String, String> linksAsMap(List<LinkDraft> drafts) => {
 /// Finds notes to link to and collects a reason for each. The parent owns
 /// [drafts] (and disposes them); this widget adds and removes entries and
 /// calls [onChanged] after any change, including typing a reason.
-///
-/// Fleeting notes are not offered: they are temporary, and get connected by
-/// being promoted, not by being linked to.
+/// Every note type is offered, fleeting ones included.
 class LinkPicker extends StatefulWidget {
   const LinkPicker({
     super.key,
@@ -62,8 +60,8 @@ class LinkPicker extends StatefulWidget {
   /// True picks one note only: the search hides once a note is chosen.
   final bool single;
 
-  /// False picks notes without a reason field (draft links in a fleeting
-  /// note, which get their reasons when promoted).
+  /// False picks notes without a reason field (draft links typed on
+  /// Capture, which get their reasons when the note is promoted).
   final bool askReason;
 
   @override
@@ -86,7 +84,7 @@ class _LinkPickerState extends State<LinkPicker> {
       ...widget.exclude,
       for (final d in widget.drafts) d.targetId,
     };
-    bool ok(Note n) => n.type != NoteType.fleeting && !taken.contains(n.id);
+    bool ok(Note n) => !taken.contains(n.id);
     final q = _search.text.trim();
     final pool = q.isEmpty
         ? (vault.notes.where(ok).toList()

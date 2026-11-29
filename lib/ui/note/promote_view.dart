@@ -4,6 +4,7 @@ import 'package:zettel_app/core/note_links.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/note/link_picker.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
+import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 /// Turns a fleeting or literature note into a NEW permanent note. The
@@ -28,43 +29,52 @@ class _PromoteViewState extends State<PromoteView> {
   final _links = <LinkDraft>[];
   String? _error;
 
-  /// Notes the original links to in its text. Offered as links up front,
-  /// each still needing a reason; removing one is allowed.
-  late final List<String> _suggested = [
-    for (final id in noteLinkIds(widget.source.body))
-      if (widget.state.vault.byId(id) case final n?
-          when n.type != NoteType.fleeting && n.id != widget.source.id)
-        id,
-  ];
+  /// What the original already connects to, offered up front: its links
+  /// (with their reasons, to edit) and the notes its text links to inline
+  /// (draft links from Capture, reason still to give). Removing any of them
+  /// is allowed.
+  late final Map<String, String> _suggested = () {
+    final vault = widget.state.vault;
+    final out = <String, String>{};
+    for (final l in vault.outgoing(widget.source.id)) {
+      if (l.reason != Vault.reasonDerivedFrom &&
+          l.reason != Vault.reasonCites) {
+        out.putIfAbsent(l.toId, () => l.reason);
+      }
+    }
+    for (final id in noteLinkIds(widget.source.body)) {
+      if (vault.byId(id) != null) out.putIfAbsent(id, () => '');
+    }
+    out.remove(widget.source.id);
+    return out;
+  }();
 
   @override
   void initState() {
     super.initState();
-    _links.addAll(_suggested.map(LinkDraft.new));
+    for (final e in _suggested.entries) {
+      _links.add(LinkDraft(e.key)..reason.text = e.value);
+    }
     widget.state.registerDraft(this, _isDirty);
     _title.addListener(widget.state.draftEdited);
     _body.addListener(widget.state.draftEdited);
+    _body.addListener(_onBody);
   }
+
+  // Save's state follows the text.
+  void _onBody() => setState(() {});
 
   bool _isDirty() =>
       _title.text.trim().isNotEmpty ||
       _body.text.trim().isNotEmpty ||
-      _links.any((d) => d.reason.text.trim().isNotEmpty) ||
-      !_sameIds(_links.map((d) => d.targetId), _suggested);
-
-  static bool _sameIds(Iterable<String> a, List<String> b) {
-    final x = a.toList();
-    if (x.length != b.length) return false;
-    for (var i = 0; i < x.length; i++) {
-      if (x[i] != b[i]) return false;
-    }
-    return true;
-  }
+      _links.length != _suggested.length ||
+      _links.any((d) => _suggested[d.targetId] != d.reason.text);
 
   @override
   void dispose() {
     _title.removeListener(widget.state.draftEdited);
     _body.removeListener(widget.state.draftEdited);
+    _body.removeListener(_onBody);
     widget.state.unregisterDraft(this);
     _title.dispose();
     _body.dispose();
@@ -140,19 +150,15 @@ class _PromoteViewState extends State<PromoteView> {
           decoration: noBorder.copyWith(hintText: 'The idea, as a title'),
         ),
         const SizedBox(height: 10),
-        TextField(
-          key: const Key('promote-body'),
+        MarkdownWriter(
+          state: widget.state,
           controller: _body,
+          sourceKey: const Key('promote-body'),
+          height: 300,
           autofocus: true,
-          minLines: 7,
-          maxLines: 20,
-          style: TextStyles.reading,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            hintText:
-                'Full sentences, one idea. It must make sense on its own.',
-            contentPadding: EdgeInsets.all(16),
-          ),
+          hint: 'Full sentences, one idea. It must make sense on its own.',
+          sourceHint:
+              'Full sentences, one idea. It must make sense on its own.',
         ),
       ],
     );
@@ -199,8 +205,8 @@ class _PromoteViewState extends State<PromoteView> {
         if (_suggested.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(
-            'The links in the original are below: give each a reason, or '
-            'remove it.',
+            "The original's links are below: check each reason, give the "
+            'missing ones, or remove a link.',
             key: const Key('promote-links-suggested'),
             style: TextStyles.body,
           ),
