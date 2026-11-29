@@ -19,6 +19,9 @@ class MarkdownExport {
 
 const exportRoot = 'Notes';
 
+/// `[text](note:id)` (see note_links.dart); group 1 the text, 2 the id.
+final _inlineNoteLink = RegExp(r'\[((?:\\.|[^\]\\])*)\]\(note:([^)\s]+)\)');
+
 final _badName = RegExp(r'[<>:"/\\|?*\x00-\x1F#^\[\]]');
 final _reserved = RegExp(
   r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])$',
@@ -92,8 +95,17 @@ MarkdownExport buildMarkdownExport(Vault v) {
     final path = paths[n.id]!;
     // From the note's folder back up to the vault folder, for files/.
     final up = '../' * (path.split('/').length - 1);
-    String relink(String text) =>
-        text.replaceAllMapped(RegExp(r'\]\((files/)'), (m) => ']($up${m[1]}');
+    // Inline note links become relative links to the target's .md file
+    // (percent-encoded, since names hold spaces); a link to a deleted note
+    // keeps only its text.
+    String relink(String text) => text
+        .replaceAllMapped(RegExp(r'\]\((files/)'), (m) => ']($up${m[1]}')
+        .replaceAllMapped(_inlineNoteLink, (m) {
+          final target = paths[m[2]!];
+          if (target == null) return m[1]!;
+          final href = '$target.md'.split('/').map(Uri.encodeComponent);
+          return '[${m[1]}]($up${href.join('/')})';
+        });
 
     final out = StringBuffer()
       ..writeln('---')

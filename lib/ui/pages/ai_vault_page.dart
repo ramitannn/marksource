@@ -122,7 +122,7 @@ class _AiVaultPageState extends State<AiVaultPage> {
       if (loose.isNotEmpty) {
         if (ai.folders.isNotEmpty) {
           rows.add(
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 12, 20, 4),
               child: Text('No folder', style: TextStyles.groupLabel),
             ),
@@ -188,7 +188,7 @@ class _AiVaultPageState extends State<AiVaultPage> {
                   controller: _search,
                   onChanged: state.setAiQuery,
                   style: const TextStyle(fontSize: 13),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Search entries',
                     prefixIcon: Icon(
                       Icons.search,
@@ -301,7 +301,7 @@ class _EntryRow extends StatelessWidget {
                         entry.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Palette.text,
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -323,10 +323,10 @@ class _EntryRow extends StatelessWidget {
                             for (final b in badges)
                               Icon(b, size: 14, color: Palette.faint),
                             if (stale)
-                              const Text(
+                              Text(
                                 'stale',
                                 style: TextStyle(
-                                  color: Color(0xFFE5C07B),
+                                  color: Palette.warning,
                                   fontSize: 11.5,
                                 ),
                               ),
@@ -376,14 +376,14 @@ class _ProposalRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome, size: 15, color: Palette.accent),
+              Icon(Icons.auto_awesome, size: 15, color: Palette.accent),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   p.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Palette.text,
                     fontWeight: FontWeight.w500,
                   ),
@@ -454,14 +454,14 @@ class _FolderHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16 + 12.0 * depth, 10, 8, 2),
       child: Row(
         children: [
-          const Icon(Icons.folder_outlined, size: 16, color: Palette.muted),
+          Icon(Icons.folder_outlined, size: 16, color: Palette.muted),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               folderName(folder),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Palette.text,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

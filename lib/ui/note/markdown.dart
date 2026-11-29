@@ -10,17 +10,18 @@ import 'package:flutter/material.dart' as fm;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:zettel_app/core/note_links.dart';
 import 'package:zettel_app/ui/note/math.dart';
 import 'package:zettel_app/ui/theme.dart';
 
-const _mono = TextStyle(
+TextStyle get _mono => TextStyle(
   fontFamily: 'Consolas',
   fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono'],
   fontSize: 14.5,
   color: Palette.text,
 );
 
-final _sheet = MarkdownStyleSheet(
+MarkdownStyleSheet _buildSheet() => MarkdownStyleSheet(
   p: TextStyles.reading,
   a: TextStyles.reading.copyWith(
     color: Palette.accent,
@@ -43,7 +44,7 @@ final _sheet = MarkdownStyleSheet(
   listBullet: TextStyles.reading.copyWith(color: Palette.muted),
   blockquote: TextStyles.reading.copyWith(color: Palette.muted),
   blockquotePadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-  blockquoteDecoration: const BoxDecoration(
+  blockquoteDecoration: BoxDecoration(
     border: Border(left: BorderSide(color: Palette.accent, width: 2)),
   ),
   code: _mono.copyWith(backgroundColor: Palette.raised),
@@ -53,7 +54,7 @@ final _sheet = MarkdownStyleSheet(
     borderRadius: BorderRadius.circular(6),
     border: Border.all(color: Palette.border),
   ),
-  horizontalRuleDecoration: const BoxDecoration(
+  horizontalRuleDecoration: BoxDecoration(
     border: Border(top: BorderSide(color: Palette.border)),
   ),
   checkbox: TextStyles.reading.copyWith(color: Palette.muted),
@@ -63,14 +64,37 @@ final _sheet = MarkdownStyleSheet(
   tableCellsPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
 );
 
-final _fallbackTheme = fm.ThemeData(
-  brightness: fm.Brightness.dark,
-  colorScheme: const fm.ColorScheme.dark(
+fm.ThemeData _buildFallbackTheme() => fm.ThemeData(
+  brightness: Palette.isDark ? fm.Brightness.dark : fm.Brightness.light,
+  colorScheme: (Palette.isDark ? fm.ColorScheme.dark : fm.ColorScheme.light)(
     primary: Palette.accent,
     surface: Palette.paper,
     onSurface: Palette.text,
   ),
 );
+
+// The style sheet and theme are built once per colour theme, not per
+// paragraph: the live editor renders many views at once.
+int _builtFor = -1;
+MarkdownStyleSheet? _sheetCache;
+fm.ThemeData? _themeCache;
+
+void _refresh() {
+  if (_builtFor == Palette.version) return;
+  _builtFor = Palette.version;
+  _sheetCache = _buildSheet();
+  _themeCache = _buildFallbackTheme();
+}
+
+MarkdownStyleSheet get _sheet {
+  _refresh();
+  return _sheetCache!;
+}
+
+fm.ThemeData get _fallbackTheme {
+  _refresh();
+  return _themeCache!;
+}
 
 final _imageLine = RegExp(r'^\s*!\[[^\]]*\]\(.*\)\s*$');
 
@@ -116,8 +140,9 @@ class MarkdownView extends StatelessWidget {
   /// Turns a stored relative path (`files/x.png`) into an absolute one.
   final String Function(String)? resolvePath;
 
-  /// Opens a clicked link: a web address as is, a file link (a PDF in the
-  /// vault) as an absolute path. Links do nothing when null.
+  /// Opens a clicked link: a note link (`note:<id>`) and a web address as
+  /// is, a file link (a PDF in the vault) as an absolute path. Links do
+  /// nothing when null.
   final void Function(String target)? onOpen;
 
   final bool selectable;
@@ -127,7 +152,9 @@ class MarkdownView extends StatelessWidget {
     if (open == null || href == null || href.isEmpty) return;
     final uri = Uri.tryParse(href);
     if (uri == null) return;
-    if (uri.scheme == 'http' || uri.scheme == 'https') {
+    if (uri.scheme == noteLinkScheme ||
+        uri.scheme == 'http' ||
+        uri.scheme == 'https') {
       open(href);
     } else if (uri.scheme == 'file') {
       open(uri.toFilePath());
@@ -251,11 +278,7 @@ class NoteImage extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.broken_image_outlined,
-            size: 18,
-            color: Palette.faint,
-          ),
+          Icon(Icons.broken_image_outlined, size: 18, color: Palette.faint),
           const SizedBox(width: 8),
           Flexible(
             child: Text(

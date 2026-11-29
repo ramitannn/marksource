@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Zettel app
 
 A cross-platform Zettelkasten note app built with Flutter and Dart. Targets: Windows, Linux and iOS (Android and web are out of scope).
@@ -42,6 +46,7 @@ lib/
     sample_vault.dart  Calculus 1 sample for the --demo vault, built through the Vault API
     markdown_export.dart  vault -> one .md per note in folders (pure, no file access)
     ai_vault.dart      AI vault: entries kept for Claude, no method rules; inbox suggestions
+    note_links.dart    inline note link syntax `[text](note:id)`
     ai_export.dart     AI/INDEX.md + AI/entries + inbox README; Claude Code skill text
   platform/
     files.dart         FileActions: PDF/image picker (file_selector), open in system app; faked in tests
@@ -50,19 +55,24 @@ lib/
     claude_skill.dart  installs ~/.claude/skills/zettel-vault/SKILL.md (only its own)
     app_config.dart    remembers the chosen vault folder (%APPDATA%\Zettel\config.json)
   ui/
-    theme.dart         Palette, TextStyles, buildTheme
+    theme.dart         AppTheme presets, Palette, TextStyles, buildTheme
     format.dart        note labels (Markdown stripped), type icons/names, dates
     colors.dart        note/keyword colour swatches, ColorMenu picker, displayColor
-    shell.dart         desktop layout, global shortcuts, resize seams, overlays
+    color_wheel.dart   Custom colour picker (hue wheel, brightness, hex)
+    ai_look.dart       AI vault kind colours, icons and mark
+    app_shortcuts.dart app-wide shortcuts, installed via MaterialApp.builder
+    shell.dart         desktop layout, resize seams, overlays
     quick_capture.dart quick capture popup (Ctrl+N)
     title_bar.dart     custom title bar (Windows): title, layout toggles, window buttons
+    pdf_reader.dart    in-app PDF reader (pdfrx)
     sidebar.dart
-    pages/             one file per section page (capture, list/inbox/sources/notes, folders, graph, search, settings, placeholder)
+    pages/             one file per section page (capture, list/inbox/sources/notes, folders, graph, search, settings, AI vault, add source dialog, placeholder)
     vault_root.dart    holds the open vault; swaps it when the vault folder changes
-    note/              note pane, Markdown editor, live editor (live_editor.dart), shared toolbar (markdown_tools.dart), renderer, graph widget
-    widgets/           shared pieces (page header, empty message, resize handle, folder dialogs)
-test/core/             Vault rules (no widgets)
-test/ui/               widget tests
+    note/              note pane, Markdown editor, live editor (live_editor.dart), shared toolbar (markdown_tools.dart), renderer, math, graphs, promote view, link picker, AI entry pane
+    widgets/           shared pieces (page_parts.dart: page header, empty message; resize handle; folder dialogs)
+test/core/             Vault and AI vault rules (no widgets)
+test/platform/         store and Markdown export against a temp folder
+test/ui/               widget tests, including layout_sweep_test.dart
 bin/try_vault.dart     headless smoke run of core/
 ```
 
@@ -113,7 +123,8 @@ Notes and links
 - Separate lists: Literature (own words on a source, with Promote on each row) and Permanent (one idea each). `Section.notes` is the permanent list.
 - No note open: start actions in the style of Obsidian's empty tab (pill buttons with shortcut chips): Process inbox (with the waiting count, opens the oldest; only when the inbox has notes), Quick capture, Add source, Search notes, Open graph.
 - Note pane: Markdown reading view, type and dates, links shown reason first, backlinks, everything clickable.
-- Add link dialog on permanent and literature notes, reason required per link. Fleeting notes are never offered as link targets. With no links yet, the Links section says how this note type gets links (fleeting: Promote button; source: write a literature note).
+- Add link dialog on permanent and literature notes, reason required per link.
+- Inline note links: Link note in the editor toolbar (literature and permanent notes) puts `[text](note:id)` in the text, using the selection as the text (else the target's title). It offers notes this one already links to, or a new note with a required reason, linked at once (stays linked if the edit is cancelled). Clicking it opens the note; the Markdown copy turns it into a relative .md link. Fleeting notes are never offered as link targets. With no links yet, the Links section says how this note type gets links (fleeting: Promote button; source: write a literature note).
 - Local graph of the open note (1 or 2 links out): hover highlights neighbours, drag nodes, click to open.
 - Global graph (Graph in the sidebar, Ctrl+G): every note, filter by type (fleeting hidden at first) and hide unlinked notes; scroll to zoom, drag the background to pan, Fit to reset; labels show only when zoomed in or near the hovered note. Clicking a node opens the note in a resizable pane beside the graph.
 - Colours: set a colour per note (palette button in the note pane) and per keyword (the dot on a keyword chip, or the keyword list beside the global graph). Nine preset swatches plus Custom: a colour wheel (hue by angle, saturation by distance, brightness slider, hex box), no package; the wheel's layers share one circular clip so no hue fringe shows at low brightness, and hues stay faintly visible at zero brightness (marker and preview show the true colour). A note's own colour wins over its keywords'. Colours show in both graphs, list rows, the sidebar and the note header.
@@ -130,7 +141,7 @@ Retrieval
 - Search (Ctrl+K): every word must appear somewhere in the note, any order, part of a word is enough; case and accents ignored; searches title, keywords, a source's author/title/citation key, and body; title hits rank first. `#part` alone finds keywords containing it; `#part` among other words filters by keyword (`Vault.search`, `Vault.searchKeyword`).
 
 Settings (sidebar gear, title bar gear, Ctrl+,) opens as a window over the app, like Obsidian's: its own title bar and close button, the app dimmed behind, Esc or a click outside closes it (`AppState.settingsOpen`; `Section.settings` is never a page). Inside: categories and a settings search on the left, a card of rows on the right; in a small window the category list narrows and wide controls scroll sideways. A true second OS window would need Flutter multi-window (experimental).
-- General: screen to open on launch. Appearance: reading text size (scales note text, not the interface), Reset layout. Keywords: every keyword with its note count and a colour button. Files and vault: location, Open folder, counts, what each file is. Hotkeys. About. Changes apply and save at once.
+- General: screen to open on launch. Appearance: colour theme (Grey, Midnight, Slate, Ember, Daylight; previews as small tiles), accent colour (any swatch or the wheel, or Theme default), reading text size (scales note text, not the interface), Reset layout. Keywords: every keyword with its note count and a colour button. Files and vault: location, Open folder, counts, what each file is. Hotkeys. About. Changes apply and save at once.
 
 Shortcuts: app-wide ones (Ctrl+N, K, G, comma, backslash, E) live in `ui/app_shortcuts.dart`, installed through `MaterialApp.builder` above the navigator. Registered on the shell they died whenever a text field gave focus back to the route scope (which sits above the shell). They are skipped while a dialog or the discard prompt is open.
 
@@ -158,7 +169,7 @@ Storage
 - Unreadable vault file: error screen, file left untouched. Failed save: banner, no crash.
 
 Layout
-- Grey-dark theme; serif for reading and writing, sans for the interface. Dropdown menus use a global `menuTheme` (raised grey, no surface tint, which had turned them yellow) and open 6px below their button. Custom title bar on Windows, like VSCodium's: drag to move, double-click to maximise; centred "note - vault - Zettel" with a dot while there is unsaved text; toggles for sidebar, list pane (hides the list beside an open note) and Graph; app-drawn minimise, maximise (Windows 11 snap layouts) and close (asks first if there is unsaved text). Elsewhere, and if the window library fails, the native bar stays, forced dark in the sidebar grey (caption colour needs Windows 11).
+- Five colour themes, Grey (dark) by default, one light (Daylight); serif for reading and writing, sans for the interface. Theme and accent are per vault (settings.json) and apply at once without losing open notes or typed text. The native fallback title bar (only when the custom one fails) stays Grey. Dropdown menus use a global `menuTheme` (raised grey, no surface tint, which had turned them yellow) and open 6px below their button. Custom title bar on Windows, like VSCodium's: drag to move, double-click to maximise; centred "note - vault - Zettel" with a dot while there is unsaved text; toggles for sidebar, list pane (hides the list beside an open note) and Graph; app-drawn minimise, maximise (Windows 11 snap layouts) and close (asks first if there is unsaved text). Elsewhere, and if the window library fails, the native bar stays, forced dark in the sidebar grey (caption colour needs Windows 11).
 - Full pages (Capture, Graph, Drafts) keep the wide middle; an open note sits in a resizable pane to their right instead of squeezing them into the list column. List pages (Inbox, Sources, Literature, Permanent, Folders, Search) show list then note.
 - Narrow panes adapt instead of squeezing: toolbars stay one line (icons only below 520px, scroll sideways if needed), page-header buttons move under the title below 340px, list rows put date and actions under the text below 300px, the source PDF row puts its buttons on their own line below 460px, the note pane uses smaller margins and title below 620px, Capture stacks Live/Source over the toolbar below 560px. List previews and untitled labels show plain text with math in a short readable form (`plainPreview`, `plainTex`).
 - Drag to resize sidebar, list and editor/preview split; double-click a seam to reset; the sidebar folds to icons when dragged narrow or with Ctrl+.
@@ -187,7 +198,7 @@ What existing apps get wrong, and therefore what this app is for. Use these to j
 
 Current state: steps 1-4 and keyword search are done. Capture, inbox (promote or discard), sources (add source, PDF, write literature note), notes, search (`#word` searches keywords) all work; Drafts is a placeholder. Promote (`ui/note/promote_view.dart`) replaces the note pane body: original beside a blank rewrite (nothing copied across, on purpose), `LinkPicker` below, Save disabled with a stated reason until the body is written and there is at least one link with a reason. `LinkPicker` (`ui/note/link_picker.dart`) is shared with the "Add link" dialog on permanent and literature notes; it never offers fleeting notes as targets. Keywords are edited inline on every note (`ui/note/keyword_editor.dart`); clicking a chip searches `#keyword`. Favourites, recent, pane sizes, graph filters, reading size and start section live in `AppState` and are saved to `settings.json` (see Persistence). All graphs use `ForceGraph` in `ui/note/graph.dart` (generic `GraphItem` nodes and `GraphLink` pairs, `onOpen` callback); `NoteGraph` adapts notes to it and `ui/note/ai_graph.dart` adapts AI vault entries and tags. Note graphs: a hand-rolled force-directed `CustomPainter` (no package): `LocalGraph` feeds it the open note's 1- or 2-link neighbourhood, `GraphPage` the filtered whole vault with zoom and pan on. In the Graph section the shell lays out sidebar, graph, then the open note at `graphPaneWidth`. Pane sizes (sidebar, list, editor/preview split) live in `AppState` and change by dragging `ResizeHandle` seams, overlaid via `Stack` so they take no layout space; the note pane keeps a 380px minimum; dragging the sidebar below 130px folds it to icons.
 
-Markdown: note bodies are Markdown. Fleeting, literature and permanent notes can be edited in place via `Vault.editNote` (reference notes cannot; fleeting notes never get a title); promotion still always creates a new note. `[[...]]` in a body is plain text and never creates a `Link`: links only come from the link picker, with a reason. Editor is `lib/ui/note/note_editor.dart` (source editing, toolbar, live preview side by side at 760px or wider, stacked below that); rendering is `lib/ui/note/markdown.dart` via `flutter_markdown_plus` (approved dependency). That package still imports the SDK's deprecated `package:flutter/material.dart`, a separate copy of Material that cannot see the `material_ui` theme, so `MarkdownView` wraps it in that library's own dark `Theme` plus a full style sheet, and uses `material_ui`'s `SelectionArea` instead of the package's `selectable` mode. Check this when upgrading Flutter or the package. `NoteLabel.label` strips Markdown for list and sidebar titles.
+Markdown: note bodies are Markdown. Fleeting, literature and permanent notes can be edited in place via `Vault.editNote` (reference notes cannot; fleeting notes never get a title); promotion still always creates a new note. `[[...]]` in a body is plain text and never creates a `Link`: links only come from the link picker, with a reason. Inline note links (`[text](note:id)`, `core/note_links.dart`) are clickable but are placed only through the toolbar's `NoteLinkDialog`, which reuses an existing `Link` or creates one with a reason first; the body syntax itself never creates or removes a `Link`, so deleting the text leaves the link in place. `AppState.openLink` routes `note:` targets to `open`; `buildMarkdownExport` rewrites them to relative .md paths. Editor is `lib/ui/note/note_editor.dart` (source editing, toolbar, live preview side by side at 760px or wider, stacked below that); rendering is `lib/ui/note/markdown.dart` via `flutter_markdown_plus` (approved dependency). That package still imports the SDK's deprecated `package:flutter/material.dart`, a separate copy of Material that cannot see the `material_ui` theme, so `MarkdownView` wraps it in that library's own dark `Theme` plus a full style sheet, and uses `material_ui`'s `SelectionArea` instead of the package's `selectable` mode. Check this when upgrading Flutter or the package. `NoteLabel.label` strips Markdown for list and sidebar titles.
 
 Live editor (`ui/note/live_editor.dart`, used on Capture): the text controller holds the whole Markdown and stays the source of truth; `splitBlocks`/`joinBlocks` turn it into paragraphs (blank-line separated, an image-only line is always its own paragraph, code fences never split). Inactive paragraphs render through `MarkdownView(selectable: false)` so a click means edit; the active one is a `TextField` with `MarkdownSyntaxController`, which only styles spans and never changes the text, so cursor and selection stay exact. The toolbar takes an `EditTarget` callback so it acts on the active paragraph. Known limits: undo history is per paragraph, Up/Down use logical lines (not wrapped ones), and the note editor still uses source plus a side-by-side preview.
 
@@ -200,6 +211,8 @@ Images and file links: the shared `MarkdownToolbar` (`ui/note/markdown_tools.dar
 Source PDFs: a reference note can hold one PDF (`Vault.attachPdf`/`detachPdf`; reference notes only, `.pdf` only). Sources has an "Add source" dialog (PDF optional, title from file name, citation key suggested from author surname + year). The PDF is copied into the vault's `files/` folder. The in-app reader (`ui/pdf_reader.dart`) uses `pdfrx` (approved) pinned to 2.12.1, which already uses `material_ui` (no theme wrapper); its fresh transitive packages are pinned too (`pdfrx_engine` 0.9.2, `pdfium_flutter`/`pdfium_dart` 0.4.2, `jni` 1.1.2, `jni_flutter` 1.0.4+1) because newer ones were under two weeks old. Move to pdfrx 3.x after 3 December 2026 and drop those pins. PDFium binaries are fetched by the plugin during the Windows build. Widget tests never construct `PdfViewer` (no PDFium in the test VM): the reader shows "PDF not found" for paths that do not exist, which is what tests use. `file_selector` (approved) is a native plugin, so Windows builds need Developer Mode on (`start ms-settings:developers`); `flutter test` and `flutter analyze` work without it.
 
 Title bar: `window_manager` (approved) pinned to exactly 0.7.0, with its native core `nativeapi`, `nativeapi_flutter` and `cnativeapi` pinned to 0.6.1, because newer versions were under two weeks old. Move to window_manager 0.7.1 / nativeapi 0.6.2 after 6 December 2026. 0.7 is built on nativeapi, a C++ library compiled during the build through native-assets hooks (uses the Visual Studio toolchain); there is no plugin code in the Windows runner. `main.dart` hides the native bar (`TitleBarStyle.hidden`) on Windows only and sets `AppState.customTitleBar`; the shell shows `TitleBar` only when that is true, so tests and other platforms keep the plain layout. Native calls throw in widget tests (no native library), so `TitleBar` wraps them; tests cover title, unsaved dot, toggles and the guarded close, not dragging or snap layouts. Not yet run on a real build (Developer Mode was off): check resize edges, drag, double-click maximise and snap layouts on first run.
+
+Colour themes: `ui/theme.dart` holds `AppTheme` presets and `Palette`, whose colours are getters on the active theme (as are `TextStyles`). So never put `Palette` or `TextStyles` in a `const` expression, a default parameter, or a cached top-level/static `final`: the analyser catches the first two, not the last. Anything that caches drawn colours keys on `Palette.version` (graph labels, the Markdown style sheet). `AppState` keeps only `themeId` and `accent` (no UI imports); `ZettelApp` applies them to `Palette` and, on a change, marks every element for rebuild so const widgets pick up the new colours. Error and warning colours are `Palette.danger` and `Palette.warning`; washes (`hover`, `selected`) flip between white and black by brightness; text on an accent fill uses `Palette.onAccent`.
 
 Toolchain quirks: widgets are imported from `package:material_ui/material_ui.dart` (a pubspec dependency), not `package:flutter/material.dart`. Keep using that. The template also uses Dart dot shorthands (`.fromSeed(...)`, `.center`); the SDK constraint `^3.14.0` allows them.
 

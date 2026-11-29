@@ -74,7 +74,7 @@ class GraphPage extends StatelessWidget {
             selectedBackgroundColor: Palette.selected,
             selectedForegroundColor: Palette.text,
             foregroundColor: Palette.muted,
-            side: const BorderSide(color: Palette.border),
+            side: BorderSide(color: Palette.border),
           ),
           segments: const [
             ButtonSegment(value: false, label: Text('Notes')),
@@ -100,7 +100,7 @@ class GraphPage extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
                 child: AiKindLegend(),
               ),
-              const Divider(height: 1, color: Palette.border),
+              Divider(height: 1, color: Palette.border),
               Expanded(
                 child: AiForceGraph(
                   paintKey: const Key('global-ai-graph'),
@@ -127,7 +127,7 @@ class GraphPage extends StatelessWidget {
               action: which,
             ),
             filters,
-            const Divider(height: 1, color: Palette.border),
+            Divider(height: 1, color: Palette.border),
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,7 +148,7 @@ class GraphPage extends StatelessWidget {
                     ),
                   ),
                   if (showPanel) ...[
-                    const VerticalDivider(
+                    VerticalDivider(
                       width: 1,
                       thickness: 1,
                       color: Palette.border,
@@ -186,7 +186,7 @@ class KeywordColours extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 14, 8, 14),
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: Text('Keyword colours', style: TextStyles.groupLabel),
         ),
@@ -224,10 +224,7 @@ class KeywordColours extends StatelessWidget {
                         k,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Palette.text,
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: Palette.text, fontSize: 13),
                       ),
                     ),
                     Text('${counts[k]}', style: TextStyles.meta),

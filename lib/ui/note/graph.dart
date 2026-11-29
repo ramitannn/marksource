@@ -688,7 +688,7 @@ class _GraphPainter extends CustomPainter {
       if (!allLabels && !marked && !focus.contains(id)) continue;
       final label = n.item.label;
       final bright = marked || id == hovered;
-      final key = '$id|$label|$bright|$marked|$fade';
+      final key = '$id|$label|$bright|$marked|$fade|${Palette.version}';
       final tp = labels[key] ??= _layoutLabel(label, bright, marked, fade);
       tp.paint(canvas, p + Offset(-tp.width / 2, r + 5));
     }

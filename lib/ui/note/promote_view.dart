@@ -90,7 +90,7 @@ class _PromoteViewState extends State<PromoteView> {
     final original = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Original', style: TextStyles.groupLabel),
+        Text('Original', style: TextStyles.groupLabel),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(16),
@@ -110,7 +110,7 @@ class _PromoteViewState extends State<PromoteView> {
     final rewrite = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Your rewrite', style: TextStyles.groupLabel),
+        Text('Your rewrite', style: TextStyles.groupLabel),
         const SizedBox(height: 8),
         TextField(
           key: const Key('promote-title'),
@@ -141,9 +141,9 @@ class _PromoteViewState extends State<PromoteView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(40, 12, 24, 32),
       children: [
-        const Text('Promote to a permanent note', style: TextStyles.pageTitle),
+        Text('Promote to a permanent note', style: TextStyles.pageTitle),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'This creates a new note. The original stays as it is.',
           style: TextStyles.body,
         ),
@@ -164,7 +164,7 @@ class _PromoteViewState extends State<PromoteView> {
                 ),
         ),
         const SizedBox(height: 26),
-        const Text('Links', style: TextStyles.groupLabel),
+        Text('Links', style: TextStyles.groupLabel),
         const SizedBox(height: 2),
         Text(
           _linksRequired
@@ -194,7 +194,7 @@ class _PromoteViewState extends State<PromoteView> {
             _error ?? problem!,
             key: const Key('promote-problem'),
             style: _error != null
-                ? const TextStyle(color: Color(0xFFE08A7A), fontSize: 13)
+                ? TextStyle(color: Palette.danger, fontSize: 13)
                 : TextStyles.body,
           ),
           const SizedBox(height: 10),

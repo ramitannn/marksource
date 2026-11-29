@@ -193,7 +193,13 @@ void main() {
         ..closeQuickCapture()
         ..openSettings();
       await check('settings');
-      state.closeSettings();
+      await tester.tap(find.byKey(const Key('settings-cat-appearance')));
+      await check('settings, appearance (theme tiles)');
+      state.setTheme('daylight');
+      await check('settings, light theme');
+      state
+        ..setTheme('grey')
+        ..closeSettings();
       await check('closed again');
     });
   }

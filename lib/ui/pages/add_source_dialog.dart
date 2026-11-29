@@ -23,7 +23,7 @@ class AddSourceButton extends StatelessWidget {
       label: const Text('Add source'),
       style: OutlinedButton.styleFrom(
         foregroundColor: Palette.text,
-        side: const BorderSide(color: Palette.border),
+        side: BorderSide(color: Palette.border),
         visualDensity: VisualDensity.compact,
       ),
     );
@@ -127,7 +127,7 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
 
     return AlertDialog(
       backgroundColor: Palette.paper,
-      title: const Text('Add source', style: TextStyles.pageTitle),
+      title: Text('Add source', style: TextStyles.pageTitle),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -156,10 +156,7 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
               if (_error != null)
                 Text(
                   _error!,
-                  style: const TextStyle(
-                    color: Color(0xFFE08A7A),
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: Palette.danger, fontSize: 13),
                 ),
             ],
           ),

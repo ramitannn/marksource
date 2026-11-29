@@ -84,7 +84,7 @@ class _QuickCaptureState extends State<QuickCapture> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.bolt, size: 18, color: Palette.accent),
                   SizedBox(width: 6),

@@ -114,7 +114,7 @@ class Shell extends StatelessWidget {
                         maxGraphPane,
                       );
                       final graphPaneOpen = graphMode && note != null;
-                      const divider = VerticalDivider(
+                      final divider = VerticalDivider(
                         width: 1,
                         thickness: 1,
                         color: Palette.border,
@@ -343,11 +343,8 @@ class _DiscardPrompt extends StatelessWidget {
         child: AlertDialog(
           key: const Key('discard-prompt'),
           backgroundColor: Palette.paper,
-          title: const Text(
-            'Discard your changes?',
-            style: TextStyles.pageTitle,
-          ),
-          content: const Text(
+          title: Text('Discard your changes?', style: TextStyles.pageTitle),
+          content: Text(
             'You have unsaved text. Leaving now throws it away.',
             style: TextStyles.body,
           ),
@@ -378,18 +375,18 @@ class _SaveErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFF4A2A26),
+      color: Palette.dangerSurface,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
-            const Icon(Icons.error_outline, size: 18, color: Color(0xFFE08A7A)),
+            Icon(Icons.error_outline, size: 18, color: Palette.danger),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 '$message Your latest changes are not saved yet.',
-                style: const TextStyle(color: Palette.text, fontSize: 13),
+                style: TextStyle(color: Palette.text, fontSize: 13),
               ),
             ),
           ],
@@ -422,12 +419,12 @@ class _NoticeBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.info_outline, size: 18, color: Palette.accent),
+              Icon(Icons.info_outline, size: 18, color: Palette.accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   message,
-                  style: const TextStyle(color: Palette.text, fontSize: 13),
+                  style: TextStyle(color: Palette.text, fontSize: 13),
                 ),
               ),
               if (onClose != null)

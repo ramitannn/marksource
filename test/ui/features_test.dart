@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
+import 'package:zettel_app/ui/note/markdown.dart';
 
 const _cite = Citation(
   author: 'Sonke Ahrens',
@@ -169,6 +171,93 @@ void main() {
       isTrue,
     );
     expect(find.text('Second builds on first'), findsOneWidget);
+  });
+
+  testWidgets('inline note links: reasoned, inserted, clickable', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final ref = vault.addReference(_cite);
+    final a = vault.addLiterature('First idea.', referenceId: ref.id);
+    final b = vault.addLiterature('Second idea.', referenceId: ref.id);
+    final c = vault.addLiterature('Third idea.', referenceId: ref.id);
+    vault.link(a.id, b.id, 'Second builds on first');
+    final state = AppState(vault)..open(a.id);
+    await _pump(tester, state);
+    state.startEdit();
+    await tester.pumpAndSettle();
+
+    final body = find.byKey(const Key('edit-body'));
+    String text() => tester.widget<TextField>(body).controller!.text;
+    await tester.enterText(body, 'See ');
+    await tester.pump();
+
+    // An existing link needs no new reason.
+    await _tapVisible(tester, find.byKey(const Key('insert-note-link')));
+    await tester.tap(find.byKey(Key('inline-link-existing-${b.id}')));
+    await tester.pumpAndSettle();
+    expect(text(), 'See [Second idea.](note:${b.id})');
+
+    // A new note must get a reason, and becomes a real link.
+    await _tapVisible(tester, find.byKey(const Key('insert-note-link')));
+    expect(find.byKey(Key('inline-link-existing-${c.id}')), findsNothing);
+    await tester.tap(find.byKey(Key('link-candidate-${c.id}')));
+    await tester.pumpAndSettle();
+    expect(_enabled(tester, 'inline-link-insert'), isFalse);
+    expect(find.byKey(const Key('link-search')), findsNothing);
+    await tester.enterText(
+      find.byKey(Key('link-reason-${c.id}')),
+      'Third extends first',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('inline-link-insert')));
+    await tester.pumpAndSettle();
+    expect(
+      vault
+          .outgoing(a.id)
+          .any((l) => l.toId == c.id && l.reason == 'Third extends first'),
+      isTrue,
+    );
+    expect(text(), endsWith('[Third idea.](note:${c.id})'));
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(state.editingNoteId, isNull);
+
+    // Click the rendered link in the reading view.
+    TapGestureRecognizer? tap;
+    for (final rich in tester.widgetList<RichText>(
+      find.descendant(
+        of: find.byType(MarkdownView),
+        matching: find.byType(RichText),
+      ),
+    )) {
+      rich.text.visitChildren((span) {
+        if (span is TextSpan &&
+            span.text == 'Third idea.' &&
+            span.recognizer is TapGestureRecognizer) {
+          tap = span.recognizer! as TapGestureRecognizer;
+        }
+        return tap == null;
+      });
+    }
+    expect(tap, isNotNull);
+    tap!.onTap!();
+    await tester.pumpAndSettle();
+    expect(state.openNoteId, c.id);
+  });
+
+  testWidgets('Link note is offered only on literature and permanent notes', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final f = vault.capture('loose');
+    final state = AppState(vault)..open(f.id);
+    await _pump(tester, state);
+    state.startEdit();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('edit-body')), findsOneWidget);
+    expect(find.byKey(const Key('insert-note-link')), findsNothing);
   });
 
   testWidgets("leaving an edit with unsaved text asks first", (tester) async {

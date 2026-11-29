@@ -50,12 +50,16 @@ class LinkPicker extends StatefulWidget {
     required this.drafts,
     required this.onChanged,
     this.exclude = const {},
+    this.single = false,
   });
 
   final AppState state;
   final List<LinkDraft> drafts;
   final VoidCallback onChanged;
   final Set<String> exclude;
+
+  /// True picks one note only: the search hides once a note is chosen.
+  final bool single;
 
   @override
   State<LinkPicker> createState() => _LinkPickerState();
@@ -103,7 +107,8 @@ class _LinkPickerState extends State<LinkPicker> {
   @override
   Widget build(BuildContext context) {
     final vault = widget.state.vault;
-    final candidates = _candidates();
+    final full = widget.single && widget.drafts.isNotEmpty;
+    final candidates = full ? const <Note>[] : _candidates();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,19 +122,21 @@ class _LinkPickerState extends State<LinkPicker> {
             onChanged: widget.onChanged,
             onRemove: () => _remove(d),
           ),
-        if (widget.drafts.isNotEmpty) const SizedBox(height: 6),
-        TextField(
-          key: const Key('link-search'),
-          controller: _search,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search, size: 18, color: Palette.faint),
-            hintText: 'Find a note to link to',
-            isDense: true,
+        if (widget.drafts.isNotEmpty && !full) const SizedBox(height: 6),
+        if (!full) ...[
+          TextField(
+            key: const Key('link-search'),
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              prefixIcon: Icon(Icons.search, size: 18, color: Palette.faint),
+              hintText: 'Find a note to link to',
+              isDense: true,
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        if (candidates.isEmpty)
+          const SizedBox(height: 6),
+        ],
+        if (!full && candidates.isEmpty)
           Padding(
             padding: const EdgeInsets.all(8),
             child: Text(
@@ -161,7 +168,7 @@ class _LinkPickerState extends State<LinkPicker> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Icon(Icons.add, size: 16, color: Palette.muted),
+                    Icon(Icons.add, size: 16, color: Palette.muted),
                   ],
                 ),
               ),
@@ -198,9 +205,7 @@ class _DraftRow extends StatelessWidget {
         decoration: BoxDecoration(
           color: Palette.surface,
           borderRadius: BorderRadius.circular(8),
-          border: const Border(
-            left: BorderSide(color: Palette.accent, width: 2),
-          ),
+          border: Border(left: BorderSide(color: Palette.accent, width: 2)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

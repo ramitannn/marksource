@@ -1,0 +1,46 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zettel_app/core/markdown_export.dart';
+import 'package:zettel_app/core/note_links.dart';
+import 'package:zettel_app/core/vault.dart';
+
+const _cite = Citation(
+  author: 'A',
+  title: 'Source',
+  sourceType: 'book',
+  citationKey: 'a',
+);
+
+void main() {
+  test('inline note link syntax', () {
+    expect(noteLinkMarkdown(' Chain rule ', '42'), '[Chain rule](note:42)');
+    expect(noteLinkMarkdown('a [b]', '42'), r'[a \[b\]](note:42)');
+    expect(noteIdOf('note:42'), '42');
+    expect(noteIdOf('note:'), isNull);
+    expect(noteIdOf('https://example.com'), isNull);
+    expect(noteIdOf('files/x.pdf'), isNull);
+  });
+
+  test('export turns inline note links into relative .md links', () {
+    final v = Vault();
+    final ref = v.addReference(_cite);
+    final a = v.addLiterature('x', referenceId: ref.id);
+    final b = v.addLiterature('y', referenceId: ref.id);
+    v.editNote(b.id, title: 'Chain rule', body: 'y');
+    v.moveToFolder(b.id, 'Calculus/Limits');
+    v.editNote(
+      a.id,
+      title: 'Start',
+      body: 'See ${noteLinkMarkdown('the rule', b.id)} and [gone](note:999).',
+    );
+
+    final out = buildMarkdownExport(v).files['Notes/Start.md']!;
+    expect(
+      out,
+      contains(
+        'See [the rule](../Notes/Calculus/Limits/Chain%20rule.md) '
+        'and gone.',
+      ),
+    );
+    expect(out, isNot(contains('note:')));
+  });
+}

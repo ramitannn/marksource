@@ -80,7 +80,7 @@ class _TitleBarState extends State<TitleBar> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (unsaved) ...[
-          const Icon(
+          Icon(
             Icons.circle,
             key: Key('title-unsaved'),
             size: 8,
@@ -105,7 +105,7 @@ class _TitleBarState extends State<TitleBar> {
 
     return Container(
       height: TitleBar.height,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Palette.rail,
         border: Border(bottom: BorderSide(color: Palette.border)),
       ),
@@ -166,23 +166,23 @@ class _TitleBarState extends State<TitleBar> {
               ),
               const SizedBox(width: 10),
               WindowCaptionButton.minimize(
-                brightness: Brightness.dark,
+                brightness: Palette.brightness,
                 onPressed: () => _native(() => _window?.minimize()),
               ),
               // Windows 11 opens its snap layouts on this button.
               MaximizeButtonArea(
                 child: _maximized
                     ? WindowCaptionButton.unmaximize(
-                        brightness: Brightness.dark,
+                        brightness: Palette.brightness,
                         onPressed: () => _native(() => _window?.unmaximize()),
                       )
                     : WindowCaptionButton.maximize(
-                        brightness: Brightness.dark,
+                        brightness: Palette.brightness,
                         onPressed: () => _native(() => _window?.maximize()),
                       ),
               ),
               WindowCaptionButton.close(
-                brightness: Brightness.dark,
+                brightness: Palette.brightness,
                 // Asks first when there is unsaved text, like leaving a
                 // note does. (Alt+F4 and the taskbar bypass this.)
                 onPressed: () =>
@@ -208,7 +208,7 @@ class _AppMark extends StatelessWidget {
       color: Palette.raised,
       borderRadius: BorderRadius.circular(4),
     ),
-    child: const Text(
+    child: Text(
       'Z',
       style: TextStyle(
         color: Palette.accent,

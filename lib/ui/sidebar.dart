@@ -40,7 +40,7 @@ class Sidebar extends StatelessWidget {
       curve: Curves.easeOutCubic,
       width: width,
       clipBehavior: Clip.hardEdge,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Palette.rail,
         border: Border(right: BorderSide(color: Palette.border)),
       ),
@@ -170,7 +170,7 @@ class _VaultHeader extends StatelessWidget {
             ),
             child: Text(
               name.characters.first.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 color: Palette.accent,
                 fontWeight: FontWeight.w700,
                 fontSize: 14,
@@ -186,7 +186,7 @@ class _VaultHeader extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Palette.text,
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
@@ -238,7 +238,7 @@ class _NavItem extends StatelessWidget {
       glyph = Badge.count(
         count: badge,
         backgroundColor: Palette.accent,
-        textColor: Palette.rail,
+        textColor: Palette.onAccent,
         child: glyph,
       );
     }
@@ -299,7 +299,7 @@ class _CountPill extends StatelessWidget {
       ),
       child: Text(
         '$count',
-        style: const TextStyle(
+        style: TextStyle(
           color: Palette.accent,
           fontSize: 12,
           fontWeight: FontWeight.w600,

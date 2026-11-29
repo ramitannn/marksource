@@ -36,7 +36,7 @@ class FoldersPage extends StatelessWidget {
       for (var i = 0; i < parts.length; i++) {
         final path = parts.sublist(0, i + 1).join('/');
         crumbs
-          ..add(const Icon(Icons.chevron_right, size: 16, color: Palette.faint))
+          ..add(Icon(Icons.chevron_right, size: 16, color: Palette.faint))
           ..add(
             _Crumb(
               label: parts[i],
@@ -175,18 +175,14 @@ class _FolderRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
           child: Row(
             children: [
-              const Icon(
-                Icons.folder_outlined,
-                size: 18,
-                color: Palette.accent,
-              ),
+              Icon(Icons.folder_outlined, size: 18, color: Palette.accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Palette.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,

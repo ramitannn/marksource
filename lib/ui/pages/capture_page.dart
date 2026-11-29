@@ -122,7 +122,7 @@ class _CapturePageState extends State<CapturePage> {
               controller: _keyword,
               onSubmitted: _addKeywords,
               style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Keywords (optional)',
                 prefixIcon: Icon(Icons.tag, size: 16, color: Palette.faint),
                 prefixIconConstraints: BoxConstraints(minWidth: 32),
@@ -208,7 +208,7 @@ class _CapturePageState extends State<CapturePage> {
                         selectedBackgroundColor: Palette.selected,
                         selectedForegroundColor: Palette.text,
                         foregroundColor: Palette.muted,
-                        side: const BorderSide(color: Palette.border),
+                        side: BorderSide(color: Palette.border),
                       ),
                       segments: const [
                         ButtonSegment(
@@ -261,14 +261,11 @@ class _CapturePageState extends State<CapturePage> {
                       onPressed: _save,
                       child: const Text('Save to inbox'),
                     ),
-                    const Text('Ctrl+Enter', style: TextStyles.meta),
+                    Text('Ctrl+Enter', style: TextStyles.meta),
                     if (_error != null)
                       Text(
                         _error!,
-                        style: const TextStyle(
-                          color: Color(0xFFE08A7A),
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: Palette.danger, fontSize: 13),
                       )
                     else if (_status != null)
                       Text(_status!, style: TextStyles.body),

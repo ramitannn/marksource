@@ -364,7 +364,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'What Claude reads first',
                 maxLines: 1,
@@ -407,7 +407,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   focusNode: _titleFocus,
                   autofocus: _isNew,
                   onChanged: (_) => setState(() {}),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Palette.text,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -415,7 +415,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   decoration: plain.copyWith(hintText: 'Short and specific'),
                 ),
               ),
-              const Divider(height: 1, color: Palette.border),
+              Divider(height: 1, color: Palette.border),
               row(
                 'When to use',
                 TextField(
@@ -424,7 +424,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   focusNode: _hookFocus,
                   maxLength: AiVault.hookMax,
                   onChanged: (_) => setState(() {}),
-                  style: const TextStyle(color: Palette.text, fontSize: 14),
+                  style: TextStyle(color: Palette.text, fontSize: 14),
                   decoration: plain.copyWith(
                     hintText: 'e.g. Questions about keying in VFX shots',
                   ),
@@ -439,13 +439,13 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   '$hookLength/${AiVault.hookMax}',
                   style: TextStyle(
                     color: hookLength > AiVault.hookMax - 20
-                        ? const Color(0xFFE5C07B)
+                        ? Palette.warning
                         : Palette.faint,
                     fontSize: 11.5,
                   ),
                 ),
               ),
-              const Divider(height: 1, color: Palette.border),
+              Divider(height: 1, color: Palette.border),
               _IndexStrip(
                 title: _title.text.trim(),
                 hook: _hook.text.trim(),
@@ -477,7 +477,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        const Text('Body', style: TextStyles.groupLabel),
+        Text('Body', style: TextStyles.groupLabel),
         SegmentedButton<bool>(
           key: const Key('ai-body-mode'),
           showSelectedIcon: false,
@@ -487,7 +487,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
             selectedBackgroundColor: Palette.selected,
             selectedForegroundColor: Palette.text,
             foregroundColor: Palette.muted,
-            side: const BorderSide(color: Palette.border),
+            side: BorderSide(color: Palette.border),
           ),
           segments: const [
             ButtonSegment(
@@ -598,9 +598,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
         const SizedBox(height: 18),
         Row(
           children: [
-            const Expanded(
-              child: Text('Attachments', style: TextStyles.groupLabel),
-            ),
+            Expanded(child: Text('Attachments', style: TextStyles.groupLabel)),
             TextButton.icon(
               key: const Key('ai-attach'),
               onPressed: _attach,
@@ -614,7 +612,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
           ],
         ),
         if (_files.isEmpty)
-          const Text(
+          Text(
             'None. Each attachment needs a short summary: Claude reads it '
             'first and opens the file only when that is not enough.',
             style: TextStyles.meta,
@@ -637,7 +635,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
 
     final bar = Container(
       padding: const EdgeInsets.fromLTRB(20, 10, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Palette.paper,
         border: Border(top: BorderSide(color: Palette.border)),
       ),
@@ -652,7 +650,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                 _error ?? _saved!,
                 key: Key(_error != null ? 'ai-error' : 'ai-saved'),
                 style: _error != null
-                    ? const TextStyle(color: Color(0xFFE08A7A), fontSize: 13)
+                    ? TextStyle(color: Palette.danger, fontSize: 13)
                     : TextStyles.body,
               ),
             ),
@@ -666,7 +664,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                 onPressed: _save,
                 child: Text(_isNew ? 'Add to vault' : 'Save'),
               ),
-              const Text('Ctrl+S', style: TextStyles.meta),
+              Text('Ctrl+S', style: TextStyles.meta),
               if (e != null) ...[
                 TextButton(
                   key: const Key('ai-checked'),
@@ -798,7 +796,7 @@ class _TagChips extends StatelessWidget {
                     child: InkWell(
                       key: Key('ai-tag-remove-$t'),
                       onTap: () => onRemove(t),
-                      child: const SizedBox(
+                      child: SizedBox(
                         width: 26,
                         height: 30,
                         child: Icon(
@@ -820,7 +818,7 @@ class _TagChips extends StatelessWidget {
             controller: input,
             onSubmitted: onAdd,
             style: const TextStyle(fontSize: 13),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Add tag',
               prefixIcon: Icon(Icons.tag, size: 16, color: Palette.faint),
               prefixIconConstraints: BoxConstraints(minWidth: 32),
@@ -875,7 +873,7 @@ class _AttachmentEditor extends StatelessWidget {
                   fileName(file.path),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Palette.text, fontSize: 13),
+                  style: TextStyle(color: Palette.text, fontSize: 13),
                 ),
               ),
               IconButton(
@@ -941,12 +939,9 @@ class AiEmptyPane extends StatelessWidget {
           children: [
             const AiMark(size: 40),
             const SizedBox(height: 14),
-            const Text(
-              'Knowledge kept for Claude',
-              style: TextStyles.pageTitle,
-            ),
+            Text('Knowledge kept for Claude', style: TextStyles.pageTitle),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Claude reads one small index, then opens only the entries that '
               'fit the question. Keep entries short, give each a clear "when '
               'to use" line, and summarise attachments so the files are '
@@ -969,7 +964,7 @@ class AiEmptyPane extends StatelessWidget {
                   onPressed: state.toggleAiGraph,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Palette.text,
-                    side: const BorderSide(color: Palette.border),
+                    side: BorderSide(color: Palette.border),
                   ),
                   icon: const Icon(Icons.hub_outlined, size: 18),
                   label: const Text('Graph'),
@@ -977,7 +972,7 @@ class AiEmptyPane extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'Connect Claude Code in Settings > AI vault, then ask '
               '/zettel-vault followed by your question.',
               style: TextStyles.meta,
@@ -1007,7 +1002,7 @@ class _IndexStrip extends StatelessWidget {
   final List<String> attachments;
   final String? advice;
 
-  static const _amber = Color(0xFFE5C07B);
+  static Color get _amber => Palette.warning;
 
   @override
   Widget build(BuildContext context) {
@@ -1026,7 +1021,7 @@ class _IndexStrip extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(
+          SizedBox(
             width: 92,
             child: Tooltip(
               message: 'The line Claude sees in INDEX.md',
@@ -1039,7 +1034,7 @@ class _IndexStrip extends StatelessWidget {
               children: [
                 Text(
                   line,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Consolas',
                     fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono'],
                     fontSize: 12.5,
@@ -1052,7 +1047,7 @@ class _IndexStrip extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(top: 1),
                         child: Icon(
                           Icons.lightbulb_outline,
@@ -1064,7 +1059,7 @@ class _IndexStrip extends StatelessWidget {
                       Expanded(
                         child: Text(
                           advice!,
-                          style: const TextStyle(color: _amber, fontSize: 12),
+                          style: TextStyle(color: _amber, fontSize: 12),
                         ),
                       ),
                     ],
@@ -1101,14 +1096,14 @@ class _KindMenu extends StatelessWidget {
             foregroundColor: Palette.text,
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-            shape: const StadiumBorder(side: BorderSide(color: Palette.border)),
+            shape: StadiumBorder(side: BorderSide(color: Palette.border)),
           ),
           icon: Icon(aiKindIcon(kind), size: 15, color: c(kind)),
           label: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(kind.label, style: const TextStyle(fontSize: 12.5)),
-              const Icon(Icons.arrow_drop_down, size: 18, color: Palette.muted),
+              Icon(Icons.arrow_drop_down, size: 18, color: Palette.muted),
             ],
           ),
         ),
@@ -1120,7 +1115,7 @@ class _KindMenu extends StatelessWidget {
             onPressed: () => onPick(k),
             leadingIcon: Icon(aiKindIcon(k), size: 16, color: c(k)),
             trailingIcon: k == kind
-                ? const Icon(Icons.check, size: 16, color: Palette.text)
+                ? Icon(Icons.check, size: 16, color: Palette.text)
                 : null,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1165,7 +1160,7 @@ class _AiFolderMenu extends StatelessWidget {
         ),
       ),
       trailingIcon: f == folder
-          ? const Icon(Icons.check, size: 16, color: Palette.text)
+          ? Icon(Icons.check, size: 16, color: Palette.text)
           : null,
       child: Text(f == null ? 'No folder' : f.split('/').last),
     );
@@ -1183,7 +1178,7 @@ class _AiFolderMenu extends StatelessWidget {
             foregroundColor: Palette.text,
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-            shape: const StadiumBorder(side: BorderSide(color: Palette.border)),
+            shape: StadiumBorder(side: BorderSide(color: Palette.border)),
           ),
           icon: Icon(
             folder == null ? Icons.folder_off_outlined : Icons.folder_outlined,
@@ -1202,7 +1197,7 @@ class _AiFolderMenu extends StatelessWidget {
                   style: const TextStyle(fontSize: 12.5),
                 ),
               ),
-              const Icon(Icons.arrow_drop_down, size: 18, color: Palette.muted),
+              Icon(Icons.arrow_drop_down, size: 18, color: Palette.muted),
             ],
           ),
         ),
@@ -1247,9 +1242,7 @@ class _RelatedSection extends StatelessWidget {
     final e = entry;
     final header = Row(
       children: [
-        const Expanded(
-          child: Text('Related entries', style: TextStyles.groupLabel),
-        ),
+        Expanded(child: Text('Related entries', style: TextStyles.groupLabel)),
         if (e != null)
           TextButton.icon(
             key: const Key('ai-link-add'),
@@ -1267,10 +1260,7 @@ class _RelatedSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          const Text(
-            'Save the entry first, then link it.',
-            style: TextStyles.meta,
-          ),
+          Text('Save the entry first, then link it.', style: TextStyles.meta),
         ],
       );
     }
@@ -1305,7 +1295,7 @@ class _RelatedSection extends StatelessWidget {
                     t.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Palette.text, fontSize: 13),
+                    style: TextStyle(color: Palette.text, fontSize: 13),
                   ),
                   if (reason.isNotEmpty)
                     Text(
@@ -1332,7 +1322,7 @@ class _RelatedSection extends StatelessWidget {
       children: [
         header,
         if (links.isEmpty)
-          const Text(
+          Text(
             'None. Link entries that belong together, like a key feature and '
             'the method it implements; Claude can follow the link when it '
             'helps.',
@@ -1400,7 +1390,7 @@ class _LinkDialogState extends State<_LinkDialog> {
               controller: _search,
               autofocus: true,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Find an entry',
                 prefixIcon: Icon(Icons.search, size: 18, color: Palette.faint),
                 isDense: true,
@@ -1408,7 +1398,7 @@ class _LinkDialogState extends State<_LinkDialog> {
             ),
             const SizedBox(height: 8),
             if (candidates.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(8),
                 child: Text('No other entries match.', style: TextStyles.body),
               ),
@@ -1438,7 +1428,7 @@ class _LinkDialogState extends State<_LinkDialog> {
                             c.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Palette.text),
+                            style: TextStyle(color: Palette.text),
                           ),
                         ),
                       ],

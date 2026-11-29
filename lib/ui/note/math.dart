@@ -68,8 +68,8 @@ Widget mathView(String tex, {required bool display, double fontSize = 17}) {
       message: e.message,
       child: Text(
         display ? '\$\$$tex\$\$' : '\$$tex\$',
-        style: const TextStyle(
-          color: Color(0xFFE08A7A),
+        style: TextStyle(
+          color: Palette.danger,
           fontFamily: 'Consolas',
           fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono'],
           fontSize: 14,

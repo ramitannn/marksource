@@ -84,12 +84,12 @@ class _SettingsPageState extends State<SettingsPage> {
     selectedBackgroundColor: Palette.selected,
     selectedForegroundColor: Palette.text,
     foregroundColor: Palette.muted,
-    side: const BorderSide(color: Palette.border),
+    side: BorderSide(color: Palette.border),
   );
 
   ButtonStyle get _button => OutlinedButton.styleFrom(
     foregroundColor: Palette.text,
-    side: const BorderSide(color: Palette.border),
+    side: BorderSide(color: Palette.border),
     visualDensity: VisualDensity.compact,
   );
 
@@ -179,7 +179,7 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Palette.paper,
-        title: const Text(
+        title: Text(
           'Install the Claude Code skill?',
           style: TextStyles.pageTitle,
         ),
@@ -266,7 +266,7 @@ class _SettingsPageState extends State<SettingsPage> {
         context: context,
         builder: (context) => AlertDialog(
           backgroundColor: Palette.paper,
-          title: const Text('Vault not moved', style: TextStyles.pageTitle),
+          title: Text('Vault not moved', style: TextStyles.pageTitle),
           content: Text(error, style: TextStyles.body),
           actions: [
             FilledButton(
@@ -307,6 +307,47 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
           selected: {state.startSection},
           onSelectionChanged: (s) => state.setStartSection(s.first),
+        ),
+      ),
+      _Item(
+        _Category.appearance,
+        'Colour theme',
+        'Four dark themes and a light one. Note, keyword and tag colours '
+            'stay as you set them.',
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final t in AppTheme.all)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: _ThemeTile(
+                  theme: t,
+                  selected: AppTheme.byId(state.themeId) == t,
+                  onTap: () => state.setTheme(t.id),
+                ),
+              ),
+          ],
+        ),
+      ),
+      _Item(
+        _Category.appearance,
+        'Accent colour',
+        'Used for selection, focus, primary buttons and link reasons. '
+            'Theme default follows the theme.',
+        ColorMenu(
+          current: state.accent,
+          noneLabel: 'Theme default',
+          onPick: state.setAccent,
+          trigger: (toggle) => OutlinedButton.icon(
+            key: const Key('setting-accent'),
+            onPressed: toggle,
+            style: _button,
+            icon: ColorDot(color: Palette.accent, size: 12),
+            label: Text(
+              state.accent == null ? 'Theme default' : 'Custom',
+              maxLines: 1,
+            ),
+          ),
         ),
       ),
       _Item(
@@ -489,7 +530,7 @@ class _SettingsPageState extends State<SettingsPage> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             style: const TextStyle(fontSize: 13),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Search settings...',
               prefixIcon: Icon(Icons.search, size: 16, color: Palette.faint),
               prefixIconConstraints: BoxConstraints(minWidth: 32),
@@ -497,7 +538,7 @@ class _SettingsPageState extends State<SettingsPage> {
               contentPadding: EdgeInsets.symmetric(vertical: 9, horizontal: 8),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(10, 18, 10, 6),
             child: Text('Options', style: TextStyles.groupLabel),
           ),
@@ -530,8 +571,7 @@ class _SettingsPageState extends State<SettingsPage> {
           style: TextStyles.pageTitle,
         ),
         const SizedBox(height: 16),
-        if (hits.isEmpty)
-          const Text('No settings match.', style: TextStyles.body),
+        if (hits.isEmpty) Text('No settings match.', style: TextStyles.body),
         for (final c in _Category.values)
           if (hits.any((i) => i.category == c)) ...[
             Padding(
@@ -549,7 +589,7 @@ class _SettingsPageState extends State<SettingsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           nav(c.maxWidth < 760 ? 180 : 230),
-          const VerticalDivider(width: 1, thickness: 1, color: Palette.border),
+          VerticalDivider(width: 1, thickness: 1, color: Palette.border),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(32, 28, 32, 40),
@@ -641,7 +681,7 @@ class _Card extends StatelessWidget {
     child: Column(
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const Divider(height: 1, color: Palette.border),
+          if (i > 0) Divider(height: 1, color: Palette.border),
           _Row(item: items[i]),
         ],
       ],
@@ -662,7 +702,7 @@ class _Row extends StatelessWidget {
       children: [
         Text(
           item.title,
-          style: const TextStyle(
+          style: TextStyle(
             color: Palette.text,
             fontSize: 14,
             fontWeight: FontWeight.w500,
@@ -716,10 +756,7 @@ class _Keycap extends StatelessWidget {
       borderRadius: BorderRadius.circular(5),
       border: Border.all(color: Palette.border),
     ),
-    child: Text(
-      keys,
-      style: const TextStyle(color: Palette.text, fontSize: 12),
-    ),
+    child: Text(keys, style: TextStyle(color: Palette.text, fontSize: 12)),
   );
 }
 
@@ -794,7 +831,7 @@ class _SettingsWindowState extends State<SettingsWindow> {
                           Center(
                             child: Text(
                               'Settings - ${state.vaultName} - Zettel',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Palette.muted,
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -813,7 +850,7 @@ class _SettingsWindowState extends State<SettingsWindow> {
                         ],
                       ),
                     ),
-                    const Divider(height: 1, color: Palette.border),
+                    Divider(height: 1, color: Palette.border),
                     Expanded(child: SettingsPage(state: state)),
                   ],
                 ),
@@ -822,6 +859,83 @@ class _SettingsWindowState extends State<SettingsWindow> {
           ),
         );
       },
+    );
+  }
+}
+
+/// A theme as a small preview: sidebar strip, page, a line of text and the
+/// accent, with its name under it.
+class _ThemeTile extends StatelessWidget {
+  const _ThemeTile({
+    required this.theme,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppTheme theme;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = theme;
+    return Tooltip(
+      message: t.name,
+      child: InkWell(
+        key: Key('setting-theme-${t.id}'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 38,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: selected ? Palette.accent : Palette.border,
+                  width: selected ? 2 : 1,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: Row(
+                  children: [
+                    Container(width: 12, color: t.rail),
+                    Expanded(
+                      child: Container(
+                        color: t.paper,
+                        padding: const EdgeInsets.fromLTRB(6, 7, 6, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(height: 3, width: 26, color: t.text),
+                            const SizedBox(height: 4),
+                            Container(height: 3, width: 18, color: t.muted),
+                            const SizedBox(height: 5),
+                            Container(height: 5, width: 12, color: t.accent),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              t.name,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: selected ? Palette.text : Palette.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

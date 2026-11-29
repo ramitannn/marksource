@@ -76,7 +76,7 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
         const Offset(r, r);
     return AlertDialog(
       backgroundColor: Palette.paper,
-      title: const Text('Custom colour', style: TextStyles.pageTitle),
+      title: Text('Custom colour', style: TextStyles.pageTitle),
       content: SizedBox(
         width: 280,
         child: Column(
@@ -117,7 +117,7 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
             const SizedBox(height: 14),
             Row(
               children: [
-                const Tooltip(
+                Tooltip(
                   message: 'Brightness',
                   child: Icon(
                     Icons.brightness_6_outlined,

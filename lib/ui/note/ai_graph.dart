@@ -118,7 +118,7 @@ class AiGraphPane extends StatelessWidget {
             children: [
               const AiMark(size: 24),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'AI vault graph',
                   maxLines: 1,
@@ -139,7 +139,7 @@ class AiGraphPane extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: AiKindLegend(),
         ),
-        const Divider(height: 1, color: Palette.border),
+        Divider(height: 1, color: Palette.border),
         Expanded(
           child: AiForceGraph(
             state: state,

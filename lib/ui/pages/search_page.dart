@@ -57,7 +57,7 @@ class _SearchPageState extends State<SearchPage> {
             key: const Key('search-field'),
             controller: _controller,
             autofocus: true,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               prefixIcon: Icon(Icons.search, size: 18, color: Palette.faint),
               hintText:
                   'Words in any order, part of a word is enough. #keyword',

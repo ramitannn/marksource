@@ -2,8 +2,11 @@ import 'dart:io' show FileSystemException;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/note_links.dart';
+import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/note/math.dart';
+import 'package:zettel_app/ui/note/note_dialogs.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 /// Wraps the selection in [left]/[right] (e.g. `**bold**`). With no
@@ -91,7 +94,13 @@ class MarkdownToolbar extends StatelessWidget {
     required this.onError,
     this.onBlockInserted,
     this.showFiles = true,
+    this.linkFrom,
   });
+
+  /// The note being edited, when it can hold links (literature and
+  /// permanent notes): shows "Link note", which places a link to another
+  /// note in the text. Null hides it (Capture, Promote, the AI vault).
+  final Note? linkFrom;
 
   final AppState state;
 
@@ -141,6 +150,32 @@ class MarkdownToolbar extends StatelessWidget {
     }
     _then((c) => insertBlock(c, markdown(stored)));
     onBlockInserted?.call();
+  }
+
+  /// Picks a note (an existing link, or a new one with a reason) and puts
+  /// `[text](note:id)` in place of the selection. The selected text becomes
+  /// the link text; with none, the note's title does.
+  Future<void> _noteLink(BuildContext context, Note from) async {
+    final id = await showDialog<String>(
+      context: context,
+      builder: (_) => NoteLinkDialog(state: state, note: from),
+    );
+    final target = id == null ? null : state.vault.byId(id);
+    if (target == null) return;
+    _then((c) {
+      final v = c.value;
+      final start = v.selection.isValid ? v.selection.start : v.text.length;
+      final end = v.selection.isValid ? v.selection.end : v.text.length;
+      final selected = v.text.substring(start, end);
+      final link = noteLinkMarkdown(
+        selected.trim().isEmpty ? target.label : selected,
+        target.id,
+      );
+      c.value = TextEditingValue(
+        text: v.text.replaceRange(start, end, link),
+        selection: TextSelection.collapsed(offset: start + link.length),
+      );
+    });
   }
 
   @override
@@ -207,6 +242,18 @@ class MarkdownToolbar extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 6),
                 color: Palette.border,
               ),
+              if (linkFrom case final from?
+                  when from.type == NoteType.literature ||
+                      from.type == NoteType.permanent)
+                attach(
+                  key: const Key('insert-note-link'),
+                  tooltip:
+                      'Link another note in the text; clicking it opens '
+                      'the note',
+                  icon: Icons.link,
+                  label: 'Link note',
+                  onPressed: () => _noteLink(context, from),
+                ),
               if (showFiles)
                 attach(
                   key: const Key('insert-figure'),
@@ -301,7 +348,7 @@ class _MathMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MenuAnchor(
-      style: const MenuStyle(
+      style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Palette.raised),
         side: WidgetStatePropertyAll(BorderSide(color: Palette.border)),
         padding: WidgetStatePropertyAll(EdgeInsets.all(8)),
@@ -340,7 +387,7 @@ class _MathMenu extends StatelessWidget {
           onPressed: () => onEdit(insertDisplayMath),
           child: const Text(r'Formula on its own line   $$ ... $$'),
         ),
-        const Divider(height: 12, color: Palette.border),
+        Divider(height: 12, color: Palette.border),
         Builder(
           builder: (context) => SizedBox(
             width: 6 * 52,
@@ -401,7 +448,7 @@ class _CaptionDialogState extends State<_CaptionDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: Palette.paper,
-      title: const Text('Figure caption', style: TextStyles.pageTitle),
+      title: Text('Figure caption', style: TextStyles.pageTitle),
       content: SizedBox(
         width: 420,
         child: TextField(

@@ -48,9 +48,13 @@ class ColorMenu extends StatelessWidget {
     required this.current,
     required this.onPick,
     required this.trigger,
+    this.noneLabel = 'No colour',
   });
 
   final int? current;
+
+  /// Tooltip of the swatch that clears the colour.
+  final String noneLabel;
   final ValueChanged<int?> onPick;
   final Widget Function(VoidCallback toggle) trigger;
 
@@ -61,7 +65,7 @@ class ColorMenu extends StatelessWidget {
     final outer = context;
     final custom = current != null && Swatches.nameOf(current) == null;
     return MenuAnchor(
-      style: const MenuStyle(
+      style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Palette.raised),
         side: WidgetStatePropertyAll(BorderSide(color: Palette.border)),
         padding: WidgetStatePropertyAll(EdgeInsets.all(10)),
@@ -130,7 +134,7 @@ class ColorMenu extends StatelessWidget {
                   ),
                   _Dot(
                     key: const Key('swatch-none'),
-                    tooltip: 'No colour',
+                    tooltip: noneLabel,
                     color: null,
                     selected: current == null,
                     onTap: () => pick(null),
@@ -178,7 +182,7 @@ class _Dot extends StatelessWidget {
             ),
           ),
           child: color == null
-              ? const Icon(Icons.block, size: 14, color: Palette.faint)
+              ? Icon(Icons.block, size: 14, color: Palette.faint)
               : null,
         ),
       ),

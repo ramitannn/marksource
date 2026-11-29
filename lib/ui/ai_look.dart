@@ -55,7 +55,7 @@ class AiMark extends StatelessWidget {
 
 /// Token cost colour: fine, getting long, too long.
 Color tokenColor(int tokens) => tokens > 3000
-    ? const Color(0xFFE08A7A)
+    ? Palette.danger
     : tokens > 1000
-    ? const Color(0xFFE5C07B)
+    ? Palette.warning
     : Palette.faint;

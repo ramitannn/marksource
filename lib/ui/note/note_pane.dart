@@ -83,7 +83,7 @@ class NotePane extends StatelessWidget {
             selectedBackgroundColor: Palette.selected,
             selectedForegroundColor: Palette.text,
             foregroundColor: Palette.muted,
-            side: const BorderSide(color: Palette.border),
+            side: BorderSide(color: Palette.border),
           ),
           segments: const [
             ButtonSegment(value: 1, label: Text('1 link')),
@@ -461,7 +461,7 @@ class _HintWithAction extends StatelessWidget {
         label: Text(label),
         style: OutlinedButton.styleFrom(
           foregroundColor: Palette.text,
-          side: const BorderSide(color: Palette.border),
+          side: BorderSide(color: Palette.border),
           visualDensity: VisualDensity.compact,
         ),
       ),
@@ -564,7 +564,7 @@ class _StartAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const shape = StadiumBorder(side: BorderSide(color: Palette.border));
+    final shape = StadiumBorder(side: BorderSide(color: Palette.border));
     return Material(
       color: Colors.transparent,
       shape: shape,
@@ -586,7 +586,7 @@ class _StartAction extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Palette.text, fontSize: 13.5),
+                  style: TextStyle(color: Palette.text, fontSize: 13.5),
                 ),
               ),
               if (chip != null) ...[
@@ -603,7 +603,7 @@ class _StartAction extends StatelessWidget {
                   child: Text(
                     chip!,
                     maxLines: 1,
-                    style: const TextStyle(color: Palette.muted, fontSize: 12),
+                    style: TextStyle(color: Palette.muted, fontSize: 12),
                   ),
                 ),
               ],
@@ -644,7 +644,7 @@ class SourcePdf extends StatelessWidget {
           label: const Text('Attach PDF'),
           style: OutlinedButton.styleFrom(
             foregroundColor: Palette.text,
-            side: const BorderSide(color: Palette.border),
+            side: BorderSide(color: Palette.border),
           ),
         ),
       );
@@ -682,10 +682,7 @@ class SourcePdf extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: missing
-                        ? const TextStyle(
-                            color: Color(0xFFE08A7A),
-                            fontSize: 12,
-                          )
+                        ? TextStyle(color: Palette.danger, fontSize: 12)
                         : TextStyles.meta,
                   ),
                 ],
@@ -763,7 +760,7 @@ class FolderMenu extends StatelessWidget {
           ),
         ),
         trailingIcon: current
-            ? const Icon(Icons.check, size: 16, color: Palette.accent)
+            ? Icon(Icons.check, size: 16, color: Palette.accent)
             : null,
         child: Text(folder == null ? 'No folder' : folderName(folder)),
       );

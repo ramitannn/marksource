@@ -106,7 +106,7 @@ class _KeywordEditorState extends State<KeywordEditor> {
                 key: Key('keyword-remove-$k'),
                 hoverColor: Palette.hover,
                 onTap: () => vault.removeKeyword(widget.note.id, k),
-                child: const SizedBox(
+                child: SizedBox(
                   width: 26,
                   height: 30,
                   child: Icon(Icons.close, size: 14, color: Palette.faint),
@@ -138,7 +138,7 @@ class _KeywordEditorState extends State<KeywordEditor> {
               focusNode: _focus,
               onSubmitted: _add,
               style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Add keyword',
                 prefixIcon: Icon(Icons.tag, size: 16, color: Palette.faint),
                 prefixIconConstraints: BoxConstraints(minWidth: 32),

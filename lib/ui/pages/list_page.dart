@@ -149,7 +149,7 @@ class _NoteRow extends StatelessWidget {
                       note.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Palette.text,
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -170,7 +170,7 @@ class _NoteRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (note.pdfPath != null)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(right: 6),
                         child: Tooltip(
                           message: 'Has PDF',

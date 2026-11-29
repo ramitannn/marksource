@@ -62,17 +62,13 @@ class _PdfReaderState extends State<PdfReader> {
     final bar = Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Palette.rail,
         border: Border(bottom: BorderSide(color: Palette.border)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.picture_as_pdf_outlined,
-            size: 18,
-            color: Palette.accent,
-          ),
+          Icon(Icons.picture_as_pdf_outlined, size: 18, color: Palette.accent),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -80,7 +76,7 @@ class _PdfReaderState extends State<PdfReader> {
               key: const Key('pdf-title'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Palette.text,
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
@@ -155,10 +151,7 @@ class _PdfReaderState extends State<PdfReader> {
                         ),
                         child: Text(
                           pageNumber == null ? '' : '$pageNumber',
-                          style: const TextStyle(
-                            color: Palette.text,
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: Palette.text, fontSize: 12),
                         ),
                       ),
                 ),

@@ -95,6 +95,54 @@ class _ZettelAppState extends State<ZettelApp> {
   final _navigator = GlobalKey<NavigatorState>();
 
   @override
+  void initState() {
+    super.initState();
+    _applyTheme();
+    widget.state.addListener(_onState);
+  }
+
+  @override
+  void didUpdateWidget(ZettelApp old) {
+    super.didUpdateWidget(old);
+    if (old.state != widget.state) {
+      old.state.removeListener(_onState);
+      widget.state.addListener(_onState);
+      _onState();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    super.dispose();
+  }
+
+  /// Sets [Palette] from the state's theme and accent. True if it changed.
+  bool _applyTheme() {
+    final before = Palette.version;
+    final rgb = widget.state.accent;
+    Palette.apply(
+      AppTheme.byId(widget.state.themeId),
+      accent: rgb == null ? null : Color(0xFF000000 | rgb),
+    );
+    return Palette.version != before;
+  }
+
+  /// A theme change rebuilds every widget: colours are read at build time,
+  /// and const widgets would otherwise keep the old ones. State (open
+  /// notes, typed text, scroll) is kept.
+  void _onState() {
+    if (!_applyTheme() || !mounted) return;
+    setState(() {});
+    void rebuild(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(rebuild);
+    }
+
+    (context as Element).visitChildren(rebuild);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Zettel',
@@ -135,7 +183,7 @@ class LoadErrorApp extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Your vault could not be opened',
                     style: TextStyles.pageTitle,
                   ),

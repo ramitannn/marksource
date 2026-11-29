@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'package:zettel_app/core/ai_vault.dart';
+import 'package:zettel_app/core/note_links.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
 import 'package:zettel_app/platform/store.dart';
@@ -427,9 +428,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens a link clicked in a note: PDFs in the in-app reader, anything
-  /// else (web pages, other files) in its system app.
+  /// Opens a link clicked in a note: a note link (`note:<id>`) opens that
+  /// note (nothing happens if it no longer exists), PDFs open in the in-app
+  /// reader, anything else (web pages, other files) in its system app.
   void openLink(String target) {
+    final noteId = noteIdOf(target);
+    if (noteId != null) {
+      if (vault.byId(noteId) != null) open(noteId);
+      return;
+    }
     final isWeb = target.startsWith('http://') || target.startsWith('https://');
     if (!isWeb && target.toLowerCase().endsWith('.pdf')) {
       openPdf(target);
@@ -771,6 +778,23 @@ class AppState extends ChangeNotifier {
   ];
   Section startSection = Section.capture;
 
+  /// Colour theme by id (`AppTheme.all` in ui/theme.dart; unknown ids fall
+  /// back to the default there) and an accent that overrides the theme's
+  /// own, as 0xRRGGBB. Kept as plain values so this file stays free of UI
+  /// imports; `ZettelApp` applies them.
+  String themeId = 'grey';
+  int? accent;
+
+  void setTheme(String id) {
+    themeId = id;
+    notifyListeners();
+  }
+
+  void setAccent(int? rgb) {
+    accent = rgb;
+    notifyListeners();
+  }
+
   void setReadingScale(double v) {
     readingScale = v;
     notifyListeners();
@@ -796,6 +820,8 @@ class AppState extends ChangeNotifier {
     'version': 1,
     'readingScale': readingScale,
     'startSection': startSection.name,
+    'theme': themeId,
+    'accent': accent,
     'sidebarWidth': sidebarWidth,
     'sidebarExpanded': sidebarExpanded,
     'listWidth': listWidth,
@@ -828,6 +854,10 @@ class AppState extends ChangeNotifier {
             .firstOrNull ??
         startSection;
     section = startSection;
+    if (json['theme'] case final String id) themeId = id;
+    if (json['accent'] case final int rgb when rgb >= 0 && rgb <= 0xFFFFFF) {
+      accent = rgb;
+    }
     sidebarWidth = (number('sidebarWidth') ?? sidebarWidth).clamp(
       sidebarWidthMin,
       sidebarWidthMax,

@@ -12,7 +12,9 @@ import 'package:zettel_app/ui/widgets/resize_handle.dart';
 /// Markdown source editor with a toolbar and a live preview that updates as
 /// you type: side by side when the pane is wide, stacked when narrow.
 /// `[[...]]` is plain text here: links with reasons come from the link
-/// picker, never from body syntax.
+/// picker, never from body syntax. "Link note" in the toolbar places a
+/// clickable `[text](note:id)` in the text, but only for a note this one
+/// links to (or is linked to there and then, with a reason).
 class NoteEditor extends StatefulWidget {
   const NoteEditor({super.key, required this.state, required this.note});
 
@@ -109,10 +111,7 @@ class _NoteEditorState extends State<NoteEditor> {
         valueListenable: _body,
         builder: (context, value, _) => SingleChildScrollView(
           child: value.text.trim().isEmpty
-              ? const Text(
-                  'Preview appears as you type.',
-                  style: TextStyles.body,
-                )
+              ? Text('Preview appears as you type.', style: TextStyles.body)
               : MarkdownView(
                   value.text,
                   resolvePath: widget.state.resolvePath,
@@ -156,6 +155,7 @@ class _NoteEditorState extends State<NoteEditor> {
               state: widget.state,
               target: () => (controller: _body, focus: _bodyFocus),
               onError: (m) => setState(() => _error = m),
+              linkFrom: widget.note,
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -199,7 +199,7 @@ class _NoteEditorState extends State<NoteEditor> {
               const SizedBox(height: 10),
               Text(
                 _error!,
-                style: const TextStyle(color: Color(0xFFE08A7A), fontSize: 13),
+                style: TextStyle(color: Palette.danger, fontSize: 13),
               ),
             ],
             const SizedBox(height: 14),
@@ -214,10 +214,7 @@ class _NoteEditorState extends State<NoteEditor> {
                   style: TextButton.styleFrom(foregroundColor: Palette.muted),
                   child: const Text('Cancel'),
                 ),
-                const Text(
-                  'Ctrl+S saves. Esc cancels.',
-                  style: TextStyles.meta,
-                ),
+                Text('Ctrl+S saves. Esc cancels.', style: TextStyles.meta),
               ],
             ),
           ],

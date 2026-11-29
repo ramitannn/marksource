@@ -435,7 +435,7 @@ class _FigureDialogState extends State<_FigureDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: Palette.paper,
-      title: const Text('Figure', style: TextStyles.pageTitle),
+      title: Text('Figure', style: TextStyles.pageTitle),
       content: SizedBox(
         width: 440,
         child: TextField(
@@ -454,7 +454,7 @@ class _FigureDialogState extends State<_FigureDialog> {
           key: const Key('figure-remove'),
           onPressed: () =>
               Navigator.pop<_FigureEdit>(context, (caption: '', remove: true)),
-          style: TextButton.styleFrom(foregroundColor: const Color(0xFFE08A7A)),
+          style: TextButton.styleFrom(foregroundColor: Palette.danger),
           child: const Text('Remove figure'),
         ),
         TextButton(
@@ -490,14 +490,14 @@ class MarkdownSyntaxController extends TextEditingController {
   );
 
   /// LaTeX while it is typed: monospaced, in its own colour, `$` dimmed.
-  static const _math = TextStyle(
+  static TextStyle get _math => TextStyle(
     fontFamily: 'Consolas',
     fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono'],
     fontSize: 15,
-    color: Color(0xFF8CC8C0),
+    color: Palette.math,
   );
 
-  static const _dim = TextStyle(color: Palette.faint);
+  static TextStyle get _dim => TextStyle(color: Palette.faint);
   static const _mono = TextStyle(
     fontFamily: 'Consolas',
     fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono'],
@@ -563,13 +563,10 @@ class MarkdownSyntaxController extends TextEditingController {
       return [
         TextSpan(
           text: q[1],
-          style: const TextStyle(color: Palette.accent),
+          style: TextStyle(color: Palette.accent),
         ),
         TextSpan(
-          style: const TextStyle(
-            color: Palette.muted,
-            fontStyle: FontStyle.italic,
-          ),
+          style: TextStyle(color: Palette.muted, fontStyle: FontStyle.italic),
           children: _inlines(q[2]!),
         ),
       ];
@@ -580,7 +577,7 @@ class MarkdownSyntaxController extends TextEditingController {
         TextSpan(text: l[1]),
         TextSpan(
           text: l[2],
-          style: const TextStyle(color: Palette.accent),
+          style: TextStyle(color: Palette.accent),
         ),
         TextSpan(text: l[3]),
         ..._inlines(l[4]!),
@@ -616,7 +613,7 @@ class MarkdownSyntaxController extends TextEditingController {
           ..add(
             TextSpan(
               text: t.substring(0, close + 1),
-              style: const TextStyle(color: Palette.accent),
+              style: TextStyle(color: Palette.accent),
             ),
           )
           ..add(TextSpan(text: t.substring(close + 1), style: _dim));
