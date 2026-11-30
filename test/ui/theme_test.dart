@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +6,7 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/sample_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
+import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 Future<AppState> _pump(WidgetTester tester, {Vault? vault}) async {
@@ -32,7 +34,7 @@ void main() {
     expect(Palette.theme, AppTheme.grey);
     state.openSettings();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settings-cat-appearance')));
+    await tester.tap(find.byKey(const Key('settings-cat-display')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('setting-theme-daylight')));
@@ -96,5 +98,97 @@ void main() {
       }
       expect(_sidebarColour(tester), t.rail, reason: t.id);
     }
+  });
+
+  testWidgets('Display: fonts, zoom, toolbar and date format apply at once '
+      'and are app-wide', (tester) async {
+    final state = await _pump(tester);
+    state.openSettings();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-cat-display')));
+    await tester.pumpAndSettle();
+    expect(find.text('Theme'), findsOneWidget, reason: 'grouped');
+    expect(find.text('Fonts'), findsOneWidget);
+    expect(find.text('Interface'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('setting-font-text')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-font-text')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-font-text-Cambria')));
+    await tester.pumpAndSettle();
+    expect(state.textFont, 'Cambria');
+    expect(Fonts.text, 'Cambria');
+    expect(TextStyles.reading.fontFamily, 'Cambria');
+
+    await tester.ensureVisible(find.byKey(const Key('setting-font-interface')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-font-interface')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-font-interface-Verdana')));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold).first))
+          .textTheme
+          .bodyMedium
+          ?.fontFamily,
+      'Verdana',
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('setting-date-format')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-date-format')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-date-format-iso')));
+    await tester.pumpAndSettle();
+    expect(longDate(DateTime(2026, 11, 3)), '2026-11-03');
+
+    await tester.ensureVisible(find.byKey(const Key('setting-ribbon')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-ribbon')));
+    await tester.pumpAndSettle();
+    expect(state.showRibbon, isTrue);
+    state.closeSettings();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ribbon')), findsOneWidget);
+
+    // Ctrl+= zooms in a step, Ctrl+0 resets.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(state.zoom, 1.1);
+    expect(find.byType(FittedBox), findsWidgets);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(state.zoom, 1.0);
+
+    final shared = state.sharedSettings();
+    expect(shared['textFont'], 'Cambria');
+    expect(shared['dateFormat'], 'iso');
+    expect(shared['showRibbon'], isTrue);
+
+    // Leave the statics as other tests expect them.
+    state
+      ..setFonts(interface: '', text: 'Georgia')
+      ..setDateFormat('day-month');
+    await tester.pumpAndSettle();
+  });
+
+  test('date formats', () {
+    final d = DateTime(2020, 3, 7);
+    String inFormat(String f) {
+      Dates.format = f;
+      return '${shortDate(d)} | ${longDate(d)}';
+    }
+
+    expect(inFormat('day-month'), '7 Mar 2020 | 7 March 2020');
+    expect(inFormat('month-day'), 'Mar 7, 2020 | March 7, 2020');
+    expect(inFormat('dmy'), '07/03/2020 | 07/03/2020');
+    expect(inFormat('mdy'), '03/07/2020 | 03/07/2020');
+    expect(inFormat('iso'), '2020-03-07 | 2020-03-07');
+    Dates.format = Dates.defaultFormat;
   });
 }

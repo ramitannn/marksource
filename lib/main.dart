@@ -1,4 +1,5 @@
 import 'dart:io' show Directory, Platform;
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart'
@@ -10,6 +11,7 @@ import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/app_config.dart';
 import 'package:zettel_app/platform/store.dart';
 import 'package:zettel_app/ui/app_shortcuts.dart';
+import 'package:zettel_app/ui/format.dart' show Dates;
 import 'package:zettel_app/ui/shell.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/vault_root.dart';
@@ -52,7 +54,12 @@ void main(List<String> args) {
     return;
   }
   final state = AppState(vault, store: store)
-    ..applySettings(store.loadSettings())
+    // App-wide preferences (theme, layout) win over the slipbox's own
+    // copy; the demo reads them too but never writes them.
+    ..applySettings({
+      ...store.loadSettings(),
+      ...?(config ?? (demo ? AppConfig.system() : null))?.preferences,
+    })
     ..notice = notice
     ..exportMarkdown()
     ..exportAi();
@@ -117,15 +124,38 @@ class _ZettelAppState extends State<ZettelApp> {
     super.dispose();
   }
 
-  /// Sets [Palette] from the state's theme and accent. True if it changed.
+  String? _look;
+
+  /// Sets [Palette], [Fonts] and [Dates] from the state. True if anything
+  /// that is drawn changed (theme, accent, fonts, date format, zoom).
   bool _applyTheme() {
+    final state = widget.state;
+    final look = [
+      state.themeId,
+      state.accent,
+      state.interfaceFont,
+      state.textFont,
+      state.codeFont,
+      state.dateFormat,
+      state.zoom,
+    ].join('|');
+    if (look == _look) return false;
+    _look = look;
+    final rgb = state.accent;
     final before = Palette.version;
-    final rgb = widget.state.accent;
     Palette.apply(
-      AppTheme.byId(widget.state.themeId),
+      AppTheme.byId(state.themeId),
       accent: rgb == null ? null : Color(0xFF000000 | rgb),
     );
-    return Palette.version != before;
+    Fonts.interface = state.interfaceFont;
+    Fonts.text = state.textFont.isEmpty ? Fonts.defaultText : state.textFont;
+    Fonts.code = state.codeFont.isEmpty ? Fonts.defaultCode : state.codeFont;
+    Dates.format = Dates.isValid(state.dateFormat)
+        ? state.dateFormat
+        : Dates.defaultFormat;
+    // Cached styles (Markdown sheet, graph labels) key on the version.
+    if (Palette.version == before) Palette.version++;
+    return true;
   }
 
   /// A theme change rebuilds every widget: colours are read at build time,
@@ -149,12 +179,60 @@ class _ZettelAppState extends State<ZettelApp> {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       navigatorKey: _navigator,
-      builder: (context, child) => AppShortcuts(
-        state: widget.state,
-        navigator: _navigator,
-        child: child!,
+      builder: (context, child) => _Zoom(
+        zoom: widget.state.zoom,
+        child: AppShortcuts(
+          state: widget.state,
+          navigator: _navigator,
+          child: child!,
+        ),
       ),
       home: Shell(state: widget.state),
+    );
+  }
+}
+
+/// Scales the whole interface (Settings > Display > Zoom), dialogs and menus
+/// included, since it sits above the navigator. Lays the app out at the
+/// window size divided by the zoom, then scales it up to fill the window,
+/// so layout code sees a smaller (or larger) screen and hit testing stays
+/// exact. Zooming in never shrinks the layout below the app's minimum
+/// window (900 x 600); a small window gets less zoom instead of overflow.
+class _Zoom extends StatelessWidget {
+  const _Zoom({required this.zoom, required this.child});
+
+  final double zoom;
+  final Widget child;
+
+  static const minLayout = Size(900, 600);
+
+  @override
+  Widget build(BuildContext context) {
+    if (zoom == 1.0) return child;
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+    var z = zoom;
+    if (z > 1) {
+      final room = math.min(
+        size.width / minLayout.width,
+        size.height / minLayout.height,
+      );
+      z = math.min(z, math.max(1.0, room));
+    }
+    if (z == 1.0) return child;
+    final inner = Size(size.width / z, size.height / z);
+    return MediaQuery(
+      data: mq.copyWith(
+        size: inner,
+        padding: mq.padding / z,
+        viewPadding: mq.viewPadding / z,
+        viewInsets: mq.viewInsets / z,
+      ),
+      child: FittedBox(
+        fit: BoxFit.fill,
+        alignment: Alignment.topLeft,
+        child: SizedBox.fromSize(size: inner, child: child),
+      ),
     );
   }
 }

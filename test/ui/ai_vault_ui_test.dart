@@ -122,7 +122,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ai-kind-rule')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Source'));
+    await tester.tap(find.byKey(const Key('ai-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-source-toggle')));
     await tester.pumpAndSettle();
     final body = tester.widget<TextField>(find.byKey(const Key('ai-body')));
     expect(body.controller!.text, startsWith('Why: '));

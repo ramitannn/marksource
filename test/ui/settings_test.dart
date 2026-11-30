@@ -8,6 +8,8 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
 import 'package:zettel_app/platform/store.dart';
+import 'package:zettel_app/ui/guide.dart';
+import 'package:zettel_app/version.dart';
 
 Future<void> _pump(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1500, 1000);
@@ -91,13 +93,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.settingsOpen, isTrue);
 
-    await tester.tap(find.byKey(const Key('settings-cat-appearance')));
+    await tester.tap(find.byKey(const Key('settings-cat-display')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Large'));
+    // Display is now longer than the window: scroll to each control.
+    final textSize = find.byKey(const Key('setting-text-size'));
+    await tester.ensureVisible(textSize);
     await tester.pumpAndSettle();
-    expect(state.readingScale, 1.15);
+    // Right end of the slider: the largest size, applied while dragging.
+    final track = tester.getRect(textSize);
+    await tester.tapAt(Offset(track.right - 12, track.center.dy));
+    await tester.pumpAndSettle();
+    expect(state.readingScale, AppState.readingScaleMax);
+    expect(find.text('160%'), findsOneWidget);
+
+    // Zoom applies on release, snapped to a 10% step.
+    final zoom = find.byKey(const Key('setting-zoom'));
+    await tester.ensureVisible(zoom);
+    await tester.pumpAndSettle();
+    final zoomTrack = tester.getRect(zoom);
+    await tester.tapAt(Offset(zoomTrack.left + 12, zoomTrack.center.dy));
+    await tester.pumpAndSettle();
+    expect(state.zoom, AppState.zoomLevels.first);
+    state.setZoom(1.0);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('settings-cat-general')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('setting-start')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -112,7 +134,9 @@ void main() {
       ..listWidth = 500
       ..sidebarExpanded = false
       ..listVisible = false;
-    await tester.tap(find.byKey(const Key('settings-cat-appearance')));
+    await tester.tap(find.byKey(const Key('settings-cat-display')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('setting-reset-layout')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('setting-reset-layout')));
     await tester.pumpAndSettle();
@@ -152,5 +176,92 @@ void main() {
     await _pump(tester, state);
     expect(find.byKey(const Key('global-graph')), findsOneWidget);
     expect(find.textContaining('301 notes, 500 links'), findsOneWidget);
+  });
+
+  testWidgets('general: guide steps through every topic; GPU choice is '
+      'app-wide; account waits for sync', (tester) async {
+    final state = AppState(Vault())..openSettings();
+    await _pump(tester, state);
+
+    await tester.tap(find.byKey(const Key('setting-guide')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('guide')), findsOneWidget);
+    expect(find.text(guideTopics.first.title), findsWidgets);
+    for (var i = 1; i < guideTopics.length; i++) {
+      await tester.tap(find.byKey(const Key('guide-next')));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      tester.widget<Text>(find.byKey(const Key('guide-title'))).data,
+      guideTopics.last.title,
+    );
+    await tester.tap(find.byKey(const Key('guide-next'))); // Done
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('guide')), findsNothing);
+
+    await tester.tap(find.text('Power saving'));
+    await tester.pumpAndSettle();
+    expect(state.gpuPreference, 'low');
+    expect(state.sharedSettings()['gpu'], 'low', reason: 'kept app-wide');
+
+    final account = tester.widget<OutlinedButton>(
+      find.byKey(const Key('setting-account')),
+    );
+    expect(account.onPressed, isNull);
+    expect(find.text(appVersion), findsOneWidget);
+  });
+
+  test('the version shown matches pubspec.yaml', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final match = RegExp(
+      r'^version:\s*([^\s+]+)',
+      multiLine: true,
+    ).firstMatch(pubspec);
+    expect(match?[1], appVersion);
+  });
+
+  testWidgets('keywords: search them, unfold one to its notes in this '
+      'slipbox, open a note or show it in Search', (tester) async {
+    final vault = Vault();
+    final a = vault.capture('Rings and vows #marriage');
+    vault.addKeywords(a.id, ['marriage']);
+    final b = vault.capture('Spare door keys');
+    vault.addKeywords(b.id, ['keys', 'marriage']);
+    final state = AppState(vault)..openSettings();
+    await _pump(tester, state);
+    await tester.tap(find.byKey(const Key('settings-cat-keywords')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Keywords in'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('keyword-summary'))).data,
+      startsWith('2 keywords on 2 notes'),
+    );
+
+    // Search narrows the list; a single match unfolds by itself.
+    await tester.enterText(find.byKey(const Key('keyword-search')), '#marr');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('keyword-row-keys')), findsNothing);
+    expect(find.byKey(Key('keyword-note-${a.id}')), findsOneWidget);
+    expect(find.byKey(Key('keyword-note-${b.id}')), findsOneWidget);
+
+    // Clicking a note opens it and closes Settings.
+    await tester.tap(find.byKey(Key('keyword-note-${b.id}')));
+    await tester.pumpAndSettle();
+    expect(state.settingsOpen, isFalse);
+    expect(state.openNoteId, b.id);
+
+    // The search button runs #keyword in Search.
+    state.openSettings();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-cat-keywords')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('keyword-row-keys')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('keyword-note-${b.id}')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('keyword-search-keys')));
+    await tester.pumpAndSettle();
+    expect(state.section, Section.search);
+    expect(state.searchQuery, '#keys');
   });
 }

@@ -54,7 +54,12 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
   AppState _wire(AppState s) => s
     ..openVaultAt = _openAt
     ..slipboxes = this
-    ..customTitleBar = widget.customTitleBar;
+    ..customTitleBar = widget.customTitleBar
+    // Theme, layout and the like are app-wide, not per slipbox.
+    ..onSharedSettings = switch (widget.config) {
+      final config? => (shared) => config.preferences = shared,
+      null => null,
+    };
 
   static bool _same(String a, String b) =>
       Directory(a).absolute.path.replaceAll(r'\', '/').toLowerCase() ==
@@ -171,7 +176,12 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
     final next =
         _wire(
             AppState(vault, store: store, files: widget.files)
-              ..applySettings(store.loadSettings()),
+              // This slipbox's favourites and recent, with the open
+              // one's theme and layout, so switching changes neither.
+              ..applySettings({
+                ...store.loadSettings(),
+                ..._state.sharedSettings(),
+              }),
           )
           ..exportMarkdown()
           ..exportAi();

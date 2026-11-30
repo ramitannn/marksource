@@ -78,7 +78,7 @@ class GraphPage extends StatelessWidget {
           ),
           segments: const [
             ButtonSegment(value: false, label: Text('Notes')),
-            ButtonSegment(value: true, label: Text('AI vault')),
+            ButtonSegment(value: true, label: Text('AI slipbox')),
           ],
           selected: {ai},
           onSelectionChanged: (v) => state.setGraphShowsAi(v.first),
@@ -92,7 +92,7 @@ class GraphPage extends StatelessWidget {
               PageHeader(
                 title: 'Graph',
                 subtitle:
-                    '${entries.length} AI vault entries, $links links, '
+                    '${entries.length} AI slipbox entries, $links links, '
                     '${state.ai.tagCounts.length} tags.',
                 action: which,
               ),

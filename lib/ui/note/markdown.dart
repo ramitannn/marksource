@@ -15,8 +15,8 @@ import 'package:zettel_app/ui/note/math.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 TextStyle get _mono => TextStyle(
-  fontFamily: 'Consolas',
-  fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono'],
+  fontFamily: TextStyles.mono,
+  fontFamilyFallback: TextStyles.monoFallback,
   fontSize: 14.5,
   color: Palette.text,
 );

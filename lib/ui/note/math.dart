@@ -73,8 +73,8 @@ Widget mathView(
     display ? '\$\$$tex\$\$' : '\$$tex\$',
     style: TextStyle(
       color: quiet ? Palette.faint : Palette.danger,
-      fontFamily: 'Consolas',
-      fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono'],
+      fontFamily: TextStyles.mono,
+      fontFamilyFallback: TextStyles.monoFallback,
       fontSize: 14,
     ),
   );

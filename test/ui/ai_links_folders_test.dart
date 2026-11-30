@@ -157,7 +157,7 @@ void main() {
     expect(find.byKey(Key('ai-backlink-${feature.id}')), findsOneWidget);
   });
 
-  testWidgets('Graph page: switch to the AI vault graph', (tester) async {
+  testWidgets('Graph page: switch to the AI slipbox graph', (tester) async {
     final state = AppState(Vault())..select(Section.graph);
     state.ai.add(kind: AiKind.knowledge, title: 'Keying', hook: 'Keying');
     await _pump(tester, state);
@@ -165,11 +165,11 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('graph-which')),
-        matching: find.text('AI vault'),
+        matching: find.text('AI slipbox'),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('global-ai-graph')), findsOneWidget);
-    expect(find.textContaining('1 AI vault entries'), findsOneWidget);
+    expect(find.textContaining('1 AI slipbox entries'), findsOneWidget);
   });
 }

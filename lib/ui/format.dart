@@ -138,10 +138,45 @@ const _months = [
   'December',
 ];
 
-/// "27 Nov", or "27 Nov 2025" outside the current year.
+/// How dates are written, chosen in Settings > Display. Applied by
+/// `ZettelApp` like the theme. (id, example)
+abstract final class Dates {
+  static String format = defaultFormat;
+
+  static const defaultFormat = 'day-month';
+
+  static const choices = [
+    ('day-month', '27 Nov 2026'),
+    ('month-day', 'Nov 27, 2026'),
+    ('dmy', '27/11/2026'),
+    ('mdy', '11/27/2026'),
+    ('iso', '2026-11-27'),
+  ];
+
+  static bool isValid(String id) => choices.any((c) => c.$1 == id);
+}
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
+/// Numeric styles: the whole date, since "27/11" alone is ambiguous.
+String? _numeric(DateTime d) => switch (Dates.format) {
+  'dmy' => '${_two(d.day)}/${_two(d.month)}/${d.year}',
+  'mdy' => '${_two(d.month)}/${_two(d.day)}/${d.year}',
+  'iso' => '${d.year}-${_two(d.month)}-${_two(d.day)}',
+  _ => null,
+};
+
+/// "27 Nov", or "27 Nov 2025" outside the current year (or in the chosen
+/// date format).
 String shortDate(DateTime d) {
-  final base = '${d.day} ${_months[d.month - 1].substring(0, 3)}';
-  return d.year == DateTime.now().year ? base : '$base ${d.year}';
+  if (_numeric(d) case final n?) return n;
+  final month = _months[d.month - 1].substring(0, 3);
+  final thisYear = d.year == DateTime.now().year;
+  if (Dates.format == 'month-day') {
+    return thisYear ? '$month ${d.day}' : '$month ${d.day}, ${d.year}';
+  }
+  final base = '${d.day} $month';
+  return thisYear ? base : '$base ${d.year}';
 }
 
 /// An inbox note waiting longer than this is flagged: the inbox is a queue
@@ -165,8 +200,14 @@ String waitedFor(DateTime created, [DateTime? now]) {
   return '${days ~/ 365} yr';
 }
 
-/// "27 November 2026".
-String longDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+/// "27 November 2026" (or in the chosen date format).
+String longDate(DateTime d) {
+  if (_numeric(d) case final n?) return n;
+  final month = _months[d.month - 1];
+  return Dates.format == 'month-day'
+      ? '$month ${d.day}, ${d.year}'
+      : '${d.day} $month ${d.year}';
+}
 
 /// Last path segment, for either separator.
 String fileName(String path) => path.split(RegExp(r'[\\/]')).last;

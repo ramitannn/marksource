@@ -98,6 +98,22 @@ void main() {
           await check('${s.name}, note open, sidebar $expanded');
         }
       }
+      // The vertical toolbar takes width from every page; zoomed in, the
+      // layout never drops below the minimum window.
+      state
+        ..setShowRibbon(true)
+        ..setZoom(1.5);
+      for (final s in sections) {
+        state
+          ..closeNote()
+          ..select(s);
+        await check('${s.name}, toolbar shown, zoom 150%');
+        state.open(permanent.id);
+        await check('${s.name}, note open, toolbar shown, zoom 150%');
+      }
+      state
+        ..setShowRibbon(false)
+        ..setZoom(1.0);
 
       // The note pane's own modes, at its narrowest (beside the graph).
       state
@@ -208,8 +224,12 @@ void main() {
         ..closeQuickCapture()
         ..openSettings();
       await check('settings');
-      await tester.tap(find.byKey(const Key('settings-cat-appearance')));
-      await check('settings, appearance (theme tiles)');
+      await tester.tap(find.byKey(const Key('setting-guide')));
+      await check('guide');
+      await tester.tap(find.byTooltip('Close').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-cat-display')));
+      await check('settings, display (theme tiles, fonts, interface)');
       state.setTheme('daylight');
       await check('settings, light theme');
       state
@@ -218,30 +238,6 @@ void main() {
       await check('closed again');
     });
   }
-
-  testWidgets('editor toolbar stays one line when squeezed', (tester) async {
-    tester.view.physicalSize = const Size(900, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final vault = addCalculusSample(Vault());
-    // Every note editor is quiet (slash menu, no toolbar); the AI vault's
-    // entry editor keeps the toolbar, with no Figure or PDF there.
-    final state = AppState(vault)
-      ..select(Section.ai)
-      ..openAiEntry('');
-    await tester.pumpWidget(ZettelApp(state: state));
-    await tester.pumpAndSettle();
-
-    final bold = tester.getRect(find.byTooltip('Bold (Ctrl+B)'));
-    final table = tester.getRect(
-      find.byTooltip('Table (Tab moves between cells)'),
-    );
-    final math = tester.getRect(find.byKey(const Key('insert-math')));
-    expect(math.height, lessThan(48), reason: 'no label split over lines');
-    expect((table.center.dy - bold.center.dy).abs(), lessThan(2));
-    expect((math.center.dy - bold.center.dy).abs(), lessThan(2));
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets('the detector catches a squeezed label like "Figur / e"', (
     tester,

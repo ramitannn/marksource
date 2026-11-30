@@ -8,18 +8,21 @@ import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/claude_skill.dart';
 import 'package:zettel_app/platform/store.dart';
+import 'package:zettel_app/version.dart';
 import 'package:zettel_app/ui/app_shortcuts.dart';
 import 'package:zettel_app/ui/colors.dart';
+import 'package:zettel_app/ui/format.dart';
+import 'package:zettel_app/ui/guide.dart';
 import 'package:zettel_app/ui/pages/ai_vault_page.dart';
 import 'package:zettel_app/ui/slipbox_switcher.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 enum _Category {
   general('General', Icons.tune),
-  appearance('Appearance', Icons.palette_outlined),
+  display('Display', Icons.desktop_windows_outlined),
   keywords('Keywords', Icons.tag),
   files('Files and slipbox', Icons.folder_outlined),
-  ai('AI vault', Icons.auto_awesome),
+  ai('AI slipbox', Icons.auto_awesome),
   hotkeys('Hotkeys', Icons.keyboard_outlined),
   about('About', Icons.info_outline);
 
@@ -28,15 +31,396 @@ enum _Category {
   final IconData icon;
 }
 
+/// A dropdown for one setting: the current choice on a button, the choices
+/// in a menu. With [fontOf], each choice is shown in its own font. Keys:
+/// `<id>` on the button, `<id>-<value>` on each choice.
+class _ChoiceMenu<T> extends StatelessWidget {
+  const _ChoiceMenu({
+    required this.id,
+    required this.value,
+    required this.choices,
+    required this.onPick,
+    this.fontOf,
+  });
+
+  final String id;
+  final T value;
+  final List<(T, String)> choices;
+  final ValueChanged<T> onPick;
+  final String Function(T value)? fontOf;
+
+  TextStyle? _style(T v) {
+    final f = fontOf?.call(v);
+    return f == null || f.isEmpty ? null : TextStyle(fontFamily: f);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current =
+        choices.where((c) => c.$1 == value).firstOrNull ?? (value, '$value');
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 6),
+      builder: (context, controller, _) => OutlinedButton(
+        key: Key(id),
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Palette.text,
+          side: BorderSide(color: Palette.border),
+          padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 170),
+              child: Text(
+                current.$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _style(current.$1),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.arrow_drop_down, size: 20, color: Palette.muted),
+          ],
+        ),
+      ),
+      menuChildren: [
+        for (final (v, label) in choices)
+          MenuItemButton(
+            key: Key('$id-$v'),
+            onPressed: () => onPick(v),
+            trailingIcon: v == value
+                ? Icon(Icons.check, size: 16, color: Palette.text)
+                : null,
+            child: Text(label, style: _style(v)),
+          ),
+      ],
+    );
+  }
+}
+
+/// A stepped slider with its value as a percentage beside it. [onChanged]
+/// applies while dragging; [onChangeEnd] only on release (the thumb and the
+/// label still follow the drag). Keys: `<id>` on the slider, `<id>-value`.
+class _SliderSetting extends StatefulWidget {
+  const _SliderSetting({
+    required this.id,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    this.onChanged,
+    this.onChangeEnd,
+  });
+
+  final String id;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final ValueChanged<double>? onChanged;
+  final ValueChanged<double>? onChangeEnd;
+
+  @override
+  State<_SliderSetting> createState() => _SliderSettingState();
+}
+
+class _SliderSettingState extends State<_SliderSetting> {
+  double? _dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = (_dragging ?? widget.value).clamp(widget.min, widget.max);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 200,
+          child: Slider(
+            key: Key(widget.id),
+            value: v,
+            min: widget.min,
+            max: widget.max,
+            divisions: widget.divisions,
+            onChanged: (x) {
+              setState(() => _dragging = x);
+              widget.onChanged?.call(x);
+            },
+            onChangeEnd: (x) {
+              setState(() => _dragging = null);
+              widget.onChangeEnd?.call(x);
+            },
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            '${(v * 100).round()}%',
+            key: Key('${widget.id}-value'),
+            maxLines: 1,
+            textAlign: TextAlign.right,
+            style: TextStyle(color: Palette.text, fontSize: 13),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Every keyword in the open slipbox: a search box, then one row per
+/// keyword (note count, colour) that unfolds to the notes using it. A note
+/// opens on click (Settings closes); "Search" runs `#keyword` in Search.
+class _KeywordsPanel extends StatefulWidget {
+  const _KeywordsPanel({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_KeywordsPanel> createState() => _KeywordsPanelState();
+}
+
+class _KeywordsPanelState extends State<_KeywordsPanel> {
+  final _query = TextEditingController();
+  final _open = <String>{};
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _openNote(String id) {
+    widget.state
+      ..closeSettings()
+      ..open(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final vault = state.vault;
+    final byKeyword = <String, List<Note>>{};
+    for (final n in vault.notes) {
+      for (final k in n.keywords) {
+        (byKeyword[k] ??= []).add(n);
+      }
+    }
+    final q = Vault.foldForSearch(_query.text.trim().replaceFirst('#', ''));
+    final keywords =
+        byKeyword.keys
+            .where((k) => q.isEmpty || Vault.foldForSearch(k).contains(q))
+            .toList()
+          ..sort();
+    final noteCount = {for (final l in byKeyword.values) ...l}.length;
+
+    Widget noteRow(Note n) {
+      final colour = vault.displayColor(n) ?? Palette.faint;
+      return InkWell(
+        key: Key('keyword-note-${n.id}'),
+        onTap: () => _openNote(n.id),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 6, 8, 6),
+          child: Row(
+            children: [
+              Icon(n.type.icon, size: 15, color: colour),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  n.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Palette.text, fontSize: 13),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                [n.type.noun, if (n.folder != null) n.folder!].join(' - '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyles.meta,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget keywordRow(String k) {
+      final notes = byKeyword[k]!
+        ..sort(
+          (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+        );
+      final unfolded =
+          _open.contains(k) || (q.isNotEmpty && keywords.length == 1);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  key: Key('keyword-row-$k'),
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => setState(
+                    () => _open.contains(k) ? _open.remove(k) : _open.add(k),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          unfolded ? Icons.expand_more : Icons.chevron_right,
+                          size: 18,
+                          color: Palette.muted,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            k,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Palette.text,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          notes.length == 1
+                              ? '1 note'
+                              : '${notes.length} notes',
+                          maxLines: 1,
+                          style: TextStyles.meta,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                key: Key('keyword-search-$k'),
+                tooltip: 'Show in Search (#$k)',
+                onPressed: () => state
+                  ..closeSettings()
+                  ..searchFor('#$k'),
+                icon: const Icon(Icons.search, size: 18),
+              ),
+              ColorMenu(
+                current: vault.keywordColor(k),
+                onPick: (c) => vault.setKeywordColor(k, c),
+                trigger: (toggle) => IconButton(
+                  key: Key('setting-keyword-$k'),
+                  tooltip: 'Colour',
+                  onPressed: toggle,
+                  icon: ColorDot(
+                    color: switch (vault.keywordColor(k)) {
+                      final c? => fromRgb(c),
+                      null => null,
+                    },
+                    size: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (unfolded) ...[for (final n in notes) noteRow(n)],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('keyword-search'),
+          controller: _query,
+          onChanged: (_) => setState(() {}),
+          style: const TextStyle(fontSize: 13),
+          decoration: InputDecoration(
+            hintText: 'Search keywords...',
+            prefixIcon: Icon(Icons.search, size: 16, color: Palette.faint),
+            prefixIconConstraints: const BoxConstraints(minWidth: 32),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              vertical: 9,
+              horizontal: 8,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          byKeyword.isEmpty
+              ? 'No keywords yet. Add them to notes (or type #word in the '
+                    'text); a note takes the colour of its first coloured '
+                    'keyword unless it has its own.'
+              : '${byKeyword.length} keywords on $noteCount notes'
+                    '${q.isEmpty ? '' : ', ${keywords.length} matching'}.',
+          key: const Key('keyword-summary'),
+          style: TextStyles.meta,
+        ),
+        const SizedBox(height: 6),
+        if (byKeyword.isNotEmpty && keywords.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('No keyword matches.', style: TextStyles.body),
+          ),
+        for (var i = 0; i < keywords.length; i++) ...[
+          if (i > 0) Divider(height: 1, color: Palette.border),
+          keywordRow(keywords[i]),
+        ],
+      ],
+    );
+  }
+}
+
+/// A small read-only value on the right of a row (language, version).
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: Palette.border),
+    ),
+    child: Text(text, maxLines: 1, style: TextStyles.meta),
+  );
+}
+
 /// One setting: title and description on the left, its control on the
 /// right. Search matches title and description.
 class _Item {
-  const _Item(this.category, this.title, this.description, this.control);
+  const _Item(
+    this.category,
+    this.title,
+    this.description,
+    this.control, {
+    this.group,
+    this.wide = false,
+  });
 
   final _Category category;
   final String title;
   final String description;
   final Widget control;
+
+  /// A heading inside the category (Display: Theme, Fonts, Interface);
+  /// items with the same group share a card.
+  final String? group;
+
+  /// The control goes under the text at full width (the theme tiles).
+  final bool wide;
 
   bool matches(String q) =>
       Vault.foldForSearch('$title $description').contains(q);
@@ -102,9 +486,7 @@ class _SettingsPageState extends State<SettingsPage> {
   List<_Item> _aiItems() {
     final state = widget.state;
     final store = state.store;
-    final tokens = estimateTokens(
-      buildAiExport(state.ai).files['$aiRoot/INDEX.md']!,
-    );
+    final tokens = state.aiIndexTokens;
     final skillFile = claudeSkillFile();
     return [
       _Item(
@@ -129,7 +511,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _Category.ai,
         'Index size',
         '${state.ai.entries.length} entries, about $tokens tokens each time '
-            'Claude uses the vault (budget $indexTokenBudget). Entries are '
+            'Claude uses the AI slipbox (budget $indexTokenBudget). Entries are '
             'opened only when they fit the question. Entries not checked for '
             '${AiEntry.staleAfter.inDays} days are marked stale.',
         const SizedBox.shrink(),
@@ -312,27 +694,83 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
       _Item(
-        _Category.appearance,
-        'Colour theme',
-        'Four dark themes and a light one. Note, keyword and tag colours '
-            'stay as you set them.',
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final t in AppTheme.all)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: _ThemeTile(
-                  theme: t,
-                  selected: AppTheme.byId(state.themeId) == t,
-                  onTap: () => state.setTheme(t.id),
-                ),
-              ),
-          ],
+        _Category.general,
+        'Guide',
+        'How the method works and how to use the app, from capture to '
+            'permanent notes, in short steps.',
+        OutlinedButton.icon(
+          key: const Key('setting-guide'),
+          onPressed: () => showGuide(context),
+          icon: const Icon(Icons.help_outline, size: 16),
+          label: const Text('Open guide'),
         ),
       ),
       _Item(
-        _Category.appearance,
+        _Category.general,
+        'Graphics processor',
+        'Which GPU Windows gives the app. Power saving prefers the built-in '
+            'one (less battery and heat); Performance prefers a dedicated '
+            'card. Applies the next time Zettel starts.',
+        SegmentedButton<String>(
+          key: const Key('setting-gpu'),
+          showSelectedIcon: false,
+          style: _segment,
+          segments: const [
+            ButtonSegment(value: 'auto', label: Text('Automatic')),
+            ButtonSegment(value: 'low', label: Text('Power saving')),
+            ButtonSegment(value: 'high', label: Text('Performance')),
+          ],
+          selected: {state.gpuPreference},
+          onSelectionChanged: (s) => state.setGpuPreference(s.first),
+        ),
+      ),
+      _Item(
+        _Category.general,
+        'Language',
+        'The interface is in English. Other languages need the interface '
+            'text moved into translation files first; not available yet.',
+        _Badge('English'),
+      ),
+      _Item(
+        _Category.general,
+        'Account',
+        'Sign in to keep slipboxes in step across devices. Not available '
+            'yet: sync is still being designed. Everything stays on this '
+            'computer.',
+        OutlinedButton(
+          key: const Key('setting-account'),
+          onPressed: null,
+          child: const Text('Sign in'),
+        ),
+      ),
+      const _Item(
+        _Category.general,
+        'Version',
+        'Zettel $appVersion, slipbox format ${Vault.formatVersion}.',
+        _Badge(appVersion),
+      ),
+      _Item(
+        _Category.display,
+        'Colour theme',
+        'Eight dark themes and three light ones, the same in every slipbox. '
+            'Note, keyword and tag colours stay as you set them.',
+        Wrap(
+          spacing: 8,
+          runSpacing: 10,
+          children: [
+            for (final t in AppTheme.all)
+              _ThemeTile(
+                theme: t,
+                selected: AppTheme.byId(state.themeId) == t,
+                onTap: () => state.setTheme(t.id),
+              ),
+          ],
+        ),
+        group: 'Theme',
+        wide: true,
+      ),
+      _Item(
+        _Category.display,
         'Accent colour',
         'Used for selection, focus, primary buttons and link reasons. '
             'Theme default follows the theme.',
@@ -351,26 +789,109 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
         ),
+        group: 'Theme',
       ),
       _Item(
-        _Category.appearance,
+        _Category.display,
+        'Interface font',
+        'Menus, lists, buttons and settings.',
+        _ChoiceMenu<String>(
+          id: 'setting-font-interface',
+          value: state.interfaceFont,
+          choices: Fonts.interfaceChoices,
+          fontOf: (f) => f,
+          onPick: (f) => state.setFonts(interface: f),
+        ),
+        group: 'Fonts',
+      ),
+      _Item(
+        _Category.display,
+        'Text font',
+        'What you read and write: notes, the editors and link reasons. A '
+            'serif reads well at length.',
+        _ChoiceMenu<String>(
+          id: 'setting-font-text',
+          value: state.textFont,
+          choices: Fonts.textChoices,
+          fontOf: (f) => f,
+          onPick: (f) => state.setFonts(text: f),
+        ),
+        group: 'Fonts',
+      ),
+      _Item(
+        _Category.display,
+        'Code font',
+        'Code, LaTeX while you type it, and the AI slipbox index line.',
+        _ChoiceMenu<String>(
+          id: 'setting-font-code',
+          value: state.codeFont,
+          choices: Fonts.codeChoices,
+          fontOf: (f) => f,
+          onPick: (f) => state.setFonts(code: f),
+        ),
+        group: 'Fonts',
+      ),
+      _Item(
+        _Category.display,
         'Text size',
         'For reading, editing and promoting notes. The interface keeps its '
-            'size.',
-        SegmentedButton<double>(
-          key: const Key('setting-text-size'),
-          showSelectedIcon: false,
-          style: _segment,
-          segments: [
-            for (final (v, name) in AppState.readingScales)
-              ButtonSegment(value: v, label: Text(name)),
-          ],
-          selected: {state.readingScale},
-          onSelectionChanged: (s) => state.setReadingScale(s.first),
+            'size; Zoom changes everything.',
+        _SliderSetting(
+          id: 'setting-text-size',
+          value: state.readingScale,
+          min: AppState.readingScaleMin,
+          max: AppState.readingScaleMax,
+          divisions: AppState.readingScaleSteps,
+          // Note text only, so it can follow the thumb.
+          onChanged: state.setReadingScale,
         ),
+        group: 'Fonts',
       ),
       _Item(
-        _Category.appearance,
+        _Category.display,
+        'Zoom',
+        'Makes the whole interface larger or smaller. Ctrl+= and Ctrl+- '
+            'step through it, Ctrl+0 resets.',
+        _SliderSetting(
+          id: 'setting-zoom',
+          value: state.zoom,
+          min: AppState.zoomLevels.first,
+          max: AppState.zoomLevels.last,
+          divisions: AppState.zoomLevels.length - 1,
+          // On release: zooming while dragging would rescale the slider
+          // under the pointer.
+          onChangeEnd: state.setZoom,
+        ),
+        group: 'Interface',
+      ),
+      _Item(
+        _Category.display,
+        'Show vertical toolbar',
+        'A strip of actions on the left edge: quick capture, add reference '
+            'note, search, graph, guide and settings.',
+        Switch(
+          key: const Key('setting-ribbon'),
+          value: state.showRibbon,
+          onChanged: state.setShowRibbon,
+        ),
+        group: 'Interface',
+      ),
+      _Item(
+        _Category.display,
+        'Date format',
+        'How dates show in lists, notes and the AI slipbox.',
+        _ChoiceMenu<String>(
+          id: 'setting-date-format',
+          value: Dates.isValid(state.dateFormat)
+              ? state.dateFormat
+              : Dates.defaultFormat,
+          choices: Dates.choices,
+          onPick: state.setDateFormat,
+        ),
+        group: 'Interface',
+      ),
+      _Item(
+        _Category.display,
         'Reset layout',
         'Pane sizes, the folded sidebar, the hidden list and graph filters '
             'are remembered between runs. This puts them back.',
@@ -381,38 +902,16 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: const Icon(Icons.restart_alt, size: 18),
           label: const Text('Reset'),
         ),
+        group: 'Interface',
       ),
-      if (keywordCounts.isEmpty)
-        const _Item(
-          _Category.keywords,
-          'No keywords yet',
-          'Add keywords to notes, then colour them here. A note takes the '
-              'colour of its first coloured keyword unless it has its own.',
-          SizedBox.shrink(),
-        ),
-      for (final k in keywordCounts.keys.toList()..sort())
-        _Item(
-          _Category.keywords,
-          k,
-          keywordCounts[k] == 1 ? '1 note' : '${keywordCounts[k]} notes',
-          ColorMenu(
-            current: vault.keywordColor(k),
-            onPick: (c) => vault.setKeywordColor(k, c),
-            trigger: (toggle) => OutlinedButton.icon(
-              key: Key('setting-keyword-$k'),
-              onPressed: toggle,
-              style: _button,
-              icon: ColorDot(
-                color: switch (vault.keywordColor(k)) {
-                  final c? => fromRgb(c),
-                  null => null,
-                },
-                size: 12,
-              ),
-              label: const Text('Colour'),
-            ),
-          ),
-        ),
+      _Item(
+        _Category.keywords,
+        'Keywords in ${state.vaultName}',
+        'Only this slipbox: each slipbox has its own notes and keywords. '
+            'Search them, open one to see its notes, click a note to open it.',
+        _KeywordsPanel(state: state),
+        wide: true,
+      ),
       _Item(
         _Category.files,
         'Slipbox folder',
@@ -575,10 +1074,24 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final List<Widget> content;
     if (q.isEmpty) {
+      final here = items.where((i) => i.category == _category).toList();
+      // One card per group, in order of first appearance.
+      final groups = <String?>[];
+      for (final i in here) {
+        if (!groups.contains(i.group)) groups.add(i.group);
+      }
       content = [
         Text(_category.label, style: TextStyles.pageTitle),
         const SizedBox(height: 16),
-        _Card(items: items.where((i) => i.category == _category).toList()),
+        for (final g in groups) ...[
+          if (g != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(g, style: TextStyles.groupLabel),
+            ),
+          _Card(items: here.where((i) => i.group == g).toList()),
+          const SizedBox(height: 20),
+        ],
       ];
     } else {
       final hits = items.where((i) => i.matches(q)).toList();
@@ -609,6 +1122,9 @@ class _SettingsPageState extends State<SettingsPage> {
           VerticalDivider(width: 1, thickness: 1, color: Palette.border),
           Expanded(
             child: ListView(
+              // Each category opens at its top, not where the last one
+              // was scrolled to.
+              key: ValueKey(q.isEmpty ? _category : 'search'),
               padding: const EdgeInsets.fromLTRB(32, 28, 32, 40),
               children: [
                 Align(
@@ -731,6 +1247,15 @@ class _Row extends StatelessWidget {
         ],
       ],
     );
+    if (item.wide) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [text, const SizedBox(height: 12), item.control],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: LayoutBuilder(

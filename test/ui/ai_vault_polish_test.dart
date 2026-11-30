@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -137,7 +138,7 @@ void main() {
     await tester.tap(find.byKey(const Key('ai-graph-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ai-graph')), findsOneWidget);
-    expect(find.text('AI vault graph'), findsOneWidget);
+    expect(find.text('AI slipbox graph'), findsOneWidget);
 
     // Opening an entry from the list closes the graph.
     await tester.tap(find.byKey(Key('ai-entry-${keying.id}')));
@@ -176,8 +177,16 @@ void main() {
     // Live by default: Markdown renders, no raw ** on screen.
     expect(find.byKey(const Key('live-editor')), findsOneWidget);
     expect(find.textContaining('**', findRichText: true), findsNothing);
-    expect(find.byKey(const Key('insert-figure')), findsNothing);
-    expect(find.byKey(const Key('insert-math')), findsOneWidget);
+    // Quiet like the note editor: no tabs or toolbar; the "..." menu has
+    // the inserts, without Figure, PDF or Link note.
+    expect(find.byKey(const Key('ai-body-mode')), findsNothing);
+    await tester.tap(find.byKey(const Key('ai-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ai-menu-figure')), findsNothing);
+    expect(find.byKey(const Key('ai-menu-link')), findsNothing);
+    expect(find.byKey(const Key('ai-menu-math')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
 
     expect(
       find.text('Keying: Removing green screens in VFX shots (vfx)'),
@@ -198,5 +207,62 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('body: the placeholder is not text to select; a click on it '
+      'starts typing; the box grows with the page', (tester) async {
+    final state = AppState(Vault())..select(Section.ai);
+    await _pump(tester, state);
+    await tester.tap(find.byKey(const Key('ai-new')));
+    await tester.pumpAndSettle();
+
+    final hint = find.byKey(const Key('live-hint'));
+    expect(hint, findsOneWidget);
+    expect(
+      find.ancestor(of: hint, matching: find.byType(IgnorePointer)),
+      findsWidgets,
+    );
+    // No fixed-height box: the editor sits in the form's own scroll.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('live-editor')),
+        matching: find.byType(ListView),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(hint, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-block-input')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('live-block-input')),
+      'One two three',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3 words'), findsOneWidget);
+  });
+
+  test('token count of a saved entry comes from the cached export', () async {
+    final state = AppState(Vault());
+    final e = state.ai.add(
+      kind: AiKind.knowledge,
+      title: 'Keying',
+      hook: 'Green screens',
+      body: 'Pull a key.',
+    );
+    final file = state.aiEntryFile(e.id);
+    expect(file, contains('# Keying'));
+    expect(identical(state.aiExport, state.aiExport), isTrue);
+    state.ai.update(
+      e.id,
+      kind: e.kind,
+      title: 'Keying',
+      hook: 'Green screens',
+      body: 'Pull a key, then clean the matte.',
+      tags: const [],
+      attachments: const [],
+    );
+    await Future<void>.delayed(Duration.zero); // changes arrive async
+    expect(state.aiEntryFile(e.id), contains('clean the matte'));
   });
 }

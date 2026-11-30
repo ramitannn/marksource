@@ -5,8 +5,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import 'package:zettel_app/core/ai_export.dart';
 import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/inline_tags.dart';
+import 'package:zettel_app/core/markdown_export.dart' show MarkdownExport;
 import 'package:zettel_app/core/note_links.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
@@ -46,6 +48,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     });
     _aiSub = this.ai.changes.listen((_) {
+      _aiExport = null;
       _saveAi();
       notifyListeners();
     });
@@ -104,9 +107,55 @@ class AppState extends ChangeNotifier {
       s.saveAi(ai);
       exportAi();
     } on FileSystemException catch (e) {
-      saveError = 'Could not save the AI vault: ${e.message}';
+      saveError = 'Could not save the AI slipbox: ${e.message}';
     }
   }
+
+  MarkdownExport? _aiExport;
+  DateTime? _aiExportDay;
+
+  /// Everything under `AI/`, built once per AI slipbox change (and per day,
+  /// since staleness depends on the date). Pages read the index and token
+  /// counts from here instead of rebuilding every entry on each frame.
+  MarkdownExport get aiExport {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (_aiExport == null || _aiExportDay != today) {
+      _aiExport = buildAiExport(ai, now: now);
+      _aiExportDay = today;
+      _aiEntryFiles = null;
+    }
+    return _aiExport!;
+  }
+
+  Map<String, String>? _aiEntryFiles;
+
+  /// The exported file of entry [id] (what Claude reads when it opens it),
+  /// or null if it is not in the export.
+  String? aiEntryFile(String id) {
+    final export = aiExport;
+    var byId = _aiEntryFiles;
+    if (byId == null) {
+      // Entry files are matched on their `# title` heading.
+      final idByTitle = <String, String>{};
+      for (final e in ai.entries) {
+        idByTitle.putIfAbsent(e.title, () => e.id);
+      }
+      byId = _aiEntryFiles = {};
+      for (final MapEntry(:key, :value) in export.files.entries) {
+        if (!key.startsWith('$aiRoot/entries/')) continue;
+        final start = value.indexOf('\n# ');
+        if (start < 0) continue;
+        final end = value.indexOf('\n', start + 3);
+        final title = value.substring(start + 3, end < 0 ? null : end);
+        if (idByTitle[title] case final id?) byId.putIfAbsent(id, () => value);
+      }
+    }
+    return byId[id];
+  }
+
+  /// Token estimate of INDEX.md, the part Claude reads up front.
+  int get aiIndexTokens => estimateTokens(aiExport.files['$aiRoot/INDEX.md']!);
 
   /// Rewrites `AI/` (index, entries, inbox README). Runs after every AI
   /// vault change and once at startup.
@@ -114,7 +163,7 @@ class AppState extends ChangeNotifier {
     final s = store;
     if (s == null) return;
     try {
-      s.exportAi(ai);
+      s.exportAi(aiExport);
     } on FileSystemException catch (e) {
       exportWarning = 'The AI folder is not up to date: ${e.message}';
     }
@@ -939,12 +988,11 @@ class AppState extends ChangeNotifier {
   // beside the vault (not inside vault.json).
 
   /// Reading and editing text size, as a scale on the default.
-  static const readingScales = [
-    (0.9, 'Small'),
-    (1.0, 'Default'),
-    (1.15, 'Large'),
-    (1.3, 'Larger'),
-  ];
+  static const readingScaleMin = 0.8;
+  static const readingScaleMax = 1.6;
+
+  /// Slider steps of 5%.
+  static const readingScaleSteps = 16;
   double readingScale = 1.0;
 
   /// Section shown when the app starts.
@@ -974,7 +1022,80 @@ class AppState extends ChangeNotifier {
   }
 
   void setReadingScale(double v) {
-    readingScale = v;
+    final snapped = _round2(v.clamp(readingScaleMin, readingScaleMax));
+    if (snapped == readingScale) return;
+    readingScale = snapped;
+    notifyListeners();
+  }
+
+  /// Two decimals, so slider steps compare equal (0.8 + 0.1 is not 0.9).
+  static double _round2(double v) => (v * 100).round() / 100;
+
+  /// Fonts by family name: interface (empty for the system's), text
+  /// (reading and writing) and code. Choices live in `Fonts` (ui/theme.dart);
+  /// any name is accepted, and a missing font falls back on its own.
+  String interfaceFont = '';
+  String textFont = 'Georgia';
+  String codeFont = 'Consolas';
+
+  void setFonts({String? interface, String? text, String? code}) {
+    interfaceFont = interface ?? interfaceFont;
+    textFont = text ?? textFont;
+    codeFont = code ?? codeFont;
+    notifyListeners();
+  }
+
+  /// Scales the whole interface, like a browser's zoom.
+  /// 80% to 150% in steps of 10%.
+  static final zoomLevels = [for (var i = 8; i <= 15; i++) i / 10];
+  double zoom = 1.0;
+
+  /// The nearest level to [z], so any saved or slider value lands on one.
+  static double nearestZoom(double z) =>
+      zoomLevels.reduce((a, b) => (a - z).abs() <= (b - z).abs() ? a : b);
+
+  void setZoom(double z) {
+    final level = nearestZoom(z);
+    if (level == zoom) return;
+    zoom = level;
+    notifyListeners();
+  }
+
+  /// One zoom step in or out ([step] +1 or -1), for Ctrl+= and Ctrl+-.
+  void stepZoom(int step) {
+    final i = zoomLevels.indexOf(zoom) + step;
+    if (i >= 0 && i < zoomLevels.length) setZoom(zoomLevels[i]);
+  }
+
+  /// A narrow strip of action icons on the left edge (quick capture, add a
+  /// reference note, search, graph, guide), like Obsidian's ribbon.
+  bool showRibbon = false;
+
+  void setShowRibbon(bool on) {
+    showRibbon = on;
+    notifyListeners();
+  }
+
+  /// How dates are written, by id (`Dates.choices` in ui/format.dart).
+  String dateFormat = 'day-month';
+
+  void setDateFormat(String id) {
+    dateFormat = id;
+    notifyListeners();
+  }
+
+  /// Which graphics processor the app asks Windows for: 'auto', 'low'
+  /// (power saving, an integrated GPU) or 'high' (performance, a dedicated
+  /// one). Read by the Windows runner from the app config at start, so a
+  /// change applies after a restart. Rendering always uses the GPU; the
+  /// engine falls back to software by itself when there is none.
+  String gpuPreference = 'auto';
+
+  static const gpuPreferences = ['auto', 'low', 'high'];
+
+  void setGpuPreference(String value) {
+    if (!gpuPreferences.contains(value)) return;
+    gpuPreference = value;
     notifyListeners();
   }
 
@@ -1008,6 +1129,13 @@ class AppState extends ChangeNotifier {
     'graphDepth': graphDepth,
     'graphTypes': [for (final t in graphTypes) t.name],
     'graphShowUnlinked': graphShowUnlinked,
+    'gpu': gpuPreference,
+    'interfaceFont': interfaceFont,
+    'textFont': textFont,
+    'codeFont': codeFont,
+    'zoom': zoom,
+    'showRibbon': showRibbon,
+    'dateFormat': dateFormat,
     'favourites': _favourites,
     'recent': _recent,
   };
@@ -1022,8 +1150,9 @@ class AppState extends ChangeNotifier {
         json[k] is List ? (json[k] as List).whereType<String>().toList() : [];
 
     final scale = number('readingScale');
-    if (scale != null && readingScales.any((r) => r.$1 == scale)) {
-      readingScale = scale;
+    // Out of range means a broken file: keep the default, do not clamp.
+    if (scale != null && scale >= readingScaleMin && scale <= readingScaleMax) {
+      readingScale = _round2(scale);
     }
     startSection =
         startSections
@@ -1057,6 +1186,24 @@ class AppState extends ChangeNotifier {
         );
     }
     graphShowUnlinked = flag('graphShowUnlinked') ?? graphShowUnlinked;
+    if (json['gpu'] case final String g when gpuPreferences.contains(g)) {
+      gpuPreference = g;
+    }
+    String? font(String k) =>
+        json[k] is String && (json[k] as String).length <= 64
+        ? json[k] as String
+        : null;
+    interfaceFont = font('interfaceFont') ?? interfaceFont;
+    final text = font('textFont');
+    if (text != null && text.isNotEmpty) textFont = text;
+    final code = font('codeFont');
+    if (code != null && code.isNotEmpty) codeFont = code;
+    final z = number('zoom');
+    if (z != null) zoom = nearestZoom(z);
+    showRibbon = flag('showRibbon') ?? showRibbon;
+    if (json['dateFormat'] case final String d when d.length <= 32) {
+      dateFormat = d;
+    }
     _favourites
       ..clear()
       ..addAll(strings('favourites').where((id) => vault.byId(id) != null));
@@ -1072,6 +1219,43 @@ class AppState extends ChangeNotifier {
 
   String? _lastSettings;
 
+  /// Settings that are the same in every slipbox: look, layout, start
+  /// screen and graph filters. Only favourites and recent (note ids) belong
+  /// to one slipbox. Kept app-wide through [onSharedSettings].
+  static const sharedSettingKeys = {
+    'readingScale',
+    'startSection',
+    'theme',
+    'accent',
+    'sidebarWidth',
+    'sidebarExpanded',
+    'listWidth',
+    'listVisible',
+    'sourceMode',
+    'graphPaneWidth',
+    'graphDepth',
+    'graphTypes',
+    'graphShowUnlinked',
+    'gpu',
+    'interfaceFont',
+    'textFont',
+    'codeFont',
+    'zoom',
+    'showRibbon',
+    'dateFormat',
+  };
+
+  /// The app-wide part of [settingsToJson].
+  Map<String, Object?> sharedSettings() => {
+    for (final MapEntry(:key, :value) in settingsToJson().entries)
+      if (sharedSettingKeys.contains(key)) key: value,
+  };
+
+  /// Called when an app-wide setting changes, to store it outside the
+  /// slipbox (the app config). Null in tests and the demo.
+  void Function(Map<String, Object?> shared)? onSharedSettings;
+  String? _lastShared;
+
   /// Every change notifies; settings are written only when they differ from
   /// the last write, and not mid-drag (the drag's end writes once).
   @override
@@ -1081,8 +1265,22 @@ class AppState extends ChangeNotifier {
   }
 
   void _saveSettings() {
+    if (resizing) return;
+    final write = onSharedSettings;
+    if (write != null) {
+      final shared = sharedSettings();
+      final text = jsonEncode(shared);
+      if (text != _lastShared) {
+        _lastShared = text;
+        try {
+          write(shared);
+        } on FileSystemException {
+          _lastShared = null; // the next change tries again
+        }
+      }
+    }
     final s = store;
-    if (s == null || resizing) return;
+    if (s == null) return;
     final text = jsonEncode(settingsToJson());
     if (text == _lastSettings) return;
     try {

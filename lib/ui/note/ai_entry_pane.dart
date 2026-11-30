@@ -10,9 +10,7 @@ import 'package:zettel_app/core/vault.dart' show VaultRuleError;
 import 'package:zettel_app/ui/ai_look.dart';
 import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/note/editor_assist.dart';
-import 'package:zettel_app/ui/note/live_editor.dart';
-import 'package:zettel_app/ui/note/markdown_tools.dart';
+import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/folder_dialogs.dart';
 
@@ -70,10 +68,9 @@ class _AiEntryPaneState extends State<AiEntryPane> {
   /// Existing entries move straight away, like notes.
   String? _newFolder;
 
-  /// Body editing: Live (formatted as you type) or Source.
-  bool _source = false;
-  final _live = GlobalKey<LiveMarkdownEditorState>();
-  final _bodyFocus = FocusNode();
+  /// The body editor: quiet, like the note editor (`/`, the selection
+  /// bubble, and the "..." menu for inserts and Source).
+  final _writer = GlobalKey<MarkdownWriterState>();
 
   // The index card's border lights up while either field has focus.
   late final _titleFocus = FocusNode()..addListener(_refresh);
@@ -85,27 +82,29 @@ class _AiEntryPaneState extends State<AiEntryPane> {
 
   bool get _isNew => widget.entry == null;
 
-  /// Where toolbar buttons act: the paragraph being edited in Live, the
-  /// whole body in Source.
-  EditTarget _target() {
-    final live = _live.currentState;
-    if (!_source && live != null) return live.target();
-    return (controller: _body, focus: _bodyFocus);
-  }
+  static final _space = RegExp(r'\s+');
 
   @override
   void initState() {
     super.initState();
     widget.state.registerDraft(this, _dirty);
-    for (final c in [_title, _hook, _body]) {
+    for (final c in [_title, _hook]) {
       c.addListener(_changed);
     }
+    _body.addListener(_bodyChanged);
   }
 
   void _changed() {
     widget.state.draftEdited();
-    // Word count and preview follow the text, from either editor.
+    // The index line and the hook counter follow the text.
     setState(() => _saved = null);
+  }
+
+  /// Body keystrokes rebuild only the word count (a [ListenableBuilder]),
+  /// not the whole form.
+  void _bodyChanged() {
+    widget.state.draftEdited();
+    if (_saved != null) setState(() => _saved = null);
   }
 
   bool _dirty() {
@@ -136,7 +135,6 @@ class _AiEntryPaneState extends State<AiEntryPane> {
     for (final c in [_title, _hook, _body, _tagInput]) {
       c.dispose();
     }
-    _bodyFocus.dispose();
     _titleFocus.dispose();
     _hookFocus.dispose();
     for (final f in _files) {
@@ -302,35 +300,23 @@ class _AiEntryPaneState extends State<AiEntryPane> {
     }
   }
 
-  int? _tokens(AiEntry e) {
-    final files = buildAiExport(widget.state.ai).files;
-    for (final MapEntry(:key, :value) in files.entries) {
-      if (key.startsWith('$aiRoot/entries/') &&
-          value.contains('\n# ${e.title}\n')) {
-        return estimateTokens(value);
-      }
-    }
-    return null;
-  }
+  /// What opening the saved entry costs, from the export built once per
+  /// change (not per keystroke).
+  int? _tokens(AiEntry e) => switch (widget.state.aiEntryFile(e.id)) {
+    final file? => estimateTokens(file),
+    null => null,
+  };
 
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
     final ai = state.ai;
     final e = widget.entry;
-    final words = _body.text.trim().isEmpty
-        ? 0
-        : _body.text.trim().split(RegExp(r'\s+')).length;
     final hookLength = _hook.text.trim().length;
     final advice = AiVault.hookAdvice(_hook.text);
     final tokens = e == null ? null : _tokens(e);
     final canSplit =
         e != null && AiVault.sectionsOf(e.body).sections.length >= 2;
-
-    const bodyFieldDecoration = InputDecoration(
-      hintText: 'Markdown source.',
-      contentPadding: EdgeInsets.all(16),
-    );
 
     // The index card: everything Claude reads before opening the entry,
     // with the resulting index line attached under "when to use".
@@ -345,53 +331,70 @@ class _AiEntryPaneState extends State<AiEntryPane> {
       isDense: true,
       contentPadding: EdgeInsets.symmetric(vertical: 13),
     );
-    Widget row(String label, Widget child, {Widget? trailing}) => Padding(
+    Widget row(
+      String label,
+      Widget field, {
+      Widget? trailing,
+      Widget? footer,
+    }) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 92,
-            child: Text(label, maxLines: 1, style: TextStyles.meta),
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: SizedBox(
+              width: 92,
+              child: Text(label, maxLines: 1, style: TextStyles.meta),
+            ),
           ),
-          Expanded(child: child),
-          ?trailing,
+          Expanded(
+            child: footer == null
+                ? field
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [field, footer],
+                  ),
+          ),
+          if (trailing != null)
+            Padding(padding: const EdgeInsets.only(top: 15), child: trailing),
         ],
       ),
+    );
+
+    final pills = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        _AiFolderMenu(
+          ai: ai,
+          folder: e?.folder ?? _newFolder,
+          onPick: (f) => e == null
+              ? setState(() => _newFolder = f)
+              : ai.moveToFolder(e.id, f),
+        ),
+        _KindMenu(kind: _kind, onPick: _setKind),
+      ],
+    );
+    final tags = _TagChips(
+      ai: ai,
+      tags: _tags,
+      input: _tagInput,
+      onAdd: _addTags,
+      onRemove: (t) => _edited(() => _tags.remove(t)),
+      onFilter: state.filterAiTag,
     );
 
     final card = Column(
       key: const Key('ai-index-card'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The pills drop under the label when the pane is too narrow for
-        // both on one line.
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            Text(
-              'What Claude reads first',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyles.groupLabel,
-            ),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _AiFolderMenu(
-                  ai: ai,
-                  folder: e?.folder ?? _newFolder,
-                  onPick: (f) => e == null
-                      ? setState(() => _newFolder = f)
-                      : ai.moveToFolder(e.id, f),
-                ),
-                _KindMenu(kind: _kind, onPick: _setKind),
-              ],
-            ),
-          ],
+        Text(
+          'What Claude reads first',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyles.groupLabel,
         ),
         const SizedBox(height: 8),
         AnimatedContainer(
@@ -416,7 +419,6 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   controller: _title,
                   focusNode: _titleFocus,
                   autofocus: _isNew,
-                  onChanged: (_) => setState(() {}),
                   style: TextStyle(
                     color: Palette.text,
                     fontSize: 15,
@@ -433,10 +435,11 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   controller: _hook,
                   focusNode: _hookFocus,
                   maxLength: AiVault.hookMax,
-                  onChanged: (_) => setState(() {}),
                   style: TextStyle(color: Palette.text, fontSize: 14),
                   decoration: plain.copyWith(
-                    hintText: 'e.g. Questions about keying in VFX shots',
+                    hintText:
+                        'The situation to open it for, e.g. "Working on the '
+                        'Zettel Flutter app"',
                   ),
                   buildCounter: (
                     _, {
@@ -444,6 +447,15 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                     required isFocused,
                     maxLength,
                   }) => null,
+                ),
+                footer: _IndexLine(
+                  title: _title.text.trim(),
+                  hook: _hook.text.trim(),
+                  tags: _tags,
+                  attachments: [
+                    for (final f in _files) f.type.label.toLowerCase(),
+                  ],
+                  advice: advice,
                 ),
                 trailing: Text(
                   '$hookLength/${AiVault.hookMax}',
@@ -455,96 +467,69 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   ),
                 ),
               ),
-              Divider(height: 1, color: Palette.border),
-              _IndexStrip(
-                title: _title.text.trim(),
-                hook: _hook.text.trim(),
-                tags: _tags,
-                attachments: [
-                  for (final f in _files) f.type.label.toLowerCase(),
-                ],
-                advice: advice,
-              ),
             ],
           ),
         ),
         const SizedBox(height: 10),
-        _TagChips(
-          ai: ai,
-          tags: _tags,
-          input: _tagInput,
-          onAdd: _addTags,
-          onRemove: (t) => _edited(() => _tags.remove(t)),
-          onFilter: state.filterAiTag,
+        // Tags, then where the entry goes and what it is, on one line; the
+        // pills move under the tags when the pane is narrow.
+        LayoutBuilder(
+          builder: (context, c) => c.maxWidth < 520
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [tags, const SizedBox(height: 8), pills],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: tags),
+                    const SizedBox(width: 8),
+                    // A long folder name wraps instead of overflowing.
+                    Flexible(child: pills),
+                  ],
+                ),
         ),
       ],
     );
 
-    final long = words > AiEntry.wordBudget;
-    final cost = tokens ?? estimateTokens(_body.text);
-    // `/` and the bubble, as in the notes; no files or note links here.
-    final assist = MarkdownActions(
-      state: state,
-      target: _target,
-      onError: (m) => setState(() => _error = m),
-    );
-    final commands = markdownSlashCommands(
-      context,
-      assist,
-      files: false,
-      links: false,
-    );
-    final bubble = markdownSelectionActions(context, assist, links: false);
-    final bodyHeader = Wrap(
-      spacing: 10,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final bodyHeader = Row(
       children: [
         Text('Body', style: TextStyles.groupLabel),
-        SegmentedButton<bool>(
-          key: const Key('ai-body-mode'),
-          showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: 12),
-            selectedBackgroundColor: Palette.selected,
-            selectedForegroundColor: Palette.text,
-            foregroundColor: Palette.muted,
-            side: BorderSide(color: Palette.border),
-          ),
-          segments: const [
-            ButtonSegment(
-              value: false,
-              label: Text('Live'),
-              tooltip: 'Formatted as you type',
-            ),
-            ButtonSegment(
-              value: true,
-              label: Text('Source'),
-              tooltip: 'Plain Markdown',
-            ),
-          ],
-          selected: {_source},
-          onSelectionChanged: (v) => setState(() => _source = v.first),
-        ),
-        Tooltip(
-          message: long
-              ? 'Claude reads the whole body each time it opens the entry. '
-                    '${canSplit ? 'Split by headings (below) or move' : 'Split it at "## " headings or move'} '
-                    'detail into an attachment summary.'
-              : 'Opened only when the index line fits the question.',
-          child: Text(
-            '$words words, about $cost tokens when opened',
-            key: const Key('ai-words'),
-            maxLines: 1,
-            style: TextStyle(
-              color: long
-                  ? tokenColor(cost < 1001 ? 1001 : cost)
-                  : Palette.faint,
-              fontSize: 12,
-            ),
+        const SizedBox(width: 10),
+        // The only part of the form that follows each body keystroke.
+        Expanded(
+          child: ListenableBuilder(
+            listenable: _body,
+            builder: (context, _) {
+              final text = _body.text.trim();
+              final words = text.isEmpty ? 0 : text.split(_space).length;
+              final cost = tokens ?? estimateTokens(_body.text);
+              // Faint until opening it gets expensive, then the same amber
+              // and red as the index budget.
+              final long = cost > 1000 || words > AiEntry.wordBudget;
+              return Tooltip(
+                message: long
+                    ? 'Claude reads the whole body each time it opens the '
+                          'entry. ${canSplit ? 'Split by headings (below) or move' : 'Split it at "## " headings or move'} '
+                          'detail into an attachment summary.'
+                    : 'Opened only when the index line fits the question.',
+                child: Text(
+                  '$words words, about $cost tokens when opened',
+                  key: const Key('ai-words'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: long
+                        ? tokenColor(cost < 1001 ? 1001 : cost)
+                        : Palette.faint,
+                    fontSize: 12,
+                  ),
+                ),
+              );
+            },
           ),
         ),
+        WriterMenu(writer: _writer, prefix: 'ai', files: false, links: false),
       ],
     );
 
@@ -587,44 +572,21 @@ class _AiEntryPaneState extends State<AiEntryPane> {
         const SizedBox(height: 20),
         bodyHeader,
         const SizedBox(height: 6),
-        MarkdownToolbar(
+        // Grows with its text; the form scrolls as one page.
+        MarkdownWriter(
+          key: _writer,
           state: state,
-          target: _target,
-          showFiles: false,
+          controller: _body,
+          sourceKey: const Key('ai-body'),
+          quiet: true,
+          files: false,
+          links: false,
+          tags: false,
+          hint:
+              'What Claude should know. Short is cheaper: one idea per '
+              'entry. Type / for headings, lists, tables and math.',
           onError: (m) => setState(() => _error = m),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 380,
-          child: _source
-              ? EditorAssist(
-                  controller: _body,
-                  focus: _bodyFocus,
-                  commands: commands,
-                  actions: bubble,
-                  child: TextField(
-                    key: const Key('ai-body'),
-                    controller: _body,
-                    focusNode: _bodyFocus,
-                    expands: true,
-                    maxLines: null,
-                    minLines: null,
-                    textAlignVertical: TextAlignVertical.top,
-                    onChanged: (_) => setState(() {}),
-                    style: TextStyles.reading.copyWith(fontSize: 15),
-                    decoration: bodyFieldDecoration,
-                  ),
-                )
-              : LiveMarkdownEditor(
-                  key: _live,
-                  state: state,
-                  controller: _body,
-                  commands: commands,
-                  selectionActions: bubble,
-                  hint:
-                      'What Claude should know. Short is cheaper: one idea '
-                      'per entry. # heading, - list, \$ math.',
-                ),
+          onSourceChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 18),
         Row(
@@ -693,7 +655,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
               FilledButton(
                 key: const Key('ai-save'),
                 onPressed: _save,
-                child: Text(_isNew ? 'Add to vault' : 'Save'),
+                child: Text(_isNew ? 'Add to AI slipbox' : 'Save'),
               ),
               Text('Ctrl+S', style: TextStyles.meta),
               if (e != null) ...[
@@ -1004,7 +966,7 @@ class AiEmptyPane extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Connect Claude Code in Settings > AI vault, then ask '
+              'Connect Claude Code in Settings > AI slipbox, then ask '
               '/zettel-vault followed by your question.',
               style: TextStyles.meta,
             ),
@@ -1015,11 +977,11 @@ class AiEmptyPane extends StatelessWidget {
   );
 }
 
-/// The index line as the last row of the index card, tinted so it reads
-/// as the result of the rows above. Amber, with the reason, when the line
-/// will not help Claude decide.
-class _IndexStrip extends StatelessWidget {
-  const _IndexStrip({
+/// The line Claude sees in INDEX.md, as a quiet footer under "when to
+/// use". When the hook will not help Claude decide, one amber line says
+/// why (shown only then).
+class _IndexLine extends StatelessWidget {
+  const _IndexLine({
     required this.title,
     required this.hook,
     required this.tags,
@@ -1033,8 +995,6 @@ class _IndexStrip extends StatelessWidget {
   final List<String> attachments;
   final String? advice;
 
-  static Color get _amber => Palette.warning;
-
   @override
   Widget build(BuildContext context) {
     final extras = [
@@ -1044,68 +1004,42 @@ class _IndexStrip extends StatelessWidget {
     final line =
         '${title.isEmpty ? '(title)' : title}: ${hook.isEmpty ? '(when to use)' : hook}'
         '${extras.isEmpty ? '' : ' (${extras.join('; ')})'}';
-    final weak = advice != null;
-    return Container(
+    final tip = advice;
+    return Padding(
       key: const Key('ai-index-preview'),
-      color: (weak ? _amber : Palette.accent).withValues(alpha: 0.07),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 92,
-            child: Tooltip(
-              message: 'The line Claude sees in INDEX.md',
-              child: Text('Index line', maxLines: 1, style: TextStyles.meta),
+          Tooltip(
+            message: 'The line Claude sees in INDEX.md',
+            child: Text(
+              line,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: TextStyles.mono,
+                fontFamilyFallback: TextStyles.monoFallback,
+                fontSize: 11.5,
+                height: 1.4,
+                color: Palette.faint,
+              ),
             ),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  line,
-                  style: TextStyle(
-                    fontFamily: 'Consolas',
-                    fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono'],
-                    fontSize: 12.5,
-                    height: 1.4,
-                    color: Palette.text,
-                  ),
-                ),
-                if (weak) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.only(top: 1),
-                        child: Icon(
-                          Icons.lightbulb_outline,
-                          size: 14,
-                          color: _amber,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          advice!,
-                          style: TextStyle(color: _amber, fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
+          if (tip != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              tip,
+              key: const Key('ai-hook-advice'),
+              style: TextStyle(color: Palette.warning, fontSize: 12),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// Kind as one small menu instead of five chips.
 class _KindMenu extends StatelessWidget {
   const _KindMenu({required this.kind, required this.onPick});
 

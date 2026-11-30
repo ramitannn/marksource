@@ -33,6 +33,9 @@ class MarkdownWriter extends StatefulWidget {
     this.onError,
     this.quiet = false,
     this.onSourceChanged,
+    this.files = true,
+    this.links = true,
+    this.tags = true,
   });
 
   final AppState state;
@@ -63,6 +66,17 @@ class MarkdownWriter extends StatefulWidget {
 
   /// Called after Live/Source switches, so the owner's menu can follow.
   final ValueChanged<bool>? onSourceChanged;
+
+  /// Figure and PDF inserts (false in the AI slipbox, where files go in
+  /// Attachments with a summary).
+  final bool files;
+
+  /// Link note insert (false where there are no notes to link, the AI
+  /// slipbox).
+  final bool links;
+
+  /// `#word` coloured as a keyword while typing (false where it is not one).
+  final bool tags;
 
   @override
   State<MarkdownWriter> createState() => MarkdownWriterState();
@@ -215,6 +229,17 @@ class MarkdownWriterState extends State<MarkdownWriter> {
     );
   }
 
+  List<SlashCommand> _commands(BuildContext context, MarkdownActions a) =>
+      markdownSlashCommands(
+        context,
+        a,
+        files: widget.files,
+        links: widget.links,
+      );
+
+  List<SelectionAction> _bubble(BuildContext context, MarkdownActions a) =>
+      markdownSelectionActions(context, a, links: widget.links);
+
   Widget _liveArea(BuildContext context) {
     final a = actions;
     if (!widget.quiet) {
@@ -224,8 +249,8 @@ class MarkdownWriterState extends State<MarkdownWriter> {
         state: widget.state,
         controller: widget.controller,
         hint: widget.hint,
-        commands: markdownSlashCommands(context, a),
-        selectionActions: markdownSelectionActions(context, a),
+        commands: _commands(context, a),
+        selectionActions: _bubble(context, a),
       );
     }
     return LiveMarkdownEditor(
@@ -234,10 +259,10 @@ class MarkdownWriterState extends State<MarkdownWriter> {
       controller: widget.controller,
       hint: widget.hint,
       grow: true,
-      tags: true,
+      tags: widget.tags,
       autofocus: widget.autofocus,
-      commands: markdownSlashCommands(context, a),
-      selectionActions: markdownSelectionActions(context, a),
+      commands: _commands(context, a),
+      selectionActions: _bubble(context, a),
     );
   }
 
@@ -247,8 +272,8 @@ class MarkdownWriterState extends State<MarkdownWriter> {
       return EditorAssist(
         controller: widget.controller,
         focus: _sourceFocus,
-        commands: markdownSlashCommands(context, a),
-        actions: markdownSelectionActions(context, a),
+        commands: _commands(context, a),
+        actions: _bubble(context, a),
         child: TextField(
           key: widget.sourceKey,
           controller: widget.controller,
@@ -270,8 +295,8 @@ class MarkdownWriterState extends State<MarkdownWriter> {
     return EditorAssist(
       controller: widget.controller,
       focus: _sourceFocus,
-      commands: markdownSlashCommands(context, a),
-      actions: markdownSelectionActions(context, a),
+      commands: _commands(context, a),
+      actions: _bubble(context, a),
       child: TextField(
         key: widget.sourceKey,
         controller: widget.controller,
@@ -302,10 +327,22 @@ class MarkdownWriterState extends State<MarkdownWriter> {
 /// `<prefix>-source-toggle`. The owner rebuilds it on
 /// [MarkdownWriter.onSourceChanged] so the label follows Ctrl+/.
 class WriterMenu extends StatefulWidget {
-  const WriterMenu({super.key, required this.writer, required this.prefix});
+  const WriterMenu({
+    super.key,
+    required this.writer,
+    required this.prefix,
+    this.files = true,
+    this.links = true,
+  });
 
   final GlobalKey<MarkdownWriterState> writer;
   final String prefix;
+
+  /// Show Figure and PDF; match [MarkdownWriter.files].
+  final bool files;
+
+  /// Show Link note; match [MarkdownWriter.links].
+  final bool links;
 
   @override
   State<WriterMenu> createState() => _WriterMenuState();
@@ -346,27 +383,30 @@ class _WriterMenuState extends State<WriterMenu> {
         icon: const Icon(Icons.more_horiz, size: 20),
       ),
       menuChildren: [
-        insert(
-          'figure',
-          Icons.image_outlined,
-          'Figure',
-          '/figure',
-          (a) => a.figure(context),
-        ),
-        insert(
-          'pdf',
-          Icons.picture_as_pdf_outlined,
-          'PDF',
-          '/pdf',
-          (a) => a.pdf(),
-        ),
-        insert(
-          'link',
-          Icons.link,
-          'Link note',
-          '/link',
-          (a) => a.noteLink(context),
-        ),
+        if (widget.files)
+          insert(
+            'figure',
+            Icons.image_outlined,
+            'Figure',
+            '/figure',
+            (a) => a.figure(context),
+          ),
+        if (widget.files)
+          insert(
+            'pdf',
+            Icons.picture_as_pdf_outlined,
+            'PDF',
+            '/pdf',
+            (a) => a.pdf(),
+          ),
+        if (widget.links)
+          insert(
+            'link',
+            Icons.link,
+            'Link note',
+            '/link',
+            (a) => a.noteLink(context),
+          ),
         insert(
           'math',
           Icons.functions,

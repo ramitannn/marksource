@@ -34,7 +34,7 @@ bool _isAbsolute(String path) =>
     path.startsWith(r'\\') ||
     RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
 
-const indexHeader = '''# AI vault index
+const indexHeader = '''# AI slipbox index
 
 How to use this vault: read only this index first. Open an entry when its
 line matches the task; entries are short and may link to related entries
@@ -218,10 +218,10 @@ String buildClaudeSkill(String aiFolder) {
   final f = aiFolder.replaceAll(r'\', '/');
   return '''---
 name: zettel-vault
-description: Look up the user's AI vault (their curated knowledge, rules, projects and references) when they ask what they know or saved about a topic, or call /zettel-vault.
+description: Look up the user's AI slipbox (their curated knowledge, rules, projects and references) when they ask what they know or saved about a topic, or call /zettel-vault.
 ---
 
-# Zettel AI vault
+# Zettel AI slipbox
 
 The vault is at `$f`.
 

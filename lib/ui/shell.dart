@@ -19,6 +19,7 @@ import 'package:zettel_app/ui/pages/search_page.dart';
 import 'package:zettel_app/ui/quick_capture.dart';
 import 'package:zettel_app/ui/pages/settings_page.dart';
 import 'package:zettel_app/ui/pdf_reader.dart';
+import 'package:zettel_app/ui/ribbon.dart';
 import 'package:zettel_app/ui/sidebar.dart';
 import 'package:zettel_app/ui/title_bar.dart';
 import 'package:zettel_app/ui/widgets/resize_handle.dart';
@@ -91,179 +92,196 @@ class Shell extends StatelessWidget {
               children: [
                 if (state.customTitleBar) TitleBar(state: state),
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final sideW = state.sidebarExpanded
-                          ? state.sidebarWidth
-                          : Sidebar.collapsedWidth;
-                      // Keep at least this much for the note pane.
-                      const notePaneMin = 380.0;
-                      final maxList = math.max(
-                        AppState.listWidthMin,
-                        constraints.maxWidth - sideW - notePaneMin,
-                      );
-                      final listW = math.min(state.listWidth, maxList);
-                      // Beside the graph: keep at least this much for the graph.
-                      const graphMin = 360.0;
-                      final maxGraphPane = math.max(
-                        AppState.graphPaneWidthMin,
-                        constraints.maxWidth - sideW - graphMin,
-                      );
-                      final graphPaneW = math.min(
-                        state.graphPaneWidth,
-                        maxGraphPane,
-                      );
-                      final graphPaneOpen = graphMode && note != null;
-                      final divider = VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: Palette.border,
-                      );
+                  // The vertical toolbar, when shown, sits outside the
+                  // layout below, so its pane offsets are unchanged.
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (state.showRibbon) Ribbon(state: state),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final sideW = state.sidebarExpanded
+                                ? state.sidebarWidth
+                                : Sidebar.collapsedWidth;
+                            // Keep at least this much for the note pane.
+                            const notePaneMin = 380.0;
+                            final maxList = math.max(
+                              AppState.listWidthMin,
+                              constraints.maxWidth - sideW - notePaneMin,
+                            );
+                            final listW = math.min(state.listWidth, maxList);
+                            // Beside the graph: keep at least this much for the graph.
+                            const graphMin = 360.0;
+                            final maxGraphPane = math.max(
+                              AppState.graphPaneWidthMin,
+                              constraints.maxWidth - sideW - graphMin,
+                            );
+                            final graphPaneW = math.min(
+                              state.graphPaneWidth,
+                              maxGraphPane,
+                            );
+                            final graphPaneOpen = graphMode && note != null;
+                            final divider = VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              color: Palette.border,
+                            );
 
-                      final row = Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Sidebar(state: state),
-                          if (graphMode) ...[
-                            Expanded(child: page),
-                            if (graphPaneOpen) ...[
-                              divider,
-                              SizedBox(width: graphPaneW, child: notePane),
-                            ],
-                          ] else if (showPane) ...[
-                            if (showList) ...[
-                              SizedBox(width: listW, child: page),
-                              divider,
-                            ],
-                            Expanded(child: notePane),
-                          ] else
-                            Expanded(child: page),
-                        ],
-                      );
+                            final row = Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Sidebar(state: state),
+                                if (graphMode) ...[
+                                  Expanded(child: page),
+                                  if (graphPaneOpen) ...[
+                                    divider,
+                                    SizedBox(
+                                      width: graphPaneW,
+                                      child: notePane,
+                                    ),
+                                  ],
+                                ] else if (showPane) ...[
+                                  if (showList) ...[
+                                    SizedBox(width: listW, child: page),
+                                    divider,
+                                  ],
+                                  Expanded(child: notePane),
+                                ] else
+                                  Expanded(child: page),
+                              ],
+                            );
 
-                      // Handles sit over the seams so they take no layout space.
-                      return Stack(
-                        children: [
-                          Positioned.fill(child: row),
-                          // Present when collapsed too: drag the icon strip
-                          // wider to open it.
-                          Positioned(
-                            left: sideW - 4,
-                            top: 0,
-                            bottom: 0,
-                            width: 8,
-                            child: ResizeHandle(
-                              key: const Key('resize-sidebar'),
-                              onDrag: state.resizeSidebar,
-                              onStart: () =>
-                                  state.startSidebarDrag(currentWidth: sideW),
-                              onEnd: () => state.setResizing(false),
-                              onReset: state.resetSidebarWidth,
-                            ),
-                          ),
-                          if (showPane && showList)
-                            Positioned(
-                              left: sideW + listW - 4,
-                              top: 0,
-                              bottom: 0,
-                              width: 8,
-                              child: ResizeHandle(
-                                key: const Key('resize-list'),
-                                onDrag: (dx) =>
-                                    state.resizeList(dx, max: maxList),
-                                onStart: () => state.setResizing(true),
-                                onEnd: () => state.setResizing(false),
-                                onReset: state.resetListWidth,
-                              ),
-                            ),
-                          if (graphPaneOpen)
-                            Positioned(
-                              left: constraints.maxWidth - graphPaneW - 4,
-                              top: 0,
-                              bottom: 0,
-                              width: 8,
-                              child: ResizeHandle(
-                                key: const Key('resize-graph-pane'),
-                                onDrag: (dx) => state.resizeGraphPane(
-                                  dx,
-                                  max: maxGraphPane,
+                            // Handles sit over the seams so they take no layout space.
+                            return Stack(
+                              children: [
+                                Positioned.fill(child: row),
+                                // Present when collapsed too: drag the icon strip
+                                // wider to open it.
+                                Positioned(
+                                  left: sideW - 4,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: 8,
+                                  child: ResizeHandle(
+                                    key: const Key('resize-sidebar'),
+                                    onDrag: state.resizeSidebar,
+                                    onStart: () => state.startSidebarDrag(
+                                      currentWidth: sideW,
+                                    ),
+                                    onEnd: () => state.setResizing(false),
+                                    onReset: state.resetSidebarWidth,
+                                  ),
                                 ),
-                                onStart: () => state.setResizing(true),
-                                onEnd: () => state.setResizing(false),
-                                onReset: state.resetGraphPaneWidth,
-                              ),
-                            ),
-                          // The PDF reader covers everything right of the
-                          // sidebar, so the sidebar still navigates.
-                          if (state.openPdfPath != null)
-                            Positioned(
-                              left: sideW,
-                              top: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: PdfReader(
-                                key: ValueKey(state.openPdfPath),
-                                state: state,
-                                path: state.openPdfPath!,
-                              ),
-                            ),
-                          if (state.saveError != null ||
-                              state.exportWarning != null ||
-                              state.notice != null)
-                            Positioned(
-                              left: sideW + 16,
-                              right: 16,
-                              bottom: 16,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (state.saveError != null)
-                                    _SaveErrorBanner(message: state.saveError!),
-                                  if (state.exportWarning != null)
-                                    _NoticeBanner(
-                                      key: const Key('export-warning'),
-                                      message: state.exportWarning!,
+                                if (showPane && showList)
+                                  Positioned(
+                                    left: sideW + listW - 4,
+                                    top: 0,
+                                    bottom: 0,
+                                    width: 8,
+                                    child: ResizeHandle(
+                                      key: const Key('resize-list'),
+                                      onDrag: (dx) =>
+                                          state.resizeList(dx, max: maxList),
+                                      onStart: () => state.setResizing(true),
+                                      onEnd: () => state.setResizing(false),
+                                      onReset: state.resetListWidth,
                                     ),
-                                  if (state.notice != null)
-                                    _NoticeBanner(
-                                      key: const Key('notice'),
-                                      message: state.notice!,
-                                      onClose: state.dismissNotice,
+                                  ),
+                                if (graphPaneOpen)
+                                  Positioned(
+                                    left: constraints.maxWidth - graphPaneW - 4,
+                                    top: 0,
+                                    bottom: 0,
+                                    width: 8,
+                                    child: ResizeHandle(
+                                      key: const Key('resize-graph-pane'),
+                                      onDrag: (dx) => state.resizeGraphPane(
+                                        dx,
+                                        max: maxGraphPane,
+                                      ),
+                                      onStart: () => state.setResizing(true),
+                                      onEnd: () => state.setResizing(false),
+                                      onReset: state.resetGraphPaneWidth,
                                     ),
+                                  ),
+                                // The PDF reader covers everything right of the
+                                // sidebar, so the sidebar still navigates.
+                                if (state.openPdfPath != null)
+                                  Positioned(
+                                    left: sideW,
+                                    top: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: PdfReader(
+                                      key: ValueKey(state.openPdfPath),
+                                      state: state,
+                                      path: state.openPdfPath!,
+                                    ),
+                                  ),
+                                if (state.saveError != null ||
+                                    state.exportWarning != null ||
+                                    state.notice != null)
+                                  Positioned(
+                                    left: sideW + 16,
+                                    right: 16,
+                                    bottom: 16,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (state.saveError != null)
+                                          _SaveErrorBanner(
+                                            message: state.saveError!,
+                                          ),
+                                        if (state.exportWarning != null)
+                                          _NoticeBanner(
+                                            key: const Key('export-warning'),
+                                            message: state.exportWarning!,
+                                          ),
+                                        if (state.notice != null)
+                                          _NoticeBanner(
+                                            key: const Key('notice'),
+                                            message: state.notice!,
+                                            onClose: state.dismissNotice,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                if (state.settingsOpen) ...[
+                                  ModalBarrier(
+                                    color: const Color(0x99000000),
+                                    onDismiss: state.closeSettings,
+                                  ),
+                                  Center(child: SettingsWindow(state: state)),
                                 ],
-                              ),
-                            ),
-                          if (state.settingsOpen) ...[
-                            ModalBarrier(
-                              color: const Color(0x99000000),
-                              onDismiss: state.closeSettings,
-                            ),
-                            Center(child: SettingsWindow(state: state)),
-                          ],
-                          if (state.quickCaptureOpen) ...[
-                            ModalBarrier(
-                              color: const Color(0x66000000),
-                              onDismiss: state.closeQuickCapture,
-                            ),
-                            Align(
-                              alignment: const Alignment(0, -0.6),
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: QuickCapture(state: state),
-                              ),
-                            ),
-                          ],
-                          if (state.pendingDiscard != null) ...[
-                            const ModalBarrier(
-                              dismissible: false,
-                              color: Color(0x99000000),
-                            ),
-                            Center(child: _DiscardPrompt(state: state)),
-                          ],
-                        ],
-                      );
-                    },
+                                if (state.quickCaptureOpen) ...[
+                                  ModalBarrier(
+                                    color: const Color(0x66000000),
+                                    onDismiss: state.closeQuickCapture,
+                                  ),
+                                  Align(
+                                    alignment: const Alignment(0, -0.6),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: QuickCapture(state: state),
+                                    ),
+                                  ),
+                                ],
+                                if (state.pendingDiscard != null) ...[
+                                  const ModalBarrier(
+                                    dismissible: false,
+                                    color: Color(0x99000000),
+                                  ),
+                                  Center(child: _DiscardPrompt(state: state)),
+                                ],
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

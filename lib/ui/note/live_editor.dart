@@ -389,14 +389,28 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
     }
 
     final content = [
+      // A placeholder only: not selectable, and a click on it goes to the
+      // editor below (which starts typing), not to the text.
       if (_blocks.isEmpty)
-        Text(
-          widget.hint,
-          key: const Key('live-hint'),
-          style: TextStyles.reading.copyWith(color: Palette.faint),
+        IgnorePointer(
+          child: SelectionContainer.disabled(
+            child: Text(
+              widget.hint,
+              key: const Key('live-hint'),
+              style: TextStyles.reading.copyWith(color: Palette.faint),
+            ),
+          ),
         ),
       ...children,
     ];
+
+    // Drag across the rendered text to select and copy it (Ctrl+C or
+    // right-click); a plain click still edits the paragraph. The selection
+    // area covers only the text: its gestures win every click inside it,
+    // so empty space (and the placeholder) must lie outside it for a click
+    // there to start typing.
+    Widget selectable(Widget child) =>
+        _blocks.isEmpty ? child : SelectionArea(child: child);
 
     if (widget.grow) {
       return GestureDetector(
@@ -408,14 +422,15 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
           constraints: const BoxConstraints(
             minHeight: LiveMarkdownEditor.growMinHeight,
           ),
-          child: Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 40),
-            // Drag across the rendered text to select and copy it (Ctrl+C
-            // or right-click); a plain click still edits the paragraph.
-            child: SelectionArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: content,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 40),
+              child: selectable(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: content,
+                ),
               ),
             ),
           ),
@@ -436,8 +451,8 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
         // A click on empty space below the text continues at the end.
         behavior: HitTestBehavior.opaque,
         onTap: _activateEnd,
-        child: SelectionArea(
-          child: ListView(
+        child: selectable(
+          ListView(
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 40),
             children: content,
           ),
@@ -713,8 +728,8 @@ class MarkdownSyntaxController extends TextEditingController {
 
   /// LaTeX while it is typed: monospaced, in its own colour, `$` dimmed.
   static TextStyle get _math => TextStyle(
-    fontFamily: 'Consolas',
-    fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono'],
+    fontFamily: TextStyles.mono,
+    fontFamilyFallback: TextStyles.monoFallback,
     fontSize: 15,
     color: Palette.math,
   );
@@ -725,9 +740,9 @@ class MarkdownSyntaxController extends TextEditingController {
   /// link needs it) but reads as a footnote, not as words.
   static TextStyle get noteIdStyle =>
       TextStyle(color: Palette.faint.withValues(alpha: 0.7), fontSize: 10.5);
-  static const _mono = TextStyle(
-    fontFamily: 'Consolas',
-    fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono'],
+  static TextStyle get _mono => TextStyle(
+    fontFamily: TextStyles.mono,
+    fontFamilyFallback: TextStyles.monoFallback,
     fontSize: 15,
   );
 

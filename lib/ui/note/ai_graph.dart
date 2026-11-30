@@ -63,7 +63,7 @@ class AiForceGraph extends StatelessWidget {
         onOpen: (id) => id.startsWith(_tagPrefix)
             ? onTag(id.substring(_tagPrefix.length))
             : onOpenEntry(id),
-        emptyText: 'No AI vault entries yet. Add one in the AI vault.',
+        emptyText: 'No AI slipbox entries yet. Add one in the AI slipbox.',
         hint:
             'Entries meet through links and shared tags. Click an entry to '
             'open it, a tag to filter.',
@@ -120,7 +120,7 @@ class AiGraphPane extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'AI vault graph',
+                  'AI slipbox graph',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyles.pageTitle,

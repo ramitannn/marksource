@@ -104,7 +104,8 @@ class VaultStore {
     _aiTemp.renameSync(aiFile.path);
   }
 
-  List<String> exportAi(AiVault ai) => _aiMirror.write(buildAiExport(ai));
+  /// Writes a built AI export ([AppState.aiExport]) to `AI/`.
+  List<String> exportAi(MarkdownExport export) => _aiMirror.write(export);
 
   /// Suggestions the assistant left in `AI/inbox/` (README excluded).
   List<AiProposal> readProposals() {

@@ -130,7 +130,128 @@ class AppTheme {
     math: Color(0xFF2B7569),
   );
 
-  static const all = [grey, midnight, slate, ember, daylight];
+  static const fjord = AppTheme(
+    id: 'fjord',
+    name: 'Fjord',
+    brightness: Brightness.dark,
+    rail: Color(0xFF242933),
+    surface: Color(0xFF2A303B),
+    paper: Color(0xFF2F3541),
+    raised: Color(0xFF3A4150),
+    border: Color(0xFF434C5C),
+    text: Color(0xFFE5E9F0),
+    muted: Color(0xFFA3ACBC),
+    faint: Color(0xFF7F889A),
+    accent: Color(0xFF88C0D0),
+    danger: Color(0xFFE0868C),
+    warning: Color(0xFFEBCB8B),
+    math: Color(0xFFA3BE8C),
+  );
+
+  static const forest = AppTheme(
+    id: 'forest',
+    name: 'Forest',
+    brightness: Brightness.dark,
+    rail: Color(0xFF1A1F1C),
+    surface: Color(0xFF202622),
+    paper: Color(0xFF262D28),
+    raised: Color(0xFF303932),
+    border: Color(0xFF39433B),
+    text: Color(0xFFE3E8E2),
+    muted: Color(0xFF9DA89D),
+    faint: Color(0xFF7A857B),
+    accent: Color(0xFF8FC28A),
+    danger: Color(0xFFE0897C),
+    warning: Color(0xFFE0C27A),
+    math: Color(0xFF8CC0C8),
+  );
+
+  static const plum = AppTheme(
+    id: 'plum',
+    name: 'Plum',
+    brightness: Brightness.dark,
+    rail: Color(0xFF1F1B24),
+    surface: Color(0xFF25202B),
+    paper: Color(0xFF2B2532),
+    raised: Color(0xFF362F3E),
+    border: Color(0xFF3F3748),
+    text: Color(0xFFEAE4EF),
+    muted: Color(0xFFA79EB0),
+    faint: Color(0xFF83798E),
+    accent: Color(0xFFC79BE0),
+    danger: Color(0xFFE48C8C),
+    warning: Color(0xFFE3C07E),
+    math: Color(0xFF8CC8C0),
+  );
+
+  static const contrast = AppTheme(
+    id: 'contrast',
+    name: 'Contrast',
+    brightness: Brightness.dark,
+    rail: Color(0xFF000000),
+    surface: Color(0xFF0A0A0A),
+    paper: Color(0xFF111111),
+    raised: Color(0xFF1E1E1E),
+    border: Color(0xFF5A5A5A),
+    text: Color(0xFFFFFFFF),
+    muted: Color(0xFFD0D0D0),
+    faint: Color(0xFFABABAB),
+    accent: Color(0xFFFFD166),
+    danger: Color(0xFFFF7B72),
+    warning: Color(0xFFF2CC60),
+    math: Color(0xFF7FDBCA),
+  );
+
+  static const parchment = AppTheme(
+    id: 'parchment',
+    name: 'Parchment',
+    brightness: Brightness.light,
+    rail: Color(0xFFEAE2D3),
+    surface: Color(0xFFF2EBDD),
+    paper: Color(0xFFFAF5EA),
+    raised: Color(0xFFFFFDF7),
+    border: Color(0xFFD9CEB8),
+    text: Color(0xFF2E2A24),
+    muted: Color(0xFF655D50),
+    faint: Color(0xFF7D7466),
+    accent: Color(0xFF8A5A2B),
+    danger: Color(0xFFA8432F),
+    warning: Color(0xFF8C6209),
+    math: Color(0xFF2E6E62),
+  );
+
+  static const mist = AppTheme(
+    id: 'mist',
+    name: 'Mist',
+    brightness: Brightness.light,
+    rail: Color(0xFFE3E7EC),
+    surface: Color(0xFFEEF1F5),
+    paper: Color(0xFFF9FAFC),
+    raised: Color(0xFFFFFFFF),
+    border: Color(0xFFCDD3DC),
+    text: Color(0xFF1F2430),
+    muted: Color(0xFF556070),
+    faint: Color(0xFF717C8D),
+    accent: Color(0xFF2F6FB0),
+    danger: Color(0xFFB03A3A),
+    warning: Color(0xFF8A6408),
+    math: Color(0xFF2B7569),
+  );
+
+  /// Dark themes first, then the light ones.
+  static const all = [
+    grey,
+    midnight,
+    slate,
+    ember,
+    fjord,
+    forest,
+    plum,
+    contrast,
+    daylight,
+    parchment,
+    mist,
+  ];
 
   static AppTheme byId(String? id) =>
       all.where((t) => t.id == id).firstOrNull ?? grey;
@@ -190,14 +311,73 @@ abstract final class Palette {
       Color.alphaBlend(danger.withValues(alpha: isDark ? 0.22 : 0.14), surface);
 }
 
+/// The fonts in use, chosen in Settings > Display > Fonts. Like [Palette],
+/// read at build time and applied by `ZettelApp`; a change bumps
+/// [Palette.version] so cached styles are rebuilt.
+abstract final class Fonts {
+  /// Interface font; empty means the system's (Segoe UI on Windows).
+  static String interface = '';
+
+  /// What you read and write.
+  static String text = defaultText;
+
+  /// Code, LaTeX source and the index line.
+  static String code = defaultCode;
+
+  static const defaultText = 'Georgia';
+  static const defaultCode = 'Consolas';
+
+  /// Fonts that ship with Windows, so every choice works without an
+  /// install. (font family, label)
+  static const interfaceChoices = [
+    ('', 'System default'),
+    ('Segoe UI', 'Segoe UI'),
+    ('Arial', 'Arial'),
+    ('Calibri', 'Calibri'),
+    ('Verdana', 'Verdana'),
+    ('Tahoma', 'Tahoma'),
+    ('Trebuchet MS', 'Trebuchet MS'),
+    ('Georgia', 'Georgia'),
+  ];
+
+  static const textChoices = [
+    ('Georgia', 'Georgia'),
+    ('Cambria', 'Cambria'),
+    ('Constantia', 'Constantia'),
+    ('Palatino Linotype', 'Palatino'),
+    ('Book Antiqua', 'Book Antiqua'),
+    ('Times New Roman', 'Times New Roman'),
+    ('Segoe UI', 'Segoe UI (sans)'),
+    ('Calibri', 'Calibri (sans)'),
+    ('Verdana', 'Verdana (sans)'),
+  ];
+
+  static const codeChoices = [
+    ('Consolas', 'Consolas'),
+    ('Cascadia Mono', 'Cascadia Mono'),
+    ('Lucida Console', 'Lucida Console'),
+    ('Courier New', 'Courier New'),
+  ];
+}
+
 /// Serif for what you read and write; system sans for the interface.
 abstract final class TextStyles {
-  static const _serif = 'Georgia';
+  static String get _serif => Fonts.text;
   static const _serifFallback = [
+    'Georgia',
     'Cambria',
     'Noto Serif',
     'DejaVu Serif',
     'Liberation Serif',
+  ];
+
+  /// Monospaced: code, LaTeX source, the AI index line.
+  static String get mono => Fonts.code;
+  static const monoFallback = [
+    'Consolas',
+    'Menlo',
+    'DejaVu Sans Mono',
+    'Liberation Mono',
   ];
 
   static TextStyle get reading => TextStyle(
@@ -251,7 +431,10 @@ ThemeData buildTheme() {
         outline: Palette.border,
         outlineVariant: Palette.border,
       );
-  final base = ThemeData(colorScheme: scheme);
+  final base = ThemeData(
+    colorScheme: scheme,
+    fontFamily: Fonts.interface.isEmpty ? null : Fonts.interface,
+  );
   final radius = BorderRadius.circular(8);
 
   return base.copyWith(

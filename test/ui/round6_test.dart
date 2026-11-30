@@ -258,7 +258,7 @@ void main() {
     final state = AppState(Vault())..openSettings();
     await tester.pumpWidget(ZettelApp(state: state));
     await tester.pumpAndSettle();
-    for (final cat in ['general', 'appearance', 'files', 'hotkeys']) {
+    for (final cat in ['general', 'display', 'files', 'ai', 'hotkeys']) {
       await tester.tap(find.byKey(Key('settings-cat-$cat')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: cat);

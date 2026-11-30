@@ -130,7 +130,7 @@ void main() {
       ..add(kind: AiKind.project, title: 'Game jam', hook: 'The jam entry');
     store
       ..saveAi(v)
-      ..exportAi(v);
+      ..exportAi(buildAiExport(v));
     expect(store.loadAi().entries.single.title, 'Game jam');
     expect(
       File('${store.aiDir.path}${Platform.pathSeparator}INDEX.md').existsSync(),

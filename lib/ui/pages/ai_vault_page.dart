@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/ai_export.dart';
 import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/vault.dart' show VaultRuleError;
 import 'package:zettel_app/ui/ai_look.dart';
@@ -57,7 +56,7 @@ class _AiVaultPageState extends State<AiVaultPage> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final ai = state.ai;
-    final tokens = estimateTokens(buildAiExport(ai).files['$aiRoot/INDEX.md']!);
+    final tokens = state.aiIndexTokens;
     final over = tokens > indexTokenBudget;
     final results = state.aiQuery.trim().isEmpty
         ? (ai.entries.toList()..sort(
@@ -136,7 +135,7 @@ class _AiVaultPageState extends State<AiVaultPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'AI vault',
+          title: 'AI slipbox',
           count: ai.entries.length,
           subtitle: over
               ? 'Index about $tokens tokens per use, over the $indexTokenBudget '

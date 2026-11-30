@@ -120,4 +120,54 @@ void main() {
     expect(config.slipboxes, hasLength(1));
     expect(first.vaultFile.existsSync(), isTrue);
   });
+
+  testWidgets('theme and layout are app-wide: switching slipboxes keeps '
+      'them; favourites stay per slipbox', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('zettel_shared_prefs');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    String sub(String name) => '${tmp.path}${Platform.pathSeparator}$name';
+
+    // The second slipbox was last used with another theme and a favourite.
+    final second = VaultStore(Directory(sub('Physics')));
+    final physics = Vault();
+    final fav = physics.capture('Momentum');
+    second
+      ..save(physics)
+      ..saveSettings({
+        'theme': 'daylight',
+        'sidebarWidth': 300.0,
+        'favourites': [fav.id],
+      });
+
+    final first = VaultStore(Directory(sub('Calculus')));
+    final vault = Vault()..capture('A limit thought');
+    first.save(vault);
+    final files = _Files();
+    final config = AppConfig(File(sub('config.json')));
+    await tester.pumpWidget(
+      VaultRoot(
+        initial: AppState(vault, store: first, files: files)
+          ..themeId = 'ember'
+          ..sidebarWidth = 260,
+        config: config,
+        files: files,
+        defaultParent: sub('Slipboxes'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    AppState open() => tester.widget<ZettelApp>(find.byType(ZettelApp)).state;
+
+    open().notifyListeners(); // a setting change writes the shared part
+    expect(config.preferences['theme'], 'ember');
+
+    expect(await open().openVaultAt!(second.dir.path, copy: false), isNull);
+    await tester.pumpAndSettle();
+    expect(open().store!.dir.path, second.dir.path);
+    expect(open().themeId, 'ember', reason: 'theme follows the app');
+    expect(open().sidebarWidth, 260);
+    expect(open().isFavourite(fav.id), isTrue, reason: 'its own favourites');
+  });
 }

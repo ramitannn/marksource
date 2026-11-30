@@ -55,6 +55,16 @@ class AppConfig {
     file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
   }
 
+  /// Settings shared by every slipbox (theme, accent, layout; see
+  /// `AppState.sharedSettingKeys`). Empty when none were saved yet.
+  Map<String, Object?> get preferences {
+    final p = _read()['preferences'];
+    return p is Map<String, Object?> ? p : {};
+  }
+
+  set preferences(Map<String, Object?> value) =>
+      _write(_read()..['preferences'] = value);
+
   /// Every slipbox the app knows (folders), in the order they were added.
   List<String> get slipboxes {
     final l = _read()['slipboxes'];

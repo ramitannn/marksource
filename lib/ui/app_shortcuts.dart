@@ -30,6 +30,8 @@ class AppShortcuts extends StatelessWidget {
     ('Ctrl+,', 'Settings'),
     ('Ctrl+\\', 'Fold or open the sidebar'),
     ('Ctrl+E', 'Edit the open note'),
+    ('Ctrl+= / Ctrl+-', 'Zoom in or out'),
+    ('Ctrl+0', 'Reset zoom'),
     ('Esc', 'Close the PDF reader or quick capture'),
   ];
 
@@ -70,6 +72,29 @@ class AppShortcuts extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.keyE, control: true): _guard(
           state.startEdit,
         ),
+        // Zoom works anywhere, Settings included, to see the effect.
+        const SingleActivator(LogicalKeyboardKey.equal, control: true): () =>
+            state.stepZoom(1),
+        const SingleActivator(
+          LogicalKeyboardKey.equal,
+          control: true,
+          shift: true,
+        ): () =>
+            state.stepZoom(1),
+        const SingleActivator(
+          LogicalKeyboardKey.numpadAdd,
+          control: true,
+        ): () =>
+            state.stepZoom(1),
+        const SingleActivator(LogicalKeyboardKey.minus, control: true): () =>
+            state.stepZoom(-1),
+        const SingleActivator(
+          LogicalKeyboardKey.numpadSubtract,
+          control: true,
+        ): () =>
+            state.stepZoom(-1),
+        const SingleActivator(LogicalKeyboardKey.digit0, control: true): () =>
+            state.setZoom(1.0),
       },
       child: child,
     );
