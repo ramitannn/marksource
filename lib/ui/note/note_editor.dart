@@ -2,18 +2,24 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/inline_tags.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/note/keyword_editor.dart';
+import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 
-/// Edits a note in place: title, keywords, then the text in a
-/// [MarkdownWriter] (Live by default, formatted as you type; Source with a
-/// preview beside it).
+/// Edits a note in place: title, keywords, then the text, kept as quiet
+/// as Capture: no toolbar or tabs. In Live (the default) the text grows
+/// with the page; `/` inserts a figure, PDF, note link or formula,
+/// selecting text shows a formatting bubble, and `#word` becomes a keyword
+/// on save. The "..." menu holds the same inserts and the Source view
+/// (Ctrl+/): plain borderless Markdown, no split preview. Opens in Live
+/// every time, like Capture.
 /// `[[...]]` is plain text here: links with reasons come from the link
-/// picker, never from body syntax. "Link note" in the toolbar places a
-/// clickable `[text](note:id)` in the text, for a note this one links to
-/// (or is linked to there and then, with a reason).
+/// picker, never from body syntax. Link note places a clickable
+/// `[text](note:id)` in the text, for a note this one links to (or is
+/// linked to there and then, with a reason).
 class NoteEditor extends StatefulWidget {
   const NoteEditor({super.key, required this.state, required this.note});
 
@@ -26,7 +32,8 @@ class NoteEditor extends StatefulWidget {
 
 class _NoteEditorState extends State<NoteEditor> {
   late final _title = TextEditingController(text: widget.note.title);
-  late final _body = TextEditingController(text: widget.note.body);
+  late final _body = MarkdownSourceController(text: widget.note.body);
+  final _writer = GlobalKey<MarkdownWriterState>();
   String? _error;
 
   // Fleeting notes are body and timestamp only.
@@ -55,15 +62,22 @@ class _NoteEditorState extends State<NoteEditor> {
   }
 
   void _save() {
+    final note = widget.note;
+    // Read before saving: the editor closes on save.
+    final tags = inlineTags(_body.text)
+        .where((t) => !note.keywords.contains(t))
+        .toList();
     try {
       widget.state.saveEdit(
-        widget.note.id,
+        note.id,
         title: _hasTitle ? _title.text : null,
         body: _body.text,
       );
     } on VaultRuleError catch (e) {
       setState(() => _error = e.message);
+      return;
     }
+    if (tags.isNotEmpty) widget.state.vault.addKeywords(note.id, tags);
   }
 
   @override
@@ -77,6 +91,49 @@ class _NoteEditorState extends State<NoteEditor> {
       isDense: true,
     );
 
+    final top = [
+      if (_hasTitle) ...[
+        TextField(
+          key: const Key('edit-title'),
+          controller: _title,
+          autofocus: true,
+          style: TextStyles.noteTitle,
+          decoration: noBorder.copyWith(hintText: 'Title'),
+        ),
+        const SizedBox(height: 10),
+      ],
+      // Title, then keywords, then content: tab order follows. Keyword
+      // changes apply at once, like in the reading view (Cancel only drops
+      // title and body edits); #words in the text are added on save.
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: KeywordEditor(state: widget.state, note: widget.note),
+          ),
+          WriterMenu(writer: _writer, prefix: 'editor'),
+        ],
+      ),
+      const SizedBox(height: 10),
+    ];
+
+    final writer = MarkdownWriter(
+      key: _writer,
+      state: widget.state,
+      controller: _body,
+      sourceKey: const Key('edit-body'),
+      quiet: true,
+      // The "..." menu's label follows Ctrl+/ too.
+      onSourceChanged: (_) => setState(() {}),
+      autofocus: !_hasTitle,
+      linkFrom: widget.note,
+      hint:
+          'Write. Type / to insert a figure, PDF, link or formula; '
+          '#word adds a keyword.',
+      sourceHint: 'Markdown source. Type / to insert.',
+      onError: (m) => setState(() => _error = m),
+    );
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
@@ -88,30 +145,14 @@ class _NoteEditorState extends State<NoteEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_hasTitle) ...[
-              TextField(
-                key: const Key('edit-title'),
-                controller: _title,
-                autofocus: true,
-                style: TextStyles.noteTitle,
-                decoration: noBorder.copyWith(hintText: 'Title'),
-              ),
-              const SizedBox(height: 10),
-            ],
-            // Title, then keywords, then content: tab order follows. Keyword
-            // changes apply at once, like in the reading view; Cancel only
-            // drops title and body edits.
-            KeywordEditor(state: widget.state, note: widget.note),
-            const SizedBox(height: 10),
             Expanded(
-              child: MarkdownWriter(
-                state: widget.state,
-                controller: _body,
-                sourceKey: const Key('edit-body'),
-                sourcePreview: true,
-                autofocus: !_hasTitle,
-                linkFrom: widget.note,
-                onError: (m) => setState(() => _error = m),
+              // One page that scrolls, the text growing as you write, in
+              // Live and in Source alike (no split preview).
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...top, writer],
+                ),
               ),
             ),
             if (_error != null) ...[
@@ -127,13 +168,34 @@ class _NoteEditorState extends State<NoteEditor> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                FilledButton(onPressed: _save, child: const Text('Save')),
-                TextButton(
-                  onPressed: widget.state.cancelEdit,
-                  style: TextButton.styleFrom(foregroundColor: Palette.muted),
-                  child: const Text('Cancel'),
+                FilledButton(
+                  key: const Key('edit-save'),
+                  onPressed: _save,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Save', maxLines: 1),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Ctrl+S',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                          color: Palette.onAccent.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Text('Ctrl+S saves. Esc cancels.', style: TextStyles.meta),
+                Tooltip(
+                  message: 'Esc',
+                  child: TextButton(
+                    onPressed: widget.state.cancelEdit,
+                    style: TextButton.styleFrom(foregroundColor: Palette.muted),
+                    child: const Text('Cancel'),
+                  ),
+                ),
               ],
             ),
           ],

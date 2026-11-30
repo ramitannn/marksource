@@ -39,16 +39,41 @@ void _size(WidgetTester tester) {
 
 void main() {
   testWidgets(
-    'folders: create, move a note in from its header, browse, delete',
+    'folders: every kind of note in one tree; create, move, fold, delete',
     (tester) async {
       _size(tester);
       final vault = Vault();
       final n = vault.capture('Chain rule question');
+      final ref = vault.addReference(
+        const Citation(
+          author: 'Stewart',
+          title: 'Calculus',
+          sourceType: 'book',
+          citationKey: 'stewart2015',
+        ),
+      );
+      final lit = vault.addLiterature('Own words.', referenceId: ref.id);
       final state = AppState(vault)..select(Section.folders);
       await tester.pumpWidget(ZettelApp(state: state));
       await tester.pumpAndSettle();
+      // One section per kind, in pipeline order, each holding its notes.
+      for (final id in [n.id, ref.id, lit.id]) {
+        expect(find.byKey(Key('note-row-$id')), findsOneWidget);
+      }
+      double y(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
+      expect(y('list-type-fleeting'), lessThan(y('note-row-${n.id}')));
+      expect(y('note-row-${n.id}'), lessThan(y('list-type-reference')));
+      expect(y('list-type-reference'), lessThan(y('note-row-${ref.id}')));
+      expect(y('note-row-${ref.id}'), lessThan(y('list-type-literature')));
+      expect(find.byKey(const Key('list-type-permanent')), findsNothing);
+      // A section folds.
+      await tester.tap(find.byKey(const Key('list-type-reference')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('note-row-${ref.id}')), findsNothing);
+      await tester.tap(find.byKey(const Key('list-type-reference')));
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('new-folder')));
+      await tester.tap(find.byKey(const Key('list-new-folder')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('folder-name')), 'bad:name');
       await tester.tap(find.byKey(const Key('folder-name-ok')));
@@ -61,10 +86,18 @@ void main() {
       await tester.tap(find.byKey(const Key('folder-name-ok')));
       await tester.pumpAndSettle();
       expect(vault.folders, ['Calculus', 'Calculus/Derivatives']);
-      expect(find.byKey(const Key('folder-Calculus')), findsOneWidget);
+      // Empty folders show once, after the sections.
+      expect(find.byKey(const Key('list-folder-Calculus')), findsOneWidget);
+      expect(
+        find.byKey(const Key('list-folder-Calculus/Derivatives')),
+        findsOneWidget,
+      );
+      expect(y('note-row-${lit.id}'), lessThan(y('list-folder-Calculus')));
 
-      // Move the note from its header menu.
+      // Move the note from its header menu: it shows inside the folder.
       state.open(n.id);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('note-more')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('note-folder')));
       await tester.pumpAndSettle();
@@ -72,31 +105,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(n.folder, 'Calculus/Derivatives');
       expect(find.textContaining('in Calculus/Derivatives'), findsOneWidget);
+      double top(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
+      // Now it holds a fleeting note: it shows in that section only.
+      expect(
+        top('list-folder-@fleeting|Calculus/Derivatives'),
+        lessThan(top('note-row-${n.id}')),
+      );
+      expect(top('note-row-${n.id}'), lessThan(top('note-row-${ref.id}')));
+      expect(find.byKey(const Key('list-folder-Calculus')), findsNothing);
 
-      // Browse down and back up with the breadcrumb.
-      await tester.tap(find.byKey(const Key('folder-Calculus')));
+      // Fold the top folder; the folder menu's Open unfolds the way down.
+      await tester.tap(find.byKey(const Key('list-folder-@fleeting|Calculus')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('folder-Calculus/Derivatives')));
+      expect(find.byKey(Key('note-row-${n.id}')), findsNothing);
+      state.showFolder('Calculus/Derivatives');
       await tester.pumpAndSettle();
-      expect(state.currentFolder, 'Calculus/Derivatives');
-      expect(find.text('Chain rule question'), findsWidgets);
-      await tester.tap(find.byKey(const Key('crumb-top')));
-      await tester.pumpAndSettle();
-      expect(state.currentFolder, isNull);
+      expect(find.byKey(Key('note-row-${n.id}')), findsOneWidget);
 
-      // Delete: the note moves up, nothing is lost.
-      await tester.tap(find.byTooltip('Folder actions'));
+      // Delete from the folder's "...": the note moves up, nothing is lost.
+      await tester.tap(find.byKey(const Key('folder-more-Calculus')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('folder-delete')));
+      await tester.tap(find.byKey(const Key('menu-folder-delete')));
       await tester.pumpAndSettle();
       expect(find.textContaining('No note is deleted'), findsOneWidget);
       await tester.tap(find.byKey(const Key('folder-delete-ok')));
       await tester.pumpAndSettle();
       expect(vault.folders, isEmpty);
       expect(n.folder, isNull);
-      expect(vault.notes, hasLength(1));
+      expect(vault.notes, hasLength(3));
     },
   );
+
+  testWidgets('inbox and permanent lists are folder trees too', (tester) async {
+    _size(tester);
+    final vault = Vault();
+    final f = vault.capture('Filed thought');
+    vault.moveToFolder(f.id, 'Ideas');
+    final state = AppState(vault)..select(Section.inbox);
+    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('list-folder-Ideas')), findsOneWidget);
+    expect(find.byKey(const Key('list-new-folder')), findsOneWidget);
+    state.select(Section.notes);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('list-new-folder')), findsOneWidget);
+    expect(
+      find.byKey(const Key('list-folder-Ideas')),
+      findsNothing,
+      reason: 'holds no permanent note',
+    );
+  });
 
   testWidgets('every save also updates the Markdown copy', (tester) async {
     final tmp = Directory.systemTemp.createTempSync('zettel_ui_export');

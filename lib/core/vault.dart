@@ -1,6 +1,8 @@
 // Core data model and method rules. Pure Dart: no Flutter imports, so this
 // file can be exercised headless with `dart run bin/try_vault.dart`.
 
+import 'package:zettel_app/core/note_links.dart';
+
 import 'dart:async';
 import 'dart:collection';
 
@@ -152,7 +154,7 @@ class Vault {
     final note = Note._(
       id: _newId(),
       type: NoteType.fleeting,
-      body: body,
+      body: unlinkNotes(body, (id) => !_byId.containsKey(id)),
       created: DateTime.now(),
     );
     _addNote(note);
@@ -182,7 +184,17 @@ class Vault {
     _notes.remove(note);
     _byId.remove(id);
     _links.removeWhere((l) => l.fromId == id || l.toId == id);
+    _unlinkGone();
     _changed();
+  }
+
+  /// Inline links (`[text](note:id)`) to notes that no longer exist become
+  /// plain text in every body, so deleting a note leaves no dead link.
+  void _unlinkGone() {
+    bool gone(String id) => !_byId.containsKey(id);
+    for (final n in _notes) {
+      n._body = unlinkNotes(n._body, gone);
+    }
   }
 
   /// Links that deleting [ids] would remove: every link to or from them.
@@ -203,6 +215,7 @@ class Vault {
     _notes.removeWhere((n) => set.contains(n.id));
     set.forEach(_byId.remove);
     _links.removeWhere((l) => set.contains(l.fromId) || set.contains(l.toId));
+    _unlinkGone();
     _changed();
   }
 
@@ -249,7 +262,7 @@ class Vault {
     final note = Note._(
       id: _newId(),
       type: NoteType.literature,
-      body: body,
+      body: unlinkNotes(body, (id) => !_byId.containsKey(id)),
       created: DateTime.now(),
     );
     _addNote(note);
@@ -311,7 +324,7 @@ class Vault {
       id: _newId(),
       type: NoteType.permanent,
       title: title,
-      body: body,
+      body: unlinkNotes(body, (id) => !_byId.containsKey(id)),
       created: DateTime.now(),
     );
     _addNote(note);
@@ -332,6 +345,37 @@ class Vault {
       throw VaultRuleError('Every link needs a reason');
     }
     _links.add(Link(fromId, toId, reason.trim()));
+    _changed();
+  }
+
+  /// True for the links the vault makes itself ([reasonCites],
+  /// [reasonDerivedFrom]): their reason carries meaning, so it is fixed.
+  static bool isInternalReason(String reason) =>
+      reason == reasonCites || reason == reasonDerivedFrom;
+
+  /// Rewrites the reason of the link from [fromId] to [toId]. The reason
+  /// is still required, and the vault's own links (cites, derived from)
+  /// cannot be changed or imitated: the inbox and literatureFor rely on
+  /// them.
+  void setLinkReason(String fromId, String toId, String reason) {
+    final i = _links.indexWhere(
+      (l) =>
+          l.fromId == fromId && l.toId == toId && !isInternalReason(l.reason),
+    );
+    if (i < 0) {
+      throw VaultRuleError(
+        _links.any((l) => l.fromId == fromId && l.toId == toId)
+            ? 'This link is made by the app and keeps its reason'
+            : 'No such link',
+      );
+    }
+    final clean = reason.trim();
+    if (clean.isEmpty) throw VaultRuleError('Every link needs a reason');
+    if (isInternalReason(clean.toLowerCase())) {
+      throw VaultRuleError('"$clean" is reserved for links the app makes');
+    }
+    if (_links[i].reason == clean) return;
+    _links[i] = Link(fromId, toId, clean);
     _changed();
   }
 
@@ -380,7 +424,8 @@ class Vault {
     if (note.type == NoteType.fleeting && (title ?? '').trim().isNotEmpty) {
       throw VaultRuleError('Fleeting notes have no title');
     }
-    note._body = body;
+    // A link to a note deleted while this one was open for editing.
+    note._body = unlinkNotes(body, (id) => !_byId.containsKey(id));
     if (title != null) note._title = title.trim();
     note._updated = DateTime.now();
     _changed();
@@ -870,18 +915,18 @@ class Vault {
     }
 
     if (json['format'] != formatName) {
-      throw VaultFormatError('Not a zettel vault file');
+      throw VaultFormatError('Not a Zettel slipbox file');
     }
     final version = json['version'];
     if (version is! int || version > formatVersion) {
       throw VaultFormatError(
-        'Vault file version $version is newer than this app understands',
+        'Slipbox file version $version is newer than this app understands',
       );
     }
 
     final v = Vault();
     final ids = <String>{};
-    for (final (i, raw) in field<List>(json, 'notes', 'vault').indexed) {
+    for (final (i, raw) in field<List>(json, 'notes', 'slipbox').indexed) {
       if (raw is! Map<String, Object?>) {
         throw VaultFormatError('note $i: not an object');
       }
@@ -935,7 +980,7 @@ class Vault {
       if (micros != null && micros > v._lastIdMicros) v._lastIdMicros = micros;
     }
 
-    for (final (i, raw) in field<List>(json, 'links', 'vault').indexed) {
+    for (final (i, raw) in field<List>(json, 'links', 'slipbox').indexed) {
       if (raw is! Map<String, Object?>) {
         throw VaultFormatError('link $i: not an object');
       }
@@ -962,6 +1007,8 @@ class Vault {
         v._ensureFolder(f);
       }
     }
+    // Dead inline links left by deletions before they were cleaned up.
+    v._unlinkGone();
     return v;
   }
 }

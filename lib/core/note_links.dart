@@ -28,3 +28,16 @@ final _target = RegExp(r'\]\(note:([^)\s]+)\)');
 /// repeats. Promote offers these as links to give a reason for.
 List<String> noteLinkIds(String body) =>
     {for (final m in _target.allMatches(body)) m[1]!}.toList();
+
+final _link = RegExp(r'\[((?:\\.|[^\]\\])*)\]\(note:([^)\s]+)\)');
+
+/// [body] with every inline link to a note that [gone] says no longer
+/// exists turned back into its plain text: `[text](note:id)` becomes
+/// `text`. Used when notes are deleted, so no dead link is left behind.
+String unlinkNotes(String body, bool Function(String id) gone) {
+  if (!body.contains('$noteLinkScheme:')) return body;
+  return body.replaceAllMapped(_link, (m) {
+    if (!gone(m[2]!)) return m[0]!;
+    return m[1]!.replaceAll(r'\[', '[').replaceAll(r'\]', ']');
+  });
+}

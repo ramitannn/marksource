@@ -85,6 +85,8 @@ void main() {
       ..open(n.id);
     await _pump(tester, state);
 
+    await tester.tap(find.byKey(const Key('note-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('note-colour')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('swatch-blue')));
@@ -96,6 +98,8 @@ void main() {
       reason: 'closed',
     );
 
+    await tester.tap(find.byKey(const Key('note-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('note-colour')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('swatch-none')));

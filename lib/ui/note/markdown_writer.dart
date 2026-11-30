@@ -3,19 +3,22 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/ui/note/editor_assist.dart';
 import 'package:zettel_app/ui/note/live_editor.dart';
-import 'package:zettel_app/ui/note/markdown.dart';
 import 'package:zettel_app/ui/note/markdown_tools.dart';
 import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/widgets/resize_handle.dart';
 
 /// Where a note's text is written: Live/Source tabs, the Markdown toolbar,
 /// then the text. Live (the default) formats as you type; Source is plain
-/// Markdown, with a preview beside or below it when [sourcePreview] is on.
-/// The choice is [AppState.sourceMode], shared by every editor.
+/// Markdown. The choice is [AppState.sourceMode], shared by Promote and the
+/// literature note dialog.
 ///
-/// Used by the note editor, Promote and the literature note dialog (Capture
-/// has its own layout around the same pieces).
+/// [quiet] (the note editor) works like Capture instead: no tabs or
+/// toolbar, `/` opens the insert menu, selecting text shows the formatting
+/// bubble, `#tags` are coloured, and the text grows inside the owner's
+/// scroll view. It always opens in Live and keeps its own Live/Source
+/// switch (Ctrl+/, or the owner's menu through [MarkdownWriterState]);
+/// Source is plain borderless text, no preview.
 class MarkdownWriter extends StatefulWidget {
   const MarkdownWriter({
     super.key,
@@ -25,10 +28,11 @@ class MarkdownWriter extends StatefulWidget {
     this.height,
     this.hint = 'Start writing. Markdown turns into formatting as you type.',
     this.sourceHint = 'Write in Markdown',
-    this.sourcePreview = false,
     this.linkFrom,
     this.autofocus = false,
     this.onError,
+    this.quiet = false,
+    this.onSourceChanged,
   });
 
   final AppState state;
@@ -39,36 +43,40 @@ class MarkdownWriter extends StatefulWidget {
   /// Key of the Source text field (tests and focus look it up).
   final Key sourceKey;
 
-  /// Fixed height of the text area; null fills the space given.
+  /// Fixed height of the text area; null fills the space given (or, when
+  /// [quiet], is as tall as the text).
   final double? height;
 
   final String hint;
   final String sourceHint;
 
-  /// Source mode shows a live preview beside (wide) or below (narrow).
-  final bool sourcePreview;
-
-  /// The note being edited, for the toolbar's Link note.
+  /// The note being edited, for Link note.
   final Note? linkFrom;
 
   final bool autofocus;
 
-  /// A toolbar error (e.g. a file that could not be copied in).
+  /// An insert error (e.g. a file that could not be copied in).
   final ValueChanged<String>? onError;
+
+  /// No tabs or toolbar; see the class comment.
+  final bool quiet;
+
+  /// Called after Live/Source switches, so the owner's menu can follow.
+  final ValueChanged<bool>? onSourceChanged;
 
   @override
   State<MarkdownWriter> createState() => MarkdownWriterState();
 }
 
 class MarkdownWriterState extends State<MarkdownWriter> {
-  /// Below this width the Source preview stacks under the editor.
-  static const _splitMinWidth = 760.0;
-
   final _live = GlobalKey<LiveMarkdownEditorState>();
   final _sourceFocus = FocusNode();
   String? _error;
 
-  bool get _source => widget.state.sourceMode;
+  /// Quiet mode's own switch: always starts in Live, like Capture.
+  bool _quietSource = false;
+
+  bool get source => widget.quiet ? _quietSource : widget.state.sourceMode;
 
   @override
   void dispose() {
@@ -76,9 +84,28 @@ class MarkdownWriterState extends State<MarkdownWriter> {
     super.dispose();
   }
 
-  void _setSource(bool on) {
+  /// What the inserts act on, for an owner's own menu.
+  MarkdownActions get actions => MarkdownActions(
+    state: widget.state,
+    target: target,
+    linkFrom: widget.linkFrom,
+    onError: (m) {
+      setState(() => _error = m);
+      widget.onError?.call(m);
+    },
+    onBlockInserted: () => source ? null : _live.currentState?.afterInsert(),
+  );
+
+  void setSource(bool on) {
     // setState too: inside a dialog nothing else rebuilds on the change.
-    setState(() => widget.state.setSourceMode(on));
+    setState(() {
+      if (widget.quiet) {
+        _quietSource = on;
+      } else {
+        widget.state.setSourceMode(on);
+      }
+    });
+    widget.onSourceChanged?.call(on);
     if (on) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _sourceFocus.requestFocus();
@@ -86,18 +113,54 @@ class MarkdownWriterState extends State<MarkdownWriter> {
     }
   }
 
-  /// Where toolbar buttons and Ctrl+B/I act: the paragraph being edited in
-  /// Live, the whole text in Source.
+  /// Where inserts and Ctrl+B/I act: the paragraph being edited in Live,
+  /// the whole text in Source.
   EditTarget target() {
     final live = _live.currentState;
-    if (!_source && live != null) return live.target();
+    if (!source && live != null) return live.target();
     return (controller: widget.controller, focus: _sourceFocus);
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = widget.state;
+    final body = source ? _sourceArea(context) : _liveArea(context);
+    // Quiet: as tall as its text, inside the owner's scroll view.
+    final fill = widget.height == null && !widget.quiet;
 
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.slash, control: true): () =>
+            setSource(!source),
+        const SingleActivator(LogicalKeyboardKey.keyB, control: true): () =>
+            wrapSelection(target().controller, '**'),
+        const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
+            wrapSelection(target().controller, '_'),
+      },
+      child: Column(
+        mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!widget.quiet) ...[_header(), const SizedBox(height: 8)],
+          if (fill)
+            Expanded(child: body)
+          else if (widget.height != null)
+            SizedBox(height: widget.height, child: body)
+          else
+            body,
+          if (_error != null && widget.onError == null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: TextStyle(color: Palette.danger, fontSize: 13),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Tabs and toolbar (not in quiet mode).
+  Widget _header() {
     final tabs = SegmentedButton<bool>(
       key: const Key('writer-tabs'),
       showSelectedIcon: false,
@@ -121,22 +184,22 @@ class MarkdownWriterState extends State<MarkdownWriter> {
           tooltip: 'Plain Markdown (Ctrl+/)',
         ),
       ],
-      selected: {_source},
-      onSelectionChanged: (s) => _setSource(s.first),
+      selected: {source},
+      onSelectionChanged: (s) => setSource(s.first),
     );
 
     final toolbar = MarkdownToolbar(
-      state: state,
+      state: widget.state,
       target: target,
       linkFrom: widget.linkFrom,
       onError: (m) {
         setState(() => _error = m);
         widget.onError?.call(m);
       },
-      onBlockInserted: () => _source ? null : _live.currentState?.afterInsert(),
+      onBlockInserted: () => source ? null : _live.currentState?.afterInsert(),
     );
 
-    final header = LayoutBuilder(
+    return LayoutBuilder(
       builder: (context, c) => c.maxWidth < 560
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,121 +213,209 @@ class MarkdownWriterState extends State<MarkdownWriter> {
               ],
             ),
     );
+  }
 
-    final body = _source ? _sourceArea() : _liveArea();
-
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.slash, control: true): () =>
-            _setSource(!_source),
-        const SingleActivator(LogicalKeyboardKey.keyB, control: true): () =>
-            wrapSelection(target().controller, '**'),
-        const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
-            wrapSelection(target().controller, '_'),
-      },
-      child: Column(
-        mainAxisSize: widget.height == null
-            ? MainAxisSize.max
-            : MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          const SizedBox(height: 8),
-          if (widget.height == null)
-            Expanded(child: body)
-          else
-            SizedBox(height: widget.height, child: body),
-          if (_error != null && widget.onError == null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: TextStyle(color: Palette.danger, fontSize: 13),
-            ),
-          ],
-        ],
-      ),
+  Widget _liveArea(BuildContext context) {
+    final a = actions;
+    if (!widget.quiet) {
+      // The toolbar stays; `/` and the bubble work here too.
+      return LiveMarkdownEditor(
+        key: _live,
+        state: widget.state,
+        controller: widget.controller,
+        hint: widget.hint,
+        commands: markdownSlashCommands(context, a),
+        selectionActions: markdownSelectionActions(context, a),
+      );
+    }
+    return LiveMarkdownEditor(
+      key: _live,
+      state: widget.state,
+      controller: widget.controller,
+      hint: widget.hint,
+      grow: true,
+      tags: true,
+      autofocus: widget.autofocus,
+      commands: markdownSlashCommands(context, a),
+      selectionActions: markdownSelectionActions(context, a),
     );
   }
 
-  Widget _liveArea() => LiveMarkdownEditor(
-    key: _live,
-    state: widget.state,
-    controller: widget.controller,
-    hint: widget.hint,
-  );
-
-  Widget _sourceArea() {
-    final editor = TextField(
-      key: widget.sourceKey,
+  Widget _sourceArea(BuildContext context) {
+    final a = actions;
+    if (!widget.quiet) {
+      return EditorAssist(
+        controller: widget.controller,
+        focus: _sourceFocus,
+        commands: markdownSlashCommands(context, a),
+        actions: markdownSelectionActions(context, a),
+        child: TextField(
+          key: widget.sourceKey,
+          controller: widget.controller,
+          focusNode: _sourceFocus,
+          autofocus: widget.autofocus,
+          expands: true,
+          maxLines: null,
+          minLines: null,
+          textAlignVertical: TextAlignVertical.top,
+          style: TextStyles.reading,
+          decoration: InputDecoration(
+            hintText: widget.sourceHint,
+            contentPadding: const EdgeInsets.all(18),
+          ),
+        ),
+      );
+    }
+    // Like Capture's Source: borderless, growing with the text.
+    return EditorAssist(
       controller: widget.controller,
-      focusNode: _sourceFocus,
-      autofocus: widget.autofocus,
-      expands: true,
-      maxLines: null,
-      minLines: null,
-      textAlignVertical: TextAlignVertical.top,
-      style: TextStyles.reading,
-      decoration: InputDecoration(
-        hintText: widget.sourceHint,
-        contentPadding: const EdgeInsets.all(18),
-      ),
-    );
-    if (!widget.sourcePreview) return editor;
-
-    // Rebuilds only the preview on each keystroke, not the whole editor.
-    final preview = Container(
-      key: const Key('live-preview'),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Palette.surface,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: ValueListenableBuilder<TextEditingValue>(
-        valueListenable: widget.controller,
-        builder: (context, value, _) => SingleChildScrollView(
-          child: value.text.trim().isEmpty
-              ? Text('Preview appears as you type.', style: TextStyles.body)
-              : MarkdownView(
-                  value.text,
-                  resolvePath: widget.state.resolvePath,
-                  onOpen: widget.state.openLink,
-                ),
+      focus: _sourceFocus,
+      commands: markdownSlashCommands(context, a),
+      actions: markdownSelectionActions(context, a),
+      child: TextField(
+        key: widget.sourceKey,
+        controller: widget.controller,
+        focusNode: _sourceFocus,
+        autofocus: widget.autofocus,
+        minLines: 10,
+        maxLines: null,
+        style: TextStyles.reading,
+        cursorColor: Palette.accent,
+        decoration: InputDecoration(
+          hintText: widget.sourceHint,
+          hintStyle: TextStyles.reading.copyWith(color: Palette.faint),
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.only(top: 4, bottom: 40),
+          isDense: true,
         ),
       ),
     );
+  }
+}
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final state = widget.state;
-        const gap = 16.0; // doubles as the drag handle
-        final wide = constraints.maxWidth >= _splitMinWidth;
-        final total =
-            (wide ? constraints.maxWidth : constraints.maxHeight) - gap;
-        final first = total * state.editorSplit;
-        final handle = ResizeHandle(
-          key: const Key('resize-editor'),
-          axis: wide ? Axis.horizontal : Axis.vertical,
-          onDrag: (d) => state.setEditorSplit((first + d) / total),
-          onReset: () => state.setEditorSplit(AppState.editorSplitDefault),
-        );
-        return Flex(
-          direction: wide ? Axis.horizontal : Axis.vertical,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: wide ? first : null,
-              height: wide ? null : first,
-              child: editor,
-            ),
-            SizedBox(
-              width: wide ? gap : null,
-              height: wide ? null : gap,
-              child: handle,
-            ),
-            Expanded(child: preview),
-          ],
-        );
+/// The "..." beside a quiet [MarkdownWriter]: the inserts for the mouse
+/// (the same as `/`), and the Live/Source switch. Keys are
+/// `<prefix>-more`, `<prefix>-menu-{figure,pdf,link,math}` and
+/// `<prefix>-source-toggle`. The owner rebuilds it on
+/// [MarkdownWriter.onSourceChanged] so the label follows Ctrl+/.
+class WriterMenu extends StatefulWidget {
+  const WriterMenu({super.key, required this.writer, required this.prefix});
+
+  final GlobalKey<MarkdownWriterState> writer;
+  final String prefix;
+
+  @override
+  State<WriterMenu> createState() => _WriterMenuState();
+}
+
+class _WriterMenuState extends State<WriterMenu> {
+  final _menu = MenuController();
+
+  @override
+  Widget build(BuildContext context) {
+    final writer = widget.writer;
+    final prefix = widget.prefix;
+    final source = writer.currentState?.source ?? false;
+    Widget insert(
+      String key,
+      IconData icon,
+      String label,
+      String slash,
+      void Function(MarkdownActions a) run,
+    ) => MenuItemButton(
+      key: Key('$prefix-menu-$key'),
+      leadingIcon: Icon(icon, size: 18),
+      trailingIcon: Text(slash, style: TextStyles.meta),
+      onPressed: () {
+        final a = writer.currentState?.actions;
+        if (a != null) run(a);
       },
+      child: Text(label),
+    );
+    return MenuAnchor(
+      controller: _menu,
+      alignmentOffset: const Offset(0, 6),
+      builder: (context, controller, _) => IconButton(
+        key: Key('$prefix-more'),
+        tooltip: 'Insert, Markdown source',
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: const Icon(Icons.more_horiz, size: 20),
+      ),
+      menuChildren: [
+        insert(
+          'figure',
+          Icons.image_outlined,
+          'Figure',
+          '/figure',
+          (a) => a.figure(context),
+        ),
+        insert(
+          'pdf',
+          Icons.picture_as_pdf_outlined,
+          'PDF',
+          '/pdf',
+          (a) => a.pdf(),
+        ),
+        insert(
+          'link',
+          Icons.link,
+          'Link note',
+          '/link',
+          (a) => a.noteLink(context),
+        ),
+        insert(
+          'math',
+          Icons.functions,
+          'Formula',
+          '/math',
+          (a) => a.apply((c) => wrapSelection(c, r'$')),
+        ),
+        insert(
+          'table',
+          Icons.table_chart_outlined,
+          'Table',
+          '/table',
+          (a) => a.table(),
+        ),
+        mathSymbolsSubmenu(
+          key: Key('$prefix-menu-symbols'),
+          onPick: (insert) {
+            _menu.close();
+            writer.currentState?.actions.mathSnippet(insert);
+          },
+        ),
+        Divider(height: 12, color: Palette.border),
+        MenuItemButton(
+          key: Key('$prefix-source-toggle'),
+          leadingIcon: Icon(
+            source ? Icons.visibility_outlined : Icons.code,
+            size: 18,
+          ),
+          trailingIcon: Text('Ctrl+/', style: TextStyles.meta),
+          onPressed: () => writer.currentState?.setSource(!source),
+          child: Text(source ? 'Back to Live view' : 'Show Markdown source'),
+        ),
+      ],
     );
   }
 }
+
+/// "Math symbols" in a "..." menu: opens the [MathSymbolGrid] to the side.
+Widget mathSymbolsSubmenu({
+  required Key key,
+  required ValueChanged<String> onPick,
+}) => SubmenuButton(
+  key: key,
+  leadingIcon: const Icon(Icons.calculate_outlined, size: 18),
+  menuStyle: MenuStyle(
+    padding: const WidgetStatePropertyAll(EdgeInsets.all(8)),
+    backgroundColor: WidgetStatePropertyAll(Palette.raised),
+    side: WidgetStatePropertyAll(BorderSide(color: Palette.border)),
+  ),
+  menuChildren: [MathSymbolGrid(onPick: onPick)],
+  child: const Text('Math symbols'),
+);

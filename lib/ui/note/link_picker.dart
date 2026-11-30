@@ -50,6 +50,7 @@ class LinkPicker extends StatefulWidget {
     this.exclude = const {},
     this.single = false,
     this.askReason = true,
+    this.idleLimit = 6,
   });
 
   final AppState state;
@@ -63,6 +64,10 @@ class LinkPicker extends StatefulWidget {
   /// False picks notes without a reason field (draft links typed on
   /// Capture, which get their reasons when the note is promoted).
   final bool askReason;
+
+  /// How many recent notes to offer before anything is searched; a search
+  /// shows up to six matches.
+  final int idleLimit;
 
   @override
   State<LinkPicker> createState() => _LinkPickerState();
@@ -90,7 +95,7 @@ class _LinkPickerState extends State<LinkPicker> {
         ? (vault.notes.where(ok).toList()
             ..sort((a, b) => b.created.compareTo(a.created)))
         : vault.search(q).where(ok).toList();
-    return pool.take(6).toList();
+    return pool.take(q.isEmpty ? widget.idleLimit : 6).toList();
   }
 
   void _add(Note n) {

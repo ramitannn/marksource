@@ -2,8 +2,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/inline_tags.dart';
+import 'package:zettel_app/core/md_table.dart';
+import 'package:zettel_app/ui/note/editor_assist.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
 import 'package:zettel_app/ui/note/markdown_tools.dart';
+import 'package:zettel_app/ui/note/table_grid.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 /// Splits Markdown into paragraphs (blocks) at blank lines. A line holding
@@ -66,22 +70,64 @@ class LiveMarkdownEditor extends StatefulWidget {
     required this.state,
     required this.controller,
     this.hint = 'Start writing. Markdown turns into formatting as you type.',
+    this.commands = const [],
+    this.selectionActions = const [],
+    this.grow = false,
+    this.autofocus = false,
+    this.tags = false,
+    this.restFocus,
   });
+
+  /// Where focus goes when Esc finishes a paragraph, so the owner's
+  /// shortcuts (Ctrl+Enter on Capture) keep working. Null lets it fall to
+  /// the page's scope, as before.
+  final FocusNode? restFocus;
+
+  /// Colours `#tags` while typing; true where they become keywords.
+  final bool tags;
 
   final AppState state;
   final TextEditingController controller;
   final String hint;
+
+  /// Offered when `/` is typed in a paragraph (see [EditorAssist]).
+  final List<SlashCommand> commands;
+
+  /// Shown over selected text in a paragraph.
+  final List<SelectionAction> selectionActions;
+
+  /// True: no frame, and the editor is as tall as its text (at least
+  /// [growMinHeight]) inside a page that scrolls. False: a framed box that
+  /// fills the height it is given and scrolls itself.
+  final bool grow;
+
+  /// Opens a paragraph for typing as soon as the editor appears.
+  final bool autofocus;
+
+  static const growMinHeight = 220.0;
 
   @override
   State<LiveMarkdownEditor> createState() => LiveMarkdownEditorState();
 }
 
 class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
-  final _block = MarkdownSyntaxController();
+  late final _block = MarkdownSyntaxController(tags: widget.tags);
   final _focus = FocusNode();
   List<String> _blocks = [];
   int? _active;
   bool _syncing = false;
+
+  /// The active paragraph is a table but is edited as Markdown text
+  /// ("Markdown" under the grid); reset when the paragraph changes.
+  bool _tableRaw = false;
+  var _grid = GlobalKey<TableGridState>();
+
+  /// The active paragraph is a table, edited as a grid of cells.
+  bool get _gridMode =>
+      _active != null &&
+      !_tableRaw &&
+      _active! < _blocks.length &&
+      parseTable(_blocks[_active!]) != null;
 
   @override
   void initState() {
@@ -89,6 +135,18 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
     _blocks = splitBlocks(widget.controller.text);
     widget.controller.addListener(_onSourceChanged);
     _block.addListener(_onBlockChanged);
+    if (widget.autofocus) {
+      // Cursor at the end of the last paragraph, carrying on the text; a
+      // figure at the end gets a fresh paragraph below it instead.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _active != null) return;
+        if (_blocks.isEmpty || parseImageLine(_blocks.last) != null) {
+          _activateEnd();
+        } else {
+          _activate(_blocks.length - 1);
+        }
+      });
+    }
   }
 
   @override
@@ -142,7 +200,37 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       _splitActiveAt(cursor);
       return;
     }
+    if (!_tableRaw && _separateTable(i, text, cursor)) return;
     _push();
+    // A paragraph that has just become a table switches to the grid.
+    if (!_tableRaw && parseTable(text) != null) setState(() {});
+  }
+
+  /// A table beside other text in one paragraph (inserted mid-paragraph,
+  /// or pasted): it gets a paragraph of its own and opens as a grid.
+  bool _separateTable(int i, String text, int cursor) {
+    if (!text.contains('\n\n')) return false;
+    final parts = splitBlocks(text);
+    if (parts.length < 2 || !parts.any((p) => parseTable(p) != null)) {
+      return false;
+    }
+    // Which part holds the cursor, and where in it.
+    var from = 0;
+    var target = parts.indexWhere((p) => parseTable(p) != null);
+    var at = 0;
+    for (var k = 0; k < parts.length; k++) {
+      final start = text.indexOf(parts[k], from);
+      final end = start + parts[k].length;
+      if (cursor >= start && cursor <= end && parseTable(parts[k]) != null) {
+        target = k;
+        at = cursor - start;
+      }
+      from = end;
+    }
+    setState(() => _blocks.replaceRange(i, i + 1, parts));
+    _push();
+    _activate(i + target, at);
+    return true;
   }
 
   /// Breaks the active paragraph at [offset] into rendered paragraphs and
@@ -172,6 +260,9 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
         if (previous < i) i--;
       }
       _active = i;
+      _tableRaw = false;
+      // A fresh grid per paragraph: one table's cells never carry over.
+      _grid = GlobalKey<TableGridState>();
       _syncing = true;
       _block.value = TextEditingValue(
         text: _blocks[i],
@@ -179,8 +270,9 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       );
       _syncing = false;
     });
+    // A table focuses its own cell (TableGrid).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted && !_gridMode) _focus.requestFocus();
     });
   }
 
@@ -191,7 +283,9 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
     setState(() {
       _push();
       _reload();
+      _tableRaw = false;
     });
+    widget.restFocus?.requestFocus();
   }
 
   /// Opens a new empty paragraph at the end, or the last one if it is
@@ -209,6 +303,9 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
   /// none is.
   EditTarget target() {
     if (_active == null) _activateEnd();
+    if (_gridMode) {
+      if (_grid.currentState case final grid?) return grid.target();
+    }
     return (controller: _block, focus: _focus);
   }
 
@@ -282,7 +379,46 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       children.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
-          child: i == _active ? _editing() : _rendered(i),
+          child: i != _active
+              ? _rendered(i)
+              : _gridMode
+              ? _tableGrid(i)
+              : _editing(),
+        ),
+      );
+    }
+
+    final content = [
+      if (_blocks.isEmpty)
+        Text(
+          widget.hint,
+          key: const Key('live-hint'),
+          style: TextStyles.reading.copyWith(color: Palette.faint),
+        ),
+      ...children,
+    ];
+
+    if (widget.grow) {
+      return GestureDetector(
+        key: const Key('live-editor'),
+        // A click on empty space below the text continues at the end.
+        behavior: HitTestBehavior.opaque,
+        onTap: _activateEnd,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: LiveMarkdownEditor.growMinHeight,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 40),
+            // Drag across the rendered text to select and copy it (Ctrl+C
+            // or right-click); a plain click still edits the paragraph.
+            child: SelectionArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: content,
+              ),
+            ),
+          ),
         ),
       );
     }
@@ -300,18 +436,43 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
         // A click on empty space below the text continues at the end.
         behavior: HitTestBehavior.opaque,
         onTap: _activateEnd,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 40),
-          children: [
-            if (_blocks.isEmpty)
-              Text(
-                widget.hint,
-                style: TextStyles.reading.copyWith(color: Palette.faint),
-              ),
-            ...children,
-          ],
+        child: SelectionArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 40),
+            children: content,
+          ),
         ),
       ),
+    );
+  }
+
+  /// A table paragraph being edited: a grid of cells. Inside a cell `/`
+  /// offers only inline inserts (link, formula, math symbols).
+  Widget _tableGrid(int i) {
+    const inline = {'link', 'math', 'code'};
+    return TableGrid(
+      key: _grid,
+      markdown: _blocks[i],
+      caret: _block.selection.baseOffset.clamp(0, _blocks[i].length),
+      onChanged: (md) => _block.value = TextEditingValue(
+        text: md,
+        selection: TextSelection.collapsed(offset: md.length),
+      ),
+      onDone: _deactivate,
+      onRaw: () {
+        setState(() => _tableRaw = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focus.requestFocus();
+        });
+      },
+      onLeaveUp: i > 0 ? () => _activate(i - 1) : null,
+      onLeaveDown: () =>
+          i < _blocks.length - 1 ? _activate(i + 1, 0) : _activateEnd(),
+      commands: [
+        for (final c in widget.commands)
+          if (c.where == SlashWhere.math || inline.contains(c.name)) c,
+      ],
+      actions: widget.selectionActions,
     );
   }
 
@@ -338,6 +499,7 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
               value.text,
               resolvePath: widget.state.resolvePath,
               selectable: false,
+              quietMath: true,
             ),
           );
         },
@@ -345,16 +507,20 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
     ],
   );
 
-  Widget _editingField() => Focus(
-    onKeyEvent: _onKey,
-    child: TextField(
+  Widget _editingField() {
+    final field = TextField(
       key: const Key('live-block-input'),
       controller: _block,
       focusNode: _focus,
       maxLines: null,
       style: TextStyles.reading,
       cursorColor: Palette.accent,
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
+        // The only paragraph, still empty: the hint stays as its
+        // placeholder instead of vanishing on the first click.
+        hintText: _blocks.length == 1 ? widget.hint : null,
+        hintStyle: TextStyles.reading.copyWith(color: Palette.faint),
+        hintMaxLines: 4,
         filled: false,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
@@ -362,8 +528,22 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
         contentPadding: EdgeInsets.zero,
         isDense: true,
       ),
-    ),
-  );
+    );
+    return Focus(
+      onKeyEvent: _onKey,
+      child: widget.commands.isEmpty && widget.selectionActions.isEmpty
+          ? field
+          // Inside the paragraph's Focus, so the slash menu sees Esc and
+          // the arrows before the paragraph does.
+          : EditorAssist(
+              controller: _block,
+              focus: _focus,
+              commands: widget.commands,
+              actions: widget.selectionActions,
+              child: field,
+            ),
+    );
+  }
 
   Widget _rendered(int i) {
     final text = _blocks[i];
@@ -472,11 +652,53 @@ class _FigureDialogState extends State<_FigureDialog> {
   }
 }
 
+/// For a plain Markdown (Source) field: the text as typed, except that a
+/// note link's `(note:id)` is faint and small. Nothing is hidden or
+/// changed, so the cursor and selection stay exact.
+class MarkdownSourceController extends TextEditingController {
+  MarkdownSourceController({super.text});
+
+  static final _noteId = RegExp(r'(?<=\])\(note:[^)\s]+\)');
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (withComposing &&
+        value.isComposingRangeValid &&
+        !value.composing.isCollapsed) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    final spans = <InlineSpan>[];
+    var pos = 0;
+    for (final m in _noteId.allMatches(text)) {
+      if (m.start > pos) {
+        spans.add(TextSpan(text: text.substring(pos, m.start)));
+      }
+      spans.add(
+        TextSpan(text: m[0], style: MarkdownSyntaxController.noteIdStyle),
+      );
+      pos = m.end;
+    }
+    if (pos < text.length) spans.add(TextSpan(text: text.substring(pos)));
+    return TextSpan(style: style, children: spans);
+  }
+}
+
 /// Styles Markdown while it is typed, without hiding anything: headings
 /// grow, bold and italic show, markers (`#`, `**`, `>`) are dimmed. The
 /// text itself is untouched, so the cursor and selection behave normally.
 class MarkdownSyntaxController extends TextEditingController {
-  MarkdownSyntaxController({super.text});
+  MarkdownSyntaxController({super.text, this.tags = false});
+
+  /// Colours `#tags` (where they become keywords, as on Capture).
+  final bool tags;
 
   static final _heading = RegExp(r'^(#{1,6})(\s+)(.*)$');
   static final _quote = RegExp(r'^(>\s?)(.*)$');
@@ -498,6 +720,11 @@ class MarkdownSyntaxController extends TextEditingController {
   );
 
   static TextStyle get _dim => TextStyle(color: Palette.faint);
+
+  /// `(note:1795950525874754)`: faint and small, so the id is there (the
+  /// link needs it) but reads as a footnote, not as words.
+  static TextStyle get noteIdStyle =>
+      TextStyle(color: Palette.faint.withValues(alpha: 0.7), fontSize: 10.5);
   static const _mono = TextStyle(
     fontFamily: 'Consolas',
     fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono'],
@@ -590,7 +817,7 @@ class MarkdownSyntaxController extends TextEditingController {
     final out = <InlineSpan>[];
     var pos = 0;
     for (final m in _inline.allMatches(s)) {
-      if (m.start > pos) out.add(TextSpan(text: s.substring(pos, m.start)));
+      if (m.start > pos) out.addAll(_tagged(s.substring(pos, m.start)));
       final t = m[0]!;
       if (m[1] != null || m[2] != null) {
         out.addAll(
@@ -607,8 +834,10 @@ class MarkdownSyntaxController extends TextEditingController {
       } else if (m[8] != null) {
         out.addAll(_wrapped(t, 1, _math));
       } else {
-        // Link or image: label in the accent colour, address dimmed.
+        // Link or image: label in the accent colour, address dimmed; a
+        // note link's id (a long timestamp) smaller still.
         final close = t.indexOf('](');
+        final address = t.substring(close + 1);
         out
           ..add(
             TextSpan(
@@ -616,8 +845,33 @@ class MarkdownSyntaxController extends TextEditingController {
               style: TextStyle(color: Palette.accent),
             ),
           )
-          ..add(TextSpan(text: t.substring(close + 1), style: _dim));
+          ..add(
+            TextSpan(
+              text: address,
+              style: address.startsWith('(note:') ? noteIdStyle : _dim,
+            ),
+          );
       }
+      pos = m.end;
+    }
+    if (pos < s.length) out.addAll(_tagged(s.substring(pos)));
+    return out;
+  }
+
+  /// Plain text with each `#tag` in the accent colour, so it is clear
+  /// which words become keywords.
+  List<InlineSpan> _tagged(String s) {
+    if (!tags) return [TextSpan(text: s)];
+    final out = <InlineSpan>[];
+    var pos = 0;
+    for (final m in inlineTagRe.allMatches(s)) {
+      if (m.start > pos) out.add(TextSpan(text: s.substring(pos, m.start)));
+      out.add(
+        TextSpan(
+          text: m[0],
+          style: TextStyle(color: Palette.accent),
+        ),
+      );
       pos = m.end;
     }
     if (pos < s.length) out.add(TextSpan(text: s.substring(pos)));

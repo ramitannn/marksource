@@ -4,6 +4,7 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
+import 'package:zettel_app/ui/slipbox_switcher.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 class Sidebar extends StatelessWidget {
@@ -16,7 +17,7 @@ class Sidebar extends StatelessWidget {
   static const _nav = [
     (Section.capture, Icons.edit_note, 'Capture'),
     (Section.inbox, Icons.inbox_outlined, 'Inbox'),
-    (Section.sources, Icons.menu_book_outlined, 'Sources'),
+    (Section.sources, Icons.menu_book_outlined, 'Reference'),
     (Section.literature, Icons.format_quote_outlined, 'Literature'),
     (Section.notes, Icons.sticky_note_2_outlined, 'Permanent'),
     (Section.folders, Icons.folder_outlined, 'Folders'),
@@ -57,11 +58,7 @@ class Sidebar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
                   _TopBar(state: state, expanded: expanded),
-                  if (expanded)
-                    _VaultHeader(
-                      name: state.vaultName,
-                      noteCount: state.vault.notes.length,
-                    ),
+                  if (expanded) SlipboxHeader(state: state),
                   const SizedBox(height: 4),
                   for (final (section, icon, label) in _nav)
                     _NavItem(
@@ -144,63 +141,6 @@ class _TopBar extends StatelessWidget {
       child: expanded
           ? Row(children: buttons)
           : Column(children: [...buttons, const SizedBox(height: 8)]),
-    );
-  }
-}
-
-class _VaultHeader extends StatelessWidget {
-  const _VaultHeader({required this.name, required this.noteCount});
-
-  final String name;
-  final int noteCount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 10, 12, 12),
-      child: Row(
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Palette.raised,
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Text(
-              name.characters.first.toUpperCase(),
-              style: TextStyle(
-                color: Palette.accent,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Palette.text,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
-                ),
-                Text(
-                  noteCount == 1 ? '1 note' : '$noteCount notes',
-                  style: TextStyles.meta,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// Where the vault lives, remembered outside the vault itself so it
-/// survives moving the vault: `%APPDATA%\Zettel\config.json` on Windows,
+/// Where the slipbox lives, and every slipbox the app knows, remembered
+/// outside the slipboxes themselves so it survives moving one: `%APPDATA%\Zettel\config.json` on Windows,
 /// `~/.config/zettel/config.json` elsewhere. Broken or missing config means
 /// the default location; it never stops the app starting.
 class AppConfig {
@@ -47,7 +47,39 @@ class AppConfig {
     } else {
       json['vaultPath'] = path;
     }
+    _write(json);
+  }
+
+  void _write(Map<String, Object?> json) {
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
+  }
+
+  /// Every slipbox the app knows (folders), in the order they were added.
+  List<String> get slipboxes {
+    final l = _read()['slipboxes'];
+    return l is List ? l.whereType<String>().toList() : [];
+  }
+
+  static bool _same(String a, String b) =>
+      a.replaceAll(r'\', '/').toLowerCase() ==
+      b.replaceAll(r'\', '/').toLowerCase();
+
+  /// Adds [path] to [slipboxes] unless it is there already.
+  void rememberSlipbox(String path) {
+    final list = slipboxes;
+    if (list.any((p) => _same(p, path))) return;
+    _write(_read()..['slipboxes'] = [...list, path]);
+  }
+
+  /// Takes [path] off [slipboxes]. Its folder is left alone.
+  void forgetSlipbox(String path) {
+    _write(
+      _read()
+        ..['slipboxes'] = [
+          for (final p in slipboxes)
+            if (!_same(p, path)) p,
+        ],
+    );
   }
 }

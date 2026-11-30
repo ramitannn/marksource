@@ -63,7 +63,6 @@ class ColorMenu extends StatelessWidget {
     // The wheel opens from this widget's context: the menu's own context is
     // gone once the menu closes.
     final outer = context;
-    final custom = current != null && Swatches.nameOf(current) == null;
     return MenuAnchor(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Palette.raised),
@@ -75,76 +74,106 @@ class ColorMenu extends StatelessWidget {
       ),
       menuChildren: [
         Builder(
-          builder: (context) {
-            void pick(int? v) {
-              MenuController.maybeOf(context)?.close();
-              onPick(v);
-            }
-
-            Future<void> wheel() async {
-              MenuController.maybeOf(context)?.close();
-              final picked = await showDialog<int>(
-                context: outer,
-                builder: (_) => ColorWheelDialog(initial: current),
-              );
-              if (picked != null) onPick(picked);
-            }
-
-            return SizedBox(
-              width: 6 * 30,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final (name, v) in Swatches.all)
-                    _Dot(
-                      key: Key('swatch-${name.toLowerCase()}'),
-                      tooltip: name,
-                      color: fromRgb(v),
-                      selected: current == v,
-                      onTap: () => pick(v),
-                    ),
-                  Tooltip(
-                    message: 'Custom colour',
-                    child: InkWell(
-                      key: const Key('swatch-custom'),
-                      customBorder: const CircleBorder(),
-                      onTap: wheel,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const SweepGradient(colors: hueRing),
-                          border: custom
-                              ? Border.all(color: Palette.text, width: 2)
-                              : null,
-                        ),
-                        child: custom
-                            ? DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: fromRgb(current!),
-                                ),
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                  _Dot(
-                    key: const Key('swatch-none'),
-                    tooltip: noneLabel,
-                    color: null,
-                    selected: current == null,
-                    onTap: () => pick(null),
-                  ),
-                ],
-              ),
-            );
-          },
+          builder: (context) => ColorSwatches(
+            current: current,
+            onPick: onPick,
+            noneLabel: noneLabel,
+            dialogContext: outer,
+            onClose: () => MenuController.maybeOf(context)?.close(),
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// The swatches, Custom (the wheel) and "No colour", for any menu: picking
+/// one calls [onClose] then [onPick]. The wheel opens from [dialogContext],
+/// which must outlive the menu.
+class ColorSwatches extends StatelessWidget {
+  const ColorSwatches({
+    super.key,
+    required this.current,
+    required this.onPick,
+    required this.dialogContext,
+    required this.onClose,
+    this.noneLabel = 'No colour',
+  });
+
+  final int? current;
+  final ValueChanged<int?> onPick;
+  final BuildContext dialogContext;
+  final VoidCallback onClose;
+  final String noneLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = current != null && Swatches.nameOf(current) == null;
+    void pick(int? v) {
+      onClose();
+      onPick(v);
+    }
+
+    Future<void> wheel() async {
+      onClose();
+      final picked = await showDialog<int>(
+        context: dialogContext,
+        builder: (_) => ColorWheelDialog(initial: current),
+      );
+      if (picked != null) onPick(picked);
+    }
+
+    return SizedBox(
+      width: 6 * 30,
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final (name, v) in Swatches.all)
+            _Dot(
+              key: Key('swatch-${name.toLowerCase()}'),
+              tooltip: name,
+              color: fromRgb(v),
+              selected: current == v,
+              onTap: () => pick(v),
+            ),
+          Tooltip(
+            message: 'Custom colour',
+            child: InkWell(
+              key: const Key('swatch-custom'),
+              customBorder: const CircleBorder(),
+              onTap: wheel,
+              child: Container(
+                width: 24,
+                height: 24,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const SweepGradient(colors: hueRing),
+                  border: custom
+                      ? Border.all(color: Palette.text, width: 2)
+                      : null,
+                ),
+                child: custom
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: fromRgb(current!),
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          _Dot(
+            key: const Key('swatch-none'),
+            tooltip: noneLabel,
+            color: null,
+            selected: current == null,
+            onTap: () => pick(null),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -11,13 +11,14 @@ import 'package:zettel_app/platform/store.dart';
 import 'package:zettel_app/ui/app_shortcuts.dart';
 import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/pages/ai_vault_page.dart';
+import 'package:zettel_app/ui/slipbox_switcher.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 enum _Category {
   general('General', Icons.tune),
   appearance('Appearance', Icons.palette_outlined),
   keywords('Keywords', Icons.tag),
-  files('Files and vault', Icons.folder_outlined),
+  files('Files and slipbox', Icons.folder_outlined),
   ai('AI vault', Icons.auto_awesome),
   hotkeys('Hotkeys', Icons.keyboard_outlined),
   about('About', Icons.info_outline);
@@ -60,6 +61,7 @@ class _SettingsPageState extends State<SettingsPage> {
   static const _editorShortcuts = [
     ('Ctrl+Enter', 'Save the capture'),
     ('Ctrl+/', 'Live or Source, on the Capture page'),
+    ('/', 'Insert menu on Capture: figure, PDF, link, formula, symbols'),
     ('Ctrl+S', 'Save the edit'),
     ('Esc', 'Cancel the edit, or finish a live paragraph'),
     ('Ctrl+B / Ctrl+I', 'Bold or italic while writing'),
@@ -231,16 +233,16 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context) => AlertDialog(
         backgroundColor: Palette.paper,
         title: Text(
-          hasVault ? 'Open the vault there?' : 'Move your vault there?',
+          hasVault ? 'Open the slipbox there?' : 'Move your slipbox there?',
           style: TextStyles.pageTitle,
         ),
         content: SizedBox(
           width: 460,
           child: Text(
             hasVault
-                ? '$path already holds a vault. The app switches to it. '
-                      'Your current vault stays in $current.'
-                : 'Your vault is copied to $path and opened there. The copy '
+                ? '$path already holds a slipbox. The app switches to it. '
+                      'Your current slipbox stays in $current.'
+                : 'Your slipbox is copied to $path and opened there. The copy '
                       'in $current is kept as it is, as a backup.',
             style: TextStyles.body,
           ),
@@ -254,7 +256,7 @@ class _SettingsPageState extends State<SettingsPage> {
           FilledButton(
             key: const Key('vault-move-ok'),
             onPressed: () => Navigator.pop(context, true),
-            child: Text(hasVault ? 'Open it' : 'Move vault'),
+            child: Text(hasVault ? 'Open it' : 'Move slipbox'),
           ),
         ],
       ),
@@ -266,7 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
         context: context,
         builder: (context) => AlertDialog(
           backgroundColor: Palette.paper,
-          title: Text('Vault not moved', style: TextStyles.pageTitle),
+          title: Text('Slipbox not moved', style: TextStyles.pageTitle),
           content: Text(error, style: TextStyles.body),
           actions: [
             FilledButton(
@@ -413,12 +415,12 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       _Item(
         _Category.files,
-        'Vault folder',
+        'Slipbox folder',
         store == null
             ? 'In memory only (not saved).'
-            : '${store.dir.path}\nChange folder moves your vault to an empty '
+            : '${store.dir.path}\nChange folder moves your slipbox to an empty '
                   'folder (the old copy stays as a backup), or switches to a '
-                  'folder that already holds a vault.',
+                  'folder that already holds a slipbox.',
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -442,6 +444,21 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
       ),
+      if (state.slipboxes case final hub?)
+        _Item(
+          _Category.files,
+          'Slipboxes',
+          '${hub.paths.length == 1 ? 'One slipbox' : '${hub.paths.length} slipboxes'}'
+              ', each a folder with its own notes, folders, graph and '
+              'settings. Switch between them at the top of the sidebar.',
+          OutlinedButton.icon(
+            key: const Key('setting-new-slipbox'),
+            onPressed: () => showNewSlipboxDialog(context, state),
+            style: _button,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('New slipbox...'),
+          ),
+        ),
       if (store != null)
         _Item(
           _Category.files,
@@ -489,7 +506,7 @@ class _SettingsPageState extends State<SettingsPage> {
       const _Item(
         _Category.about,
         'Data format',
-        'Vault format version ${Vault.formatVersion}. Plain JSON, readable '
+        'Slipbox format version ${Vault.formatVersion}. Plain JSON, readable '
             'without this app.',
         SizedBox.shrink(),
       ),
@@ -510,7 +527,7 @@ class _SettingsPageState extends State<SettingsPage> {
           fleeting++;
       }
     }
-    return '$permanent permanent, $literature literature, $sources sources, '
+    return '$permanent permanent, $literature literature, $sources reference, '
         '$fleeting fleeting; ${v.links.length} links.';
   }
 

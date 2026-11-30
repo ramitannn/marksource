@@ -10,6 +10,7 @@ import 'package:zettel_app/core/vault.dart' show VaultRuleError;
 import 'package:zettel_app/ui/ai_look.dart';
 import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
+import 'package:zettel_app/ui/note/editor_assist.dart';
 import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown_tools.dart';
 import 'package:zettel_app/ui/theme.dart';
@@ -362,25 +363,34 @@ class _AiEntryPaneState extends State<AiEntryPane> {
       key: const Key('ai-index-card'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        // The pills drop under the label when the pane is too narrow for
+        // both on one line.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
           children: [
-            Expanded(
-              child: Text(
-                'What Claude reads first',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyles.groupLabel,
-              ),
+            Text(
+              'What Claude reads first',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyles.groupLabel,
             ),
-            _AiFolderMenu(
-              ai: ai,
-              folder: e?.folder ?? _newFolder,
-              onPick: (f) => e == null
-                  ? setState(() => _newFolder = f)
-                  : ai.moveToFolder(e.id, f),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _AiFolderMenu(
+                  ai: ai,
+                  folder: e?.folder ?? _newFolder,
+                  onPick: (f) => e == null
+                      ? setState(() => _newFolder = f)
+                      : ai.moveToFolder(e.id, f),
+                ),
+                _KindMenu(kind: _kind, onPick: _setKind),
+              ],
             ),
-            const SizedBox(width: 6),
-            _KindMenu(kind: _kind, onPick: _setKind),
           ],
         ),
         const SizedBox(height: 8),
@@ -472,6 +482,19 @@ class _AiEntryPaneState extends State<AiEntryPane> {
 
     final long = words > AiEntry.wordBudget;
     final cost = tokens ?? estimateTokens(_body.text);
+    // `/` and the bubble, as in the notes; no files or note links here.
+    final assist = MarkdownActions(
+      state: state,
+      target: _target,
+      onError: (m) => setState(() => _error = m),
+    );
+    final commands = markdownSlashCommands(
+      context,
+      assist,
+      files: false,
+      links: false,
+    );
+    final bubble = markdownSelectionActions(context, assist, links: false);
     final bodyHeader = Wrap(
       spacing: 10,
       runSpacing: 6,
@@ -574,22 +597,30 @@ class _AiEntryPaneState extends State<AiEntryPane> {
         SizedBox(
           height: 380,
           child: _source
-              ? TextField(
-                  key: const Key('ai-body'),
+              ? EditorAssist(
                   controller: _body,
-                  focusNode: _bodyFocus,
-                  expands: true,
-                  maxLines: null,
-                  minLines: null,
-                  textAlignVertical: TextAlignVertical.top,
-                  onChanged: (_) => setState(() {}),
-                  style: TextStyles.reading.copyWith(fontSize: 15),
-                  decoration: bodyFieldDecoration,
+                  focus: _bodyFocus,
+                  commands: commands,
+                  actions: bubble,
+                  child: TextField(
+                    key: const Key('ai-body'),
+                    controller: _body,
+                    focusNode: _bodyFocus,
+                    expands: true,
+                    maxLines: null,
+                    minLines: null,
+                    textAlignVertical: TextAlignVertical.top,
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyles.reading.copyWith(fontSize: 15),
+                    decoration: bodyFieldDecoration,
+                  ),
                 )
               : LiveMarkdownEditor(
                   key: _live,
                   state: state,
                   controller: _body,
+                  commands: commands,
+                  selectionActions: bubble,
                   hint:
                       'What Claude should know. Short is cheaper: one idea '
                       'per entry. # heading, - list, \$ math.',

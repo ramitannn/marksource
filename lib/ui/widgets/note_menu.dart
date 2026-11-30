@@ -193,7 +193,7 @@ Future<void> confirmDeleteNotes(
           ', part of your thinking.',
     if (orphaned > 0)
       '${orphaned == 1 ? '1 literature note loses' : '$orphaned literature notes lose'}'
-          ' its source.',
+          ' its reference note.',
     'There is no undo. The previous save stays in vault.json.bak until the '
         'next change.',
   ];
@@ -501,10 +501,7 @@ Future<void> showFolderMenu(
           title: 'Rename folder',
           action: 'Rename',
           initial: folder,
-          apply: (name) {
-            vault.renameFolder(folder, name);
-            if (state.currentFolder == folder) state.showFolder(null);
-          },
+          apply: (name) => vault.renameFolder(folder, name),
         ),
       ),
       _item('folder-delete', Icons.delete_outline, 'Delete folder', () async {

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,6 +27,20 @@ void main() {
     expect(find.text('2 waiting'), findsOneWidget);
     expect(find.text('Ctrl + N'), findsOneWidget);
     expect(find.text('Ctrl + K'), findsOneWidget);
+    expect(find.text('Ctrl + Shift + N'), findsOneWidget);
+
+    // One width for every pill: a block, not a staircase.
+    final widths = {
+      for (final k in [
+        'start-inbox',
+        'start-capture',
+        'start-source',
+        'start-search',
+        'start-graph',
+      ])
+        tester.getSize(find.byKey(Key(k))).width,
+    };
+    expect(widths, hasLength(1));
 
     await tester.tap(find.byKey(const Key('start-inbox')));
     await tester.pumpAndSettle();
@@ -49,5 +64,19 @@ void main() {
     expect(find.byKey(const Key('start-inbox')), findsNothing);
     await tester.tap(find.byKey(const Key('start-graph')));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Ctrl+Shift+N opens Add source; Ctrl+N stays quick capture', (
+    tester,
+  ) async {
+    final state = await _pump(tester, Vault());
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('source-author')), findsOneWidget);
+    expect(state.quickCaptureOpen, isFalse);
   });
 }

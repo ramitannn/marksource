@@ -62,7 +62,7 @@ void main() {
     expect(d.selection.baseOffset, 'Text\n\n\$\$ '.length);
   });
 
-  testWidgets('capture: Math menu, live colour, preview while typing', (
+  testWidgets('capture: /integral, live colour, preview while typing', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1500, 1000);
@@ -75,15 +75,19 @@ void main() {
 
     await tester.tap(find.byKey(const Key('live-editor')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('live-block-input')), 'Area: ');
-    await tester.tap(find.byKey(const Key('insert-math')));
+    // Capture has no toolbar: math symbols come from the slash menu,
+    // inside a formula.
+    await tester.enterText(
+      find.byKey(const Key('live-block-input')),
+      r'Area: $/int',
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('math-snippet-Integral')));
+    await tester.tap(find.byKey(const Key('slash-integral')));
     await tester.pumpAndSettle();
     final input = tester.widget<TextField>(
       find.byKey(const Key('live-block-input')),
     );
-    expect(input.controller!.text, r'Area: \int_{}^{} \, dx');
+    expect(input.controller!.text, r'Area: $\int_{}^{} \, dx');
 
     await tester.enterText(
       find.byKey(const Key('live-block-input')),

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'package:zettel_app/core/ai_vault.dart';
+import 'package:zettel_app/core/inline_tags.dart';
 import 'package:zettel_app/core/note_links.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
@@ -226,7 +227,11 @@ class AppState extends ChangeNotifier {
   /// returns an error message, or null on success. Null in tests.
   Future<String?> Function(String path, {required bool copy})? openVaultAt;
 
-  String get vaultName => store?.name ?? 'Vault';
+  String get vaultName => store?.name ?? 'Slipbox';
+
+  /// The slipboxes the app knows, and switching between them; set by
+  /// `VaultRoot`. Null in tests that build an [AppState] on its own.
+  SlipboxHub? slipboxes;
 
   /// Absolute path for a stored path (relative paths live in the vault).
   String resolvePath(String path) => store?.resolve(path) ?? path;
@@ -337,14 +342,12 @@ class AppState extends ChangeNotifier {
   // Pane sizes, adjustable by dragging the seams. Not persisted yet.
   static const sidebarWidthDefault = 240.0;
   static const listWidthDefault = 360.0;
-  static const editorSplitDefault = 0.5;
   static const listWidthMin = 260.0;
 
   double sidebarWidth = sidebarWidthDefault;
   double listWidth = listWidthDefault;
 
   /// Editor's share of the editor/preview area (0.2 to 0.8).
-  double editorSplit = editorSplitDefault;
 
   /// True while a seam is being dragged; turns off resize animations.
   bool resizing = false;
@@ -396,11 +399,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setEditorSplit(double fraction) {
-    editorSplit = fraction.clamp(0.2, 0.8);
-    notifyListeners();
-  }
-
   void resetSidebarWidth() {
     sidebarWidth = sidebarWidthDefault;
     sidebarExpanded = true;
@@ -426,6 +424,27 @@ class AppState extends ChangeNotifier {
     if (linksExpanded == value) return;
     linksExpanded = value;
     notifyListeners();
+  }
+
+  /// Folded folders in the Sources and Literature lists, as
+  /// `section:folder`. Not saved between runs.
+  final collapsedListFolders = <String>{};
+
+  bool isListFolderCollapsed(Section s, String folder) =>
+      collapsedListFolders.contains('${s.name}:$folder');
+
+  void toggleListFolder(Section s, String folder) {
+    final key = '${s.name}:$folder';
+    if (!collapsedListFolders.remove(key)) collapsedListFolders.add(key);
+    notifyListeners();
+  }
+
+  /// Moves notes into [folder] (null: out of every folder). Used by
+  /// dragging rows onto a folder in a list.
+  void moveNotesToFolder(Iterable<String> ids, String? folder) {
+    for (final id in ids) {
+      vault.moveToFolder(id, folder);
+    }
   }
 
   // PDF reader
@@ -468,28 +487,43 @@ class AppState extends ChangeNotifier {
   // Folders
 
   /// Folder shown on the Folders page; null is the top level.
-  String? currentFolder;
-
+  /// Folder menu > Open: the Folders page, with [folder] and the folders
+  /// above it unfolded.
   void showFolder(String? folder) {
-    currentFolder = folder;
     section = Section.folders;
+    if (folder != null) {
+      // Unfold it in every kind's section, and the sections themselves.
+      final pre = '${Section.folders.name}:';
+      final parts = folder.split('/');
+      final paths = [
+        for (var i = 1; i <= parts.length; i++) parts.sublist(0, i).join('/'),
+      ];
+      collapsedListFolders.removeWhere((k) {
+        if (!k.startsWith(pre)) return false;
+        final key = k.substring(pre.length);
+        final path = key.contains('|') ? key.split('|').last : key;
+        return paths.contains(path) ||
+            (key.startsWith('@') && !key.contains('|'));
+      });
+    }
     notifyListeners();
   }
 
   // Capture
 
-  /// Text and keywords typed on the Capture page, kept here so they survive
-  /// moving to another screen and back. Not saved to disk.
+  /// Text typed on the Capture page, kept here so it survives moving to
+  /// another screen and back. Not saved to disk.
   String captureDraft = '';
-  final List<String> captureKeywords = [];
 
-  /// Saves a fleeting note (text plus optional keywords) to the inbox.
-  /// Returns null if [text] is blank.
+  /// Saves a fleeting note to the inbox. Every `#word` in the text becomes
+  /// a keyword (the text keeps it), plus any in [keywords]. Returns null if
+  /// [text] is blank.
   Note? captureNote(String text, {Iterable<String> keywords = const []}) {
     final body = text.trim();
     if (body.isEmpty) return null;
     final note = vault.capture(body);
-    if (keywords.isNotEmpty) vault.addKeywords(note.id, keywords);
+    final all = {...inlineTags(body), ...keywords};
+    if (all.isNotEmpty) vault.addKeywords(note.id, all);
     return note;
   }
 
@@ -955,7 +989,6 @@ class AppState extends ChangeNotifier {
     sidebarExpanded = true;
     listWidth = listWidthDefault;
     listVisible = true;
-    editorSplit = editorSplitDefault;
     graphPaneWidth = graphPaneWidthDefault;
     notifyListeners();
   }
@@ -970,7 +1003,6 @@ class AppState extends ChangeNotifier {
     'sidebarExpanded': sidebarExpanded,
     'listWidth': listWidth,
     'listVisible': listVisible,
-    'editorSplit': editorSplit,
     'sourceMode': sourceMode,
     'graphPaneWidth': graphPaneWidth,
     'graphDepth': graphDepth,
@@ -1010,7 +1042,6 @@ class AppState extends ChangeNotifier {
     sidebarExpanded = flag('sidebarExpanded') ?? sidebarExpanded;
     listWidth = math.max(number('listWidth') ?? listWidth, listWidthMin);
     listVisible = flag('listVisible') ?? listVisible;
-    editorSplit = (number('editorSplit') ?? editorSplit).clamp(0.2, 0.8);
     sourceMode = flag('sourceMode') ?? sourceMode;
     graphPaneWidth = math.max(
       number('graphPaneWidth') ?? graphPaneWidth,
@@ -1068,4 +1099,30 @@ class AppState extends ChangeNotifier {
     _aiSub.cancel();
     super.dispose();
   }
+}
+
+/// Several slipboxes, each a folder of its own (vault.json, files, Notes,
+/// settings): its own notes, folders, graph and look. One is open at a
+/// time; switching swaps the whole [AppState] without a restart.
+abstract class SlipboxHub {
+  /// Known slipbox folders, the open one included.
+  List<String> get paths;
+
+  /// The open slipbox's folder, if it has one (not in tests).
+  String? get current;
+
+  /// Where a new slipbox goes unless another folder is chosen.
+  String get defaultParent;
+
+  /// Switches to the slipbox in [path]: one that holds a slipbox opens; an
+  /// empty or missing folder becomes a new, empty slipbox. Returns why it
+  /// could not, or null.
+  Future<String?> open(String path);
+
+  /// A new slipbox called [name] in [parent] (else [defaultParent]), then
+  /// opened. Returns why it could not, or null.
+  Future<String?> create(String name, {String? parent});
+
+  /// Takes [path] off the list. Its folder and notes are left alone.
+  void forget(String path);
 }

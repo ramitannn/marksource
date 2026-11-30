@@ -110,6 +110,18 @@ void main() {
       state.startEdit();
       await check('editing beside graph');
       state.cancelEdit();
+      // A table opens as a grid in the editor (fleeting notes open with the
+      // cursor in the last paragraph).
+      final tabled = vault.capture(
+        '| Term | Meaning | Example | Page |\n| --- | --- | --- | --- |\n'
+        '| limit | the value approached | 1/n tends to 0 | 12 |',
+      );
+      state.open(tabled.id);
+      state.startEdit();
+      await check('table grid beside graph');
+      expect(find.byKey(const Key('table-grid')), findsOneWidget);
+      state.cancelEdit();
+      state.open(permanent.id);
       state.toggleGraph();
       await check('local graph beside graph');
       state.toggleGraph();
@@ -207,21 +219,27 @@ void main() {
     });
   }
 
-  testWidgets('capture toolbar stays one line when squeezed', (tester) async {
+  testWidgets('editor toolbar stays one line when squeezed', (tester) async {
     tester.view.physicalSize = const Size(900, 600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final vault = addCalculusSample(Vault());
-    final state = AppState(vault)..open(vault.notes.first.id);
+    // Every note editor is quiet (slash menu, no toolbar); the AI vault's
+    // entry editor keeps the toolbar, with no Figure or PDF there.
+    final state = AppState(vault)
+      ..select(Section.ai)
+      ..openAiEntry('');
     await tester.pumpWidget(ZettelApp(state: state));
     await tester.pumpAndSettle();
 
-    final figure = tester.getRect(find.byKey(const Key('insert-figure')));
-    final pdf = tester.getRect(find.byKey(const Key('insert-pdf')));
+    final bold = tester.getRect(find.byTooltip('Bold (Ctrl+B)'));
+    final table = tester.getRect(
+      find.byTooltip('Table (Tab moves between cells)'),
+    );
     final math = tester.getRect(find.byKey(const Key('insert-math')));
-    expect(figure.height, lessThan(48), reason: 'no label split over lines');
-    expect((pdf.center.dy - figure.center.dy).abs(), lessThan(2));
-    expect((math.center.dy - figure.center.dy).abs(), lessThan(2));
+    expect(math.height, lessThan(48), reason: 'no label split over lines');
+    expect((table.center.dy - bold.center.dy).abs(), lessThan(2));
+    expect((math.center.dy - bold.center.dy).abs(), lessThan(2));
     expect(tester.takeException(), isNull);
   });
 

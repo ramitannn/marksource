@@ -6,6 +6,13 @@ import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/theme.dart';
 
+/// Opens the Add source dialog (also Ctrl+Shift+N, from any screen).
+Future<void> showAddSourceDialog(BuildContext context, AppState state) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => AddSourceDialog(state: state),
+    );
+
 class AddSourceButton extends StatelessWidget {
   const AddSourceButton({super.key, required this.state});
 
@@ -15,12 +22,9 @@ class AddSourceButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       key: const Key('add-source'),
-      onPressed: () => showDialog<void>(
-        context: context,
-        builder: (_) => AddSourceDialog(state: state),
-      ),
+      onPressed: () => showAddSourceDialog(context, state),
       icon: const Icon(Icons.add, size: 18),
-      label: const Text('Add source'),
+      label: const Text('Add reference note'),
       style: OutlinedButton.styleFrom(
         foregroundColor: Palette.text,
         side: BorderSide(color: Palette.border),
@@ -127,7 +131,7 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
 
     return AlertDialog(
       backgroundColor: Palette.paper,
-      title: Text('Add source', style: TextStyles.pageTitle),
+      title: Text('Add reference note', style: TextStyles.pageTitle),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -171,7 +175,7 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
         FilledButton(
           key: const Key('source-save'),
           onPressed: _canSave ? _save : null,
-          child: const Text('Add source'),
+          child: const Text('Add reference note'),
         ),
       ],
     );

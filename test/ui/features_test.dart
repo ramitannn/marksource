@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +8,7 @@ import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
 import 'package:zettel_app/ui/note/note_editor.dart';
+import 'package:zettel_app/ui/note/promote_view.dart';
 
 const _cite = Citation(
   author: 'Sonke Ahrens',
@@ -26,10 +28,35 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   await tester.pumpAndSettle();
 }
 
-/// Link note in the note editor (Capture has one too).
-final _editorLinkNote = find.descendant(
-  of: find.byType(NoteEditor),
-  matching: find.byKey(const Key('insert-note-link')),
+/// Link note in the note editor: the "..." menu, then Link note.
+Future<void> _editorLinkNote(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(NoteEditor),
+      matching: find.byKey(const Key('editor-more')),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('editor-menu-link')));
+  await tester.pumpAndSettle();
+}
+
+/// The note editor opens in Live; tests that type Markdown switch to Source
+/// through its "..." menu.
+Future<void> _toSource(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('editor-more')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('editor-source-toggle')));
+  await tester.pumpAndSettle();
+}
+
+/// Promote's rewrite opens in Live, like the note editor.
+Future<void> _rewrite(WidgetTester tester, String text) => tester.enterText(
+  find.descendant(
+    of: find.byType(PromoteView),
+    matching: find.byKey(const Key('live-block-input')),
+  ),
+  text,
 );
 
 bool _enabled(WidgetTester tester, String key) =>
@@ -54,14 +81,18 @@ void main() {
     final state = AppState(vault)..select(Section.inbox);
     await _pump(tester, state);
 
-    // Promote button on the first inbox row (oldest first).
+    // Promote button on the first inbox row (oldest first), shown on hover.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byKey(Key('note-row-${f.id}'))));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Promote').first);
     await tester.pumpAndSettle();
     expect(state.promotingNoteId, f.id);
     expect(_enabled(tester, 'promote-save'), isFalse);
 
-    await tester.enterText(
-      find.byKey(const Key('promote-body')),
+    await _rewrite(
+      tester,
       'If you cannot restate it, you do not understand it.',
     );
     await tester.pump();
@@ -112,16 +143,32 @@ void main() {
     await tester.tap(find.byKey(const Key('write-literature')));
     await tester.pumpAndSettle();
     expect(_enabled(tester, 'literature-save'), isFalse);
+    // Quiet like Capture: no tabs or toolbar, Live text, Ctrl+Enter saves,
+    // #word becomes a keyword.
+    expect(find.byKey(const Key('writer-tabs')), findsNothing);
+    expect(find.byKey(const Key('insert-figure')), findsNothing);
+    expect(find.byKey(const Key('literature-more')), findsOneWidget);
     await tester.enterText(
-      find.byKey(const Key('literature-body')),
-      'Writing is the medium of thinking, p. 12.',
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byKey(const Key('live-block-input')),
+      ),
+      'Writing is the medium of thinking, p. 12. #writing',
     );
     await tester.pump();
-    await tester.tap(find.byKey(const Key('literature-save')));
+    expect(_enabled(tester, 'literature-save'), isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
 
     final lits = vault.literatureFor(ref.id);
-    expect(lits.single.body, 'Writing is the medium of thinking, p. 12.');
+    expect(
+      lits.single.body,
+      'Writing is the medium of thinking, p. 12. #writing',
+    );
+    expect(lits.single.keywords, contains('writing'));
     // Shows up as a backlink on the source, once the links are unfolded.
     await _tapVisible(tester, find.byKey(const Key('links-toggle')));
     expect(find.textContaining('Writing is the medium'), findsWidgets);
@@ -197,6 +244,7 @@ void main() {
     await _pump(tester, state);
     state.startEdit();
     await tester.pumpAndSettle();
+    await _toSource(tester);
 
     final body = find.byKey(const Key('edit-body'));
     String text() => tester.widget<TextField>(body).controller!.text;
@@ -204,13 +252,13 @@ void main() {
     await tester.pump();
 
     // An existing link needs no new reason.
-    await _tapVisible(tester, _editorLinkNote);
+    await _editorLinkNote(tester);
     await tester.tap(find.byKey(Key('inline-link-existing-${b.id}')));
     await tester.pumpAndSettle();
     expect(text(), 'See [Second idea.](note:${b.id})');
 
     // A new note must get a reason, and becomes a real link.
-    await _tapVisible(tester, _editorLinkNote);
+    await _editorLinkNote(tester);
     expect(find.byKey(Key('inline-link-existing-${c.id}')), findsNothing);
     await tester.tap(find.byKey(Key('link-candidate-${c.id}')));
     await tester.pumpAndSettle();
@@ -272,11 +320,12 @@ void main() {
     await _pump(tester, state);
     state.startEdit();
     await tester.pumpAndSettle();
+    await _toSource(tester);
 
     final body = find.byKey(const Key('edit-body'));
     await tester.enterText(body, 'See ');
     await tester.pump();
-    await _tapVisible(tester, _editorLinkNote);
+    await _editorLinkNote(tester);
     // Fleeting notes can be targets as well; this one links to a source note.
     expect(find.byKey(Key('link-candidate-${other.id}')), findsOneWidget);
     await tester.tap(find.byKey(Key('link-candidate-${b.id}')));
@@ -308,10 +357,7 @@ void main() {
     state.startPromote(f.id);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('promote-links-suggested')), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const Key('promote-body')),
-      'A permanent idea.',
-    );
+    await _rewrite(tester, 'A permanent idea.');
     await tester.pump();
     expect(_enabled(tester, 'promote-save'), isTrue);
     await _tapVisible(tester, find.byKey(const Key('promote-save')));
@@ -336,10 +382,7 @@ void main() {
       ..startPromote(f.id);
     await _pump(tester, state);
 
-    await tester.enterText(
-      find.byKey(const Key('promote-body')),
-      'A permanent idea.',
-    );
+    await _rewrite(tester, 'A permanent idea.');
     await tester.pump();
     final reason = find.byKey(Key('link-reason-${b.id}'));
     expect(tester.widget<TextField>(reason).controller!.text, isEmpty);
@@ -397,9 +440,11 @@ void main() {
     await tester.pump();
 
     // Source shows the same text as plain Markdown.
-    await tester.tap(find.text('Source'));
+    await tester.tap(find.byKey(const Key('editor-more')));
     await tester.pumpAndSettle();
-    expect(state.sourceMode, isTrue);
+    await tester.tap(find.byKey(const Key('editor-source-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-preview')), findsNothing);
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('edit-body')))
@@ -421,6 +466,7 @@ void main() {
 
     state.startEdit();
     await tester.pumpAndSettle();
+    await _toSource(tester);
     await tester.enterText(
       find.byKey(const Key("edit-body")),
       "first, changed",
@@ -484,7 +530,7 @@ void main() {
     state.startEdit();
     await tester.pumpAndSettle();
     expect(top(find.byKey(const Key('edit-title'))), lessThan(top(keyword)));
-    expect(top(keyword), lessThan(top(find.byKey(const Key('edit-body')))));
+    expect(top(keyword), lessThan(top(find.byKey(const Key('live-editor')))));
   });
 
   testWidgets('fleeting notes and sources have Add link', (tester) async {
@@ -527,14 +573,68 @@ void main() {
 
     expect(find.textContaining('first permanent note'), findsOneWidget);
     expect(_enabled(tester, 'promote-save'), isFalse, reason: 'no body yet');
-    await tester.enterText(
-      find.byKey(const Key('promote-body')),
-      'Ideas need a home before they can connect.',
-    );
+    await _rewrite(tester, 'Ideas need a home before they can connect.');
     await tester.pump();
     expect(_enabled(tester, 'promote-save'), isTrue);
     await _tapVisible(tester, find.byKey(const Key('promote-save')));
     final perm = vault.notes.singleWhere((n) => n.type == NoteType.permanent);
     expect(state.openNoteId, perm.id);
+  });
+
+  testWidgets('Promote writes like the editor: no toolbar, few suggestions', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final f = vault.capture('Thought to promote.');
+    for (var i = 0; i < 5; i++) {
+      vault.capture('Other thought $i');
+    }
+    // A source, so links are required (fleeting notes alone are not enough).
+    final ref = vault.addReference(_cite);
+    final state = AppState(vault)
+      ..select(Section.inbox)
+      ..startPromote(f.id);
+    await _pump(tester, state);
+
+    // Quiet, even with the shared Source setting on: no tabs or toolbar.
+    expect(find.byKey(const Key('writer-tabs')), findsNothing);
+    expect(find.byKey(const Key('insert-figure')), findsNothing);
+    expect(find.byKey(const Key('promote-more')), findsOneWidget);
+    // Three recent notes until a search is typed.
+    expect(find.byKey(const Key('promote-links-hint')), findsOneWidget);
+    expect(
+      find.text('Connect to existing notes and explain why.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('link-candidate-'),
+      ),
+      findsNWidgets(3),
+    );
+    await tester.enterText(find.byKey(const Key('link-search')), 'thought');
+    await tester.pump();
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('link-candidate-'),
+      ),
+      findsNWidgets(5),
+    );
+
+    // #word in the rewrite becomes a keyword of the new note.
+    await _rewrite(tester, 'An idea worth #keeping.');
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('link-search')), 'ahrens');
+    await tester.pump();
+    await _tapVisible(tester, find.byKey(Key('link-candidate-${ref.id}')));
+    await tester.enterText(find.byKey(Key('link-reason-${ref.id}')), 'Same');
+    await tester.pump();
+    await _tapVisible(tester, find.byKey(const Key('promote-save')));
+    final p = vault.notes.singleWhere((n) => n.type == NoteType.permanent);
+    expect(p.keywords, contains('keeping'));
   });
 }

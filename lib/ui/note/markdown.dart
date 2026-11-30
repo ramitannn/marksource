@@ -130,7 +130,11 @@ class MarkdownView extends StatelessWidget {
     this.resolvePath,
     this.onOpen,
     this.selectable = true,
+    this.quietMath = false,
   });
+
+  /// Half-typed LaTeX shows faint, not red (the live preview while typing).
+  final bool quietMath;
 
   /// False in the live editor, where a click on the text means "edit this
   /// paragraph" rather than "start selecting".
@@ -172,7 +176,10 @@ class MarkdownView extends StatelessWidget {
       onTapLink: _tapLink,
       blockSyntaxes: [BlockMathSyntax()],
       inlineSyntaxes: [InlineMathSyntax()],
-      builders: {'math': InlineMathBuilder(), 'mathblock': BlockMathBuilder()},
+      builders: {
+        'math': InlineMathBuilder(quiet: quietMath),
+        'mathblock': BlockMathBuilder(quiet: quietMath),
+      },
       imageBuilder: (uri, title, alt) => NoteImage(
         uri: uri,
         alt: alt,

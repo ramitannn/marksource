@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,18 +66,68 @@ void main() {
     expect(find.text('Chain rule'), findsNothing);
   });
 
-  testWidgets('inbox rows are one line: date and actions side by side', (
+  testWidgets('inbox rows: actions hidden until hover, then in the date slot', (
     tester,
   ) async {
     final vault = Vault()..capture('A loose thought');
+    final note = vault.capture('Another thought');
     final state = AppState(vault)..select(Section.inbox);
     await _pump(tester, state);
-    final date = tester.getRect(find.textContaining('Nov').first);
-    final promote = tester.getRect(find.byTooltip('Promote').first);
-    final discard = tester.getRect(find.byTooltip('Discard').first);
+    final row = find.byKey(Key('note-row-${note.id}'));
+    double opacityOf(String tooltip) => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.descendant(of: row, matching: find.byTooltip(tooltip)),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    // At rest: date only, actions invisible and not clickable.
+    expect(opacityOf('Promote'), 0);
+    final before = tester.getRect(row);
+    await tester.tap(
+      find.descendant(of: row, matching: find.byTooltip('Discard')),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    expect(vault.inbox(), hasLength(2), reason: 'no accidental discard');
+    state.closeNote();
+    await tester.pumpAndSettle();
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(row));
+    await tester.pumpAndSettle();
+    expect(opacityOf('Promote'), 1);
+    expect(opacityOf('Discard'), 1);
+    expect(tester.getRect(row), before, reason: 'no reflow on hover');
+
+    // One line: the age slot (the inbox shows how long a note has waited)
+    // and both actions share a centre line.
+    final date = tester.getRect(
+      find.descendant(of: row, matching: find.text('today')),
+    );
+    final promote = tester.getRect(
+      find.descendant(of: row, matching: find.byTooltip('Promote')),
+    );
+    final discard = tester.getRect(
+      find.descendant(of: row, matching: find.byTooltip('Discard')),
+    );
     expect((promote.center.dy - date.center.dy).abs(), lessThan(6));
     expect((discard.center.dy - date.center.dy).abs(), lessThan(6));
     expect(discard.left, greaterThan(promote.left));
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(opacityOf('Promote'), 0);
+
+    // The open note keeps its actions in view (no hover on touch screens).
+    state.open(note.id);
+    await tester.pumpAndSettle();
+    expect(opacityOf('Promote'), 1);
   });
 
   testWidgets('search: partial words and keyword parts from the search box', (
@@ -192,7 +243,7 @@ void main() {
     await _ctrl(tester, LogicalKeyboardKey.comma);
     expect(find.byKey(const Key('settings-window')), findsOneWidget);
     expect(state.section, Section.inbox, reason: 'the page behind stays');
-    expect(find.text('Settings - Vault - Zettel'), findsOneWidget);
+    expect(find.text('Settings - Slipbox - Zettel'), findsOneWidget);
     // A note is open, yet settings has room: no squeezed text.
     expect(tester.takeException(), isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

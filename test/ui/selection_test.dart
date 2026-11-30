@@ -191,7 +191,10 @@ void main() {
     final state = AppState(vault)..select(Section.folders);
     await _pump(tester, state);
 
-    await _rightClick(tester, find.byKey(const Key('folder-Calc')));
+    await _rightClick(
+      tester,
+      find.byKey(const Key('list-folder-@fleeting|Calc')),
+    );
     await tester.tap(find.byKey(const Key('menu-folder-search')));
     await tester.pumpAndSettle();
     expect(state.section, Section.search);

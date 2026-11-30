@@ -12,7 +12,16 @@ class PageHeader extends StatelessWidget {
     this.subtitle,
     this.action,
     this.stackAction = true,
+    this.countAccent = false,
+    this.titleTrailing,
   });
+
+  /// A small icon button at the right end of the title row, which stays
+  /// there however narrow the pane (New folder).
+  final Widget? titleTrailing;
+
+  /// The count as an accent pill: a queue to work through (the inbox).
+  final bool countAccent;
 
   final String title;
   final int? count;
@@ -45,10 +54,40 @@ class PageHeader extends StatelessWidget {
         ),
         if (count != null) ...[
           const SizedBox(width: 8),
-          Text('$count', style: TextStyles.meta.copyWith(fontSize: 14)),
+          if (countAccent && count! > 0)
+            Container(
+              key: const Key('page-count-pill'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+              decoration: BoxDecoration(
+                color: Palette.accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Palette.accent,
+                ),
+              ),
+            )
+          else
+            Text('$count', style: TextStyles.meta.copyWith(fontSize: 14)),
         ],
       ],
     );
+    final head = titleTrailing == null
+        ? titleRow
+        : Row(
+            children: [
+              Expanded(child: titleRow),
+              SizedBox(
+                width: 36,
+                height: 28,
+                child: OverflowBox(maxHeight: 40, child: titleTrailing),
+              ),
+            ],
+          );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
       child: LayoutBuilder(
@@ -59,7 +98,7 @@ class PageHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (stacked) ...[
-                titleRow,
+                head,
                 const SizedBox(height: 8),
                 action!,
               ] else
@@ -67,7 +106,7 @@ class PageHeader extends StatelessWidget {
                   children: [
                     // Title and count take the spare room, so the action
                     // sits at the right edge.
-                    Expanded(child: titleRow),
+                    Expanded(child: head),
                     if (action != null) ...[const SizedBox(width: 8), action!],
                   ],
                 ),

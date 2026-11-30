@@ -32,7 +32,7 @@ void main(List<String> args) {
       dir = Directory(chosen);
     } else {
       notice =
-          'Your vault folder $chosen was not found, so ${dir.path} is open. '
+          'Your slipbox folder $chosen was not found, so ${dir.path} is open. '
           'Reconnect the drive and restart, or choose a folder in Settings.';
     }
   }
@@ -184,7 +184,7 @@ class LoadErrorApp extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Your vault could not be opened',
+                    'Your slipbox could not be opened',
                     style: TextStyles.pageTitle,
                   ),
                   const SizedBox(height: 12),

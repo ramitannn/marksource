@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/vault.dart';
@@ -30,7 +31,6 @@ class NotePane extends StatelessWidget {
         .where((l) => l.toId == note.id && shown(l))
         .toList();
     final expanded = state.linksExpanded;
-    final fav = state.isFavourite(note.id);
     final c = note.citation;
     final editing = state.editingNoteId == note.id;
     final promoting = state.promotingNoteId == note.id;
@@ -63,20 +63,47 @@ class NotePane extends StatelessWidget {
         ),
       ],
     );
+    final pill = StadiumBorder(side: BorderSide(color: Palette.border));
     final actions = <Widget>[
+      // The main task on a fleeting or literature note: an accent pill.
       if (!busy && AppState.canPromote(note))
-        IconButton(
-          key: const Key('promote-note'),
-          tooltip: 'Promote to permanent note',
-          icon: const Icon(Icons.upgrade, size: 20),
-          onPressed: () => state.startPromote(note.id),
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: FilledButton.icon(
+            key: const Key('promote-note'),
+            onPressed: () => state.startPromote(note.id),
+            style: FilledButton.styleFrom(
+              backgroundColor: Palette.accent.withValues(alpha: 0.16),
+              foregroundColor: Palette.text,
+              visualDensity: VisualDensity.compact,
+              textStyle: const TextStyle(fontSize: 13),
+              shape: StadiumBorder(
+                side: BorderSide(color: Palette.accent.withValues(alpha: 0.6)),
+              ),
+            ),
+            icon: Icon(Icons.upgrade, size: 18, color: Palette.accent),
+            label: const Text('Promote', maxLines: 1),
+          ),
         ),
       if (!busy && Vault.isEditable(note))
-        IconButton(
-          key: const Key('edit-note'),
-          tooltip: 'Edit (Ctrl+E)',
-          icon: const Icon(Icons.edit_outlined, size: 20),
-          onPressed: state.startEdit,
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Tooltip(
+            message: 'Edit (Ctrl+E)',
+            child: OutlinedButton.icon(
+              key: const Key('edit-note'),
+              onPressed: state.startEdit,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Palette.text,
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 13),
+                shape: pill,
+                side: BorderSide(color: Palette.border),
+              ),
+              icon: Icon(Icons.edit_outlined, size: 16, color: Palette.muted),
+              label: const Text('Edit', maxLines: 1),
+            ),
+          ),
         ),
       if (state.showGraph && !busy) ...[
         SegmentedButton<int>(
@@ -96,46 +123,15 @@ class NotePane extends StatelessWidget {
           selected: {state.graphDepth},
           onSelectionChanged: (s) => state.setGraphDepth(s.first),
         ),
-        const SizedBox(width: 8),
-      ],
-      if (!busy)
+        // While the graph shows, the way back stays in sight.
         IconButton(
           key: const Key('toggle-graph'),
-          tooltip: state.showGraph ? 'Show note' : 'Show local graph',
-          icon: Icon(
-            state.showGraph ? Icons.notes : Icons.hub_outlined,
-            size: 20,
-            color: state.showGraph ? Palette.accent : Palette.muted,
-          ),
+          tooltip: 'Show note',
+          icon: Icon(Icons.notes, size: 20, color: Palette.accent),
           onPressed: state.toggleGraph,
         ),
-      FolderMenu(state: state, note: note),
-      ColorMenu(
-        current: note.color,
-        onPick: (c) => vault.setNoteColor(note.id, c),
-        trigger: (toggle) => IconButton(
-          key: const Key('note-colour'),
-          tooltip: switch (Swatches.nameOf(note.color)) {
-            final name? => 'Colour: $name',
-            null => 'Set colour',
-          },
-          icon: Icon(
-            note.color == null ? Icons.palette_outlined : Icons.palette,
-            size: 20,
-            color: note.color == null ? Palette.muted : fromRgb(note.color!),
-          ),
-          onPressed: toggle,
-        ),
-      ),
-      IconButton(
-        tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
-        icon: Icon(
-          fav ? Icons.star : Icons.star_border,
-          size: 20,
-          color: fav ? Palette.accent : Palette.muted,
-        ),
-        onPressed: () => state.toggleFavourite(note.id),
-      ),
+      ],
+      _NoteMenu(state: state, note: note, busy: busy),
       IconButton(
         tooltip: 'Close',
         icon: const Icon(Icons.close, size: 20),
@@ -277,18 +273,22 @@ class NotePane extends StatelessWidget {
                       ),
                     for (final l in outgoing)
                       _LinkItem(
+                        key: ValueKey('out-${l.toId}-${l.reason}'),
                         state: state,
+                        link: l,
                         target: vault.byId(l.toId),
-                        reason: l.reason,
+                        incoming: false,
                       ),
                     _SectionTitle('Backlinks', incoming.length),
                     if (incoming.isEmpty)
                       const _Muted('Nothing links here yet.'),
                     for (final l in incoming)
                       _LinkItem(
+                        key: ValueKey('in-${l.fromId}-${l.reason}'),
                         state: state,
+                        link: l,
                         target: vault.byId(l.fromId),
-                        reason: l.reason,
+                        incoming: true,
                       ),
                   ],
                 ],
@@ -336,68 +336,221 @@ class NotePane extends StatelessWidget {
 
 /// A link shown reason first: the reason is the valuable part of a link, the
 /// target note is its attribution.
-class _LinkItem extends StatelessWidget {
+class _LinkItem extends StatefulWidget {
   const _LinkItem({
+    super.key,
     required this.state,
+    required this.link,
     required this.target,
-    required this.reason,
+    required this.incoming,
   });
 
   final AppState state;
+  final Link link;
   final Note? target;
-  final String reason;
+
+  /// A backlink: [target] is the note the link comes from.
+  final bool incoming;
+
+  @override
+  State<_LinkItem> createState() => _LinkItemState();
+}
+
+/// The reason can be edited in place (the pencil on hover): Enter saves,
+/// Esc cancels. Links the app makes itself ("cites") show a fixed label.
+class _LinkItemState extends State<_LinkItem> {
+  bool _hover = false;
+  bool _editing = false;
+  late final _reason = TextEditingController(text: widget.link.reason);
+  final _focus = FocusNode();
+  String? _error;
+
+  Link get link => widget.link;
+  bool get _internal => Vault.isInternalReason(link.reason);
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    _reason.text = link.reason;
+    _reason.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _reason.text.length,
+    );
+    setState(() {
+      _editing = true;
+      _error = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  void _cancel() => setState(() {
+    _editing = false;
+    _error = null;
+  });
+
+  void _save() {
+    try {
+      widget.state.vault.setLinkReason(link.fromId, link.toId, _reason.text);
+      // The row is rebuilt under a new key when the reason changed.
+      if (mounted) _cancel();
+    } on VaultRuleError catch (e) {
+      setState(() => _error = e.message);
+    }
+  }
+
+  /// What the app's own link says, in words.
+  String get _internalLabel => link.reason == Vault.reasonCites
+      ? (widget.incoming
+            ? 'Literature note on this reference'
+            : 'Cites this reference')
+      : 'Derived from';
+
+  Widget _reasonView() {
+    if (_editing) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): _cancel,
+            },
+            child: TextField(
+              key: Key('link-reason-edit-${link.fromId}-${link.toId}'),
+              controller: _reason,
+              focusNode: _focus,
+              style: TextStyles.reason,
+              maxLines: null,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _save(),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Why does this connect?',
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+              ),
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Palette.danger, fontSize: 12.5),
+              ),
+            ),
+          const SizedBox(height: 4),
+          Text('Enter saves, Esc cancels', style: TextStyles.meta),
+        ],
+      );
+    }
+    if (_internal) {
+      return Tooltip(
+        message:
+            'Made by the app: a literature note always cites its reference '
+            'note, so this link keeps its meaning.',
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline, size: 13, color: Palette.faint),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                _internalLabel,
+                key: Key('link-internal-${link.fromId}-${link.toId}'),
+                style: TextStyles.body.copyWith(color: Palette.muted),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Text(link.reason, style: TextStyles.reason);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final t = target;
+    final t = widget.target;
     if (t == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Material(
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(6),
-          hoverColor: Palette.hover,
-          onTap: () => state.open(t.id),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    width: 2,
-                    decoration: BoxDecoration(
-                      color: Palette.accent.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(1),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(reason, style: TextStyles.reason),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Icon(t.type.icon, size: 14, color: Palette.faint),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                t.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyles.body,
-                              ),
-                            ),
-                          ],
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            hoverColor: Palette.hover,
+            onTap: _editing ? null : () => widget.state.open(t.id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 2,
+                      decoration: BoxDecoration(
+                        color: Palette.accent.withValues(
+                          alpha: _internal ? 0.2 : 0.5,
                         ),
-                      ],
+                        borderRadius: BorderRadius.circular(1),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _reasonView(),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Icon(t.type.icon, size: 14, color: Palette.faint),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  t.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyles.body,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!_internal && !_editing)
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: AnimatedOpacity(
+                          opacity: _hover ? 1 : 0,
+                          duration: const Duration(milliseconds: 120),
+                          child: IconButton(
+                            key: Key('link-edit-${link.fromId}-${link.toId}'),
+                            tooltip: 'Edit reason',
+                            onPressed: _start,
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.edit_outlined,
+                              size: 16,
+                              color: Palette.muted,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -463,7 +616,8 @@ class _LinksToggle extends StatelessWidget {
             ),
           ),
         ),
-        if (action != null) ...[const Spacer(), action!],
+        // Beside the counts, not pushed to the far edge.
+        if (action != null) ...[const SizedBox(width: 16), action!],
       ],
     ),
   );
@@ -517,6 +671,7 @@ class EmptyPane extends StatelessWidget {
           icon: Icons.inbox_outlined,
           label: 'Process inbox',
           chip: inbox.length == 1 ? '1 waiting' : '${inbox.length} waiting',
+          primary: true,
           onPressed: () => state
             ..select(Section.inbox)
             ..open(inbox.first.id),
@@ -531,11 +686,9 @@ class EmptyPane extends StatelessWidget {
       _StartAction(
         key: const Key('start-source'),
         icon: Icons.menu_book_outlined,
-        label: 'Add source',
-        onPressed: () => showDialog<void>(
-          context: context,
-          builder: (_) => AddSourceDialog(state: state),
-        ),
+        label: 'Add reference note',
+        chip: 'Ctrl + Shift + N',
+        onPressed: () => showAddSourceDialog(context, state),
       ),
       _StartAction(
         key: const Key('start-search'),
@@ -555,13 +708,17 @@ class EmptyPane extends StatelessWidget {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final a in actions)
-              Padding(padding: const EdgeInsets.only(bottom: 10), child: a),
-          ],
+        // One width for every pill (the widest one's), labels on the left
+        // and chips lined up on the right: a clean block, not a staircase.
+        child: IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final a in actions)
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: a),
+            ],
+          ),
         ),
       ),
     );
@@ -569,6 +726,8 @@ class EmptyPane extends StatelessWidget {
 }
 
 /// A pill: icon, label and an optional chip (a shortcut or a count).
+/// [primary] (Process inbox) gets a soft accent fill and border so the eye
+/// lands on the main task first.
 class _StartAction extends StatelessWidget {
   const _StartAction({
     super.key,
@@ -576,18 +735,26 @@ class _StartAction extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.chip,
+    this.primary = false,
   });
 
   final IconData icon;
   final String label;
   final String? chip;
   final VoidCallback onPressed;
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
-    final shape = StadiumBorder(side: BorderSide(color: Palette.border));
+    final shape = StadiumBorder(
+      side: BorderSide(
+        color: primary ? Palette.accent.withValues(alpha: 0.7) : Palette.border,
+      ),
+    );
     return Material(
-      color: Colors.transparent,
+      color: primary
+          ? Palette.accent.withValues(alpha: 0.12)
+          : Colors.transparent,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -597,17 +764,25 @@ class _StartAction extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(14, 9, chip == null ? 18 : 8, 9),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: Palette.muted),
+              Icon(
+                icon,
+                size: 18,
+                color: primary ? Palette.accent : Palette.muted,
+              ),
               const SizedBox(width: 10),
-              // Gives way first in a narrow pane.
-              Flexible(
+              // Takes the spare width, so chips line up on the right; gives
+              // way first in a narrow pane.
+              Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Palette.text, fontSize: 13.5),
+                  style: TextStyle(
+                    color: Palette.text,
+                    fontSize: 13.5,
+                    fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
               ),
               if (chip != null) ...[
@@ -618,13 +793,18 @@ class _StartAction extends StatelessWidget {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: Palette.raised,
+                    color: primary
+                        ? Palette.accent.withValues(alpha: 0.18)
+                        : Palette.raised,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     chip!,
                     maxLines: 1,
-                    style: TextStyle(color: Palette.muted, fontSize: 12),
+                    style: TextStyle(
+                      color: primary ? Palette.text : Palette.muted,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -754,18 +934,13 @@ class SourcePdf extends StatelessWidget {
   }
 }
 
-/// Moves the note into a folder: "No folder", every folder (indented by
-/// depth), or a new one.
-class FolderMenu extends StatelessWidget {
-  const FolderMenu({super.key, required this.state, required this.note});
-
-  final AppState state;
-  final Note note;
-
-  @override
-  Widget build(BuildContext context) {
+/// Moving a note into a folder: "No folder", every folder (indented by
+/// depth), or a new one. Shown in the note's "..." menu.
+abstract final class FolderMenu {
+  /// The menu's entries, for any menu: every folder, then New folder.
+  /// [outer] must outlive the menu (the New folder dialog opens from it).
+  static List<Widget> items(BuildContext outer, AppState state, Note note) {
     final vault = state.vault;
-    final outer = context;
     Widget item(String? folder) {
       final depth = folder == null ? 0 : folder.split('/').length - 1;
       final current = note.folder == folder;
@@ -787,36 +962,119 @@ class FolderMenu extends StatelessWidget {
       );
     }
 
-    return MenuAnchor(
-      builder: (context, controller, _) => IconButton(
-        key: const Key('note-folder'),
-        tooltip: note.folder == null
-            ? 'Move to a folder'
-            : 'In ${note.folder}. Move to another folder',
-        icon: Icon(
-          note.folder == null ? Icons.drive_file_move_outline : Icons.folder,
-          size: 20,
-          color: note.folder == null ? Palette.muted : Palette.accent,
+    return [
+      item(null),
+      for (final f in vault.folders) item(f),
+      const Divider(height: 8),
+      MenuItemButton(
+        key: const Key('move-to-new'),
+        leadingIcon: const Icon(Icons.create_new_folder_outlined, size: 16),
+        onPressed: () => askFolderName(
+          outer,
+          title: 'New folder',
+          action: 'Create and move',
+          // createFolder refuses an empty name, so the dialog says so.
+          apply: (name) =>
+              vault.moveToFolder(note.id, vault.createFolder(name)),
         ),
+        child: const Text('New folder...'),
+      ),
+    ];
+  }
+}
+
+/// The note's "..." menu: what is used now and then, out of the header.
+/// Local graph, Move to folder, Colour and Favourites.
+class _NoteMenu extends StatefulWidget {
+  const _NoteMenu({
+    required this.state,
+    required this.note,
+    required this.busy,
+  });
+
+  final AppState state;
+  final Note note;
+
+  /// Editing or promoting: no local graph.
+  final bool busy;
+
+  @override
+  State<_NoteMenu> createState() => _NoteMenuState();
+}
+
+class _NoteMenuState extends State<_NoteMenu> {
+  final _menu = MenuController();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final note = widget.note;
+    final busy = widget.busy;
+    final outer = context;
+    final vault = state.vault;
+    final fav = state.isFavourite(note.id);
+    final color = note.color;
+    return MenuAnchor(
+      controller: _menu,
+      alignmentOffset: const Offset(0, 6),
+      builder: (context, controller, _) => IconButton(
+        key: const Key('note-more'),
+        tooltip: 'Graph, folder, colour, favourite',
+        icon: const Icon(Icons.more_horiz, size: 20),
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),
       ),
       menuChildren: [
-        item(null),
-        for (final f in vault.folders) item(f),
-        const Divider(height: 8),
-        MenuItemButton(
-          key: const Key('move-to-new'),
-          leadingIcon: const Icon(Icons.create_new_folder_outlined, size: 16),
-          onPressed: () => askFolderName(
-            outer,
-            title: 'New folder',
-            action: 'Create and move',
-            // createFolder refuses an empty name, so the dialog says so.
-            apply: (name) =>
-                vault.moveToFolder(note.id, vault.createFolder(name)),
+        if (!busy && !state.showGraph)
+          MenuItemButton(
+            key: const Key('toggle-graph'),
+            leadingIcon: const Icon(Icons.hub_outlined, size: 18),
+            onPressed: state.toggleGraph,
+            child: const Text('Local graph'),
           ),
-          child: const Text('New folder...'),
+        SubmenuButton(
+          key: const Key('note-folder'),
+          leadingIcon: Icon(
+            note.folder == null ? Icons.drive_file_move_outline : Icons.folder,
+            size: 18,
+            color: note.folder == null ? null : Palette.accent,
+          ),
+          menuChildren: FolderMenu.items(outer, state, note),
+          child: const Text('Move to folder'),
+        ),
+        SubmenuButton(
+          key: const Key('note-colour'),
+          leadingIcon: Icon(
+            color == null ? Icons.palette_outlined : Icons.palette,
+            size: 18,
+            color: color == null ? null : fromRgb(color),
+          ),
+          menuChildren: [
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: ColorSwatches(
+                current: color,
+                onPick: (c) => vault.setNoteColor(note.id, c),
+                dialogContext: outer,
+                // Close the whole menu, not just the submenu.
+                onClose: _menu.close,
+              ),
+            ),
+          ],
+          child: Text(switch (Swatches.nameOf(color)) {
+            final name? => 'Colour: $name',
+            null => color == null ? 'Colour' : 'Colour: custom',
+          }),
+        ),
+        MenuItemButton(
+          key: const Key('note-favourite'),
+          leadingIcon: Icon(
+            fav ? Icons.star : Icons.star_border,
+            size: 18,
+            color: fav ? Palette.accent : null,
+          ),
+          onPressed: () => state.toggleFavourite(note.id),
+          child: Text(fav ? 'Remove from favourites' : 'Add to favourites'),
         ),
       ],
     );

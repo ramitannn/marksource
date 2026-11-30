@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/inline_tags.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/note/link_picker.dart';
+import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 
@@ -95,8 +98,11 @@ class _AddLinksDialogState extends State<AddLinksDialog> {
   }
 }
 
-/// Writes a literature note for one reference. The vault links it to the
-/// reference automatically ("cites").
+/// Writes a literature note for one reference, as quietly as Capture:
+/// borderless Live text that grows (scrolling inside the dialog), `/` and
+/// the selection bubble for inserts, "..." for the mouse and the Source
+/// switch, `#word` as a keyword. Ctrl+Enter (or Ctrl+S) saves. The vault
+/// links it to the reference automatically ("cites").
 class LiteratureDialog extends StatefulWidget {
   const LiteratureDialog({
     super.key,
@@ -112,7 +118,8 @@ class LiteratureDialog extends StatefulWidget {
 }
 
 class _LiteratureDialogState extends State<LiteratureDialog> {
-  final _body = TextEditingController();
+  late final _body = MarkdownSourceController();
+  final _writer = GlobalKey<MarkdownWriterState>();
   String? _error;
 
   @override
@@ -131,12 +138,18 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
     super.dispose();
   }
 
+  bool get _canSave => _body.text.trim().isNotEmpty;
+
   void _save() {
+    if (!_canSave) return;
+    final body = _body.text.trim();
     try {
-      widget.state.vault.addLiterature(
-        _body.text.trim(),
+      final note = widget.state.vault.addLiterature(
+        body,
         referenceId: widget.reference.id,
       );
+      final tags = inlineTags(body);
+      if (tags.isNotEmpty) widget.state.vault.addKeywords(note.id, tags);
       Navigator.of(context).pop();
     } on VaultRuleError catch (e) {
       setState(() => _error = e.message);
@@ -145,57 +158,138 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: Palette.paper,
-      title: Text('Literature note', style: TextStyles.pageTitle),
-      content: SizedBox(
-        width: 560,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'From: ${widget.reference.title}',
-              style: TextStyles.body,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    final ref = widget.reference;
+    final cite = ref.citation;
+    final from = cite == null
+        ? ref.label
+        : [
+            ref.label,
+            if (cite.author.isNotEmpty) cite.author,
+            if (cite.year != null) '${cite.year}',
+          ].join(', ');
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): _save,
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+      },
+      child: Dialog(
+        backgroundColor: Palette.paper,
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640, maxHeight: 620),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 20, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Literature note',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyles.pageTitle,
+                      ),
+                    ),
+                    WriterMenu(writer: _writer, prefix: 'literature'),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                // The source it cites: the link is made on save.
+                Row(
+                  key: const Key('literature-from'),
+                  children: [
+                    Icon(
+                      Icons.menu_book_outlined,
+                      size: 15,
+                      color: Palette.faint,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        from,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyles.meta,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: MarkdownWriter(
+                      key: _writer,
+                      state: widget.state,
+                      controller: _body,
+                      sourceKey: const Key('literature-body'),
+                      quiet: true,
+                      autofocus: true,
+                      onSourceChanged: (_) => setState(() {}),
+                      onError: (m) => setState(() => _error = m),
+                      hint:
+                          'What does the source say? Short, and in your own '
+                          'words. Add a page number if it helps. Type / to '
+                          'insert; #word adds a keyword.',
+                      sourceHint:
+                          'What does the source say? Short, and in your own '
+                          'words.',
+                    ),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: Palette.danger, fontSize: 13),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Tooltip(
+                      message: 'Esc',
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Palette.muted,
+                        ),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      key: const Key('literature-save'),
+                      onPressed: _canSave ? _save : null,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Save', maxLines: 1),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Ctrl+Enter',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w400,
+                              color: _canSave
+                                  ? Palette.onAccent.withValues(alpha: 0.6)
+                                  : Palette.faint,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            MarkdownWriter(
-              state: widget.state,
-              controller: _body,
-              sourceKey: const Key('literature-body'),
-              height: 280,
-              autofocus: true,
-              hint:
-                  'What does the source say? Short, and in your own words. '
-                  'Add a page number if it helps.',
-              sourceHint:
-                  'What does the source say? Short, and in your own words. '
-                  'Add a page number if it helps.',
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: Palette.danger, fontSize: 13),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(foregroundColor: Palette.muted),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const Key('literature-save'),
-          onPressed: _body.text.trim().isEmpty ? null : _save,
-          child: const Text('Save literature note'),
-        ),
-      ],
     );
   }
 }

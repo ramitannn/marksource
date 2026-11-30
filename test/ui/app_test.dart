@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +6,7 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/main.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/files.dart';
+import 'package:zettel_app/ui/note/note_editor.dart';
 
 /// Stands in for the native picker and the OS "open file" call.
 class FakeFiles implements FileActions {
@@ -53,27 +55,21 @@ void main() {
 
     state.startEdit();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('insert-figure')));
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editor-menu-figure')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('figure-skip-caption')));
     await tester.pumpAndSettle();
 
-    final body = tester
-        .widget<TextField>(find.byKey(const Key('edit-body')))
-        .controller!
-        .text;
-    expect(
-      body,
-      'before\n\n![my diagram](file:///C:/no%20such%20dir/my%20diagram.png)\n\n',
-    );
+    // The file does not exist, so Live shows a clear placeholder at once.
+    expect(find.text('Image not found: my diagram'), findsOneWidget);
 
-    // The file does not exist, so the preview shows a clear placeholder.
+    await tester.tap(find.byKey(const Key('edit-save')));
+    await tester.pumpAndSettle();
     expect(
-      find.descendant(
-        of: find.byKey(const Key('live-preview')),
-        matching: find.text('Image not found: my diagram'),
-      ),
-      findsOneWidget,
+      vault.byId(f.id)!.body,
+      'before\n\n![my diagram](file:///C:/no%20such%20dir/my%20diagram.png)',
     );
   });
 
@@ -203,6 +199,9 @@ void main() {
     final state = AppState(vault)..open(lit.id);
 
     await tester.pumpWidget(ZettelApp(state: state));
+    // Local graph lives in the note's "..." menu.
+    await tester.tap(find.byKey(const Key('note-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('toggle-graph')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('local-graph')), findsOneWidget);
@@ -230,27 +229,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('edit-title')), findsNothing); // fleeting
 
+    // Live, like Capture: no split preview; the paragraph renders as soon
+    // as it is finished.
+    expect(find.byKey(const Key('live-preview')), findsNothing);
+    // Capture sits beside the note here, with its own live editor.
     await tester.enterText(
-      find.byKey(const Key('edit-body')),
+      find.descendant(
+        of: find.byType(NoteEditor),
+        matching: find.byKey(const Key('live-block-input')),
+      ),
       'a **bold** idea',
     );
     await tester.pump();
-    // Live preview renders while typing, before saving.
-    final preview = find.byKey(const Key('live-preview'));
-    expect(
-      find.descendant(
-        of: preview,
-        matching: find.textContaining('**', findRichText: true),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: preview,
-        matching: find.textContaining('bold', findRichText: true),
-      ),
-      findsWidgets,
-    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(state.editingNoteId, f.id, reason: 'first Esc only renders');
+    expect(find.textContaining('**', findRichText: true), findsNothing);
 
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -326,16 +320,6 @@ void main() {
     await tester.tap(listHandle);
     await tester.pumpAndSettle();
     expect(state.listWidth, AppState.listWidthDefault);
-
-    // Editor split.
-    state.startEdit();
-    await tester.pumpAndSettle();
-    await tester.drag(
-      find.byKey(const Key('resize-editor')),
-      const Offset(-150, 0),
-    );
-    await tester.pumpAndSettle();
-    expect(state.editorSplit, lessThan(AppState.editorSplitDefault));
   });
 
   testWidgets('reference notes have no edit button', (tester) async {

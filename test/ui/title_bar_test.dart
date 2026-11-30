@@ -17,6 +17,15 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
 String _title(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const Key('title-text'))).data!;
 
+/// The note editor opens in Live; tests that type Markdown switch to Source
+/// through its "..." menu.
+Future<void> _toSource(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('editor-more')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('editor-source-toggle')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('no custom bar unless main turned it on', (tester) async {
     await _pump(tester, AppState(Vault()));
@@ -41,16 +50,17 @@ void main() {
       ..sourceMode = true
       ..select(Section.notes);
     await _pump(tester, state);
-    expect(_title(tester), 'Vault - Zettel');
+    expect(_title(tester), 'Slipbox - Zettel');
 
     state.open(lit.id);
     await tester.pumpAndSettle();
-    expect(_title(tester), 'Own words. - Vault - Zettel');
+    expect(_title(tester), 'Own words. - Slipbox - Zettel');
     expect(find.byKey(const Key('title-unsaved')), findsNothing);
 
     state.startEdit();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('title-unsaved')), findsNothing);
+    await _toSource(tester);
     await tester.enterText(find.byKey(const Key('edit-body')), 'Changed.');
     await tester.pump();
     expect(find.byKey(const Key('title-unsaved')), findsOneWidget);

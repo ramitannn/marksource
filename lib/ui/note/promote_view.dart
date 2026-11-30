@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/inline_tags.dart';
 import 'package:zettel_app/core/note_links.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/ui/note/link_picker.dart';
+import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
 import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
@@ -11,6 +13,9 @@ import 'package:zettel_app/ui/theme.dart';
 /// original sits beside a blank rewrite (rewriting is the point, so nothing
 /// is copied across), and Save stays disabled until there is at least one
 /// link with a reason. This friction is deliberate; see CLAUDE.md.
+/// The rewrite is written like a note in the editor: borderless Live text,
+/// `/` and the selection bubble for inserts, "..." for the mouse and the
+/// Source switch; `#word` becomes a keyword of the new note.
 class PromoteView extends StatefulWidget {
   const PromoteView({super.key, required this.state, required this.source});
 
@@ -25,7 +30,11 @@ class _PromoteViewState extends State<PromoteView> {
   static const _sideBySideMin = 760.0;
 
   final _title = TextEditingController();
-  final _body = TextEditingController();
+  late final _body = MarkdownSourceController();
+  final _writer = GlobalKey<MarkdownWriterState>();
+
+  /// The page is scrolled: a faint line then parts it from the header.
+  bool _scrolled = false;
   final _links = <LinkDraft>[];
   String? _error;
 
@@ -95,13 +104,16 @@ class _PromoteViewState extends State<PromoteView> {
 
   void _save() {
     if (_problem != null) return;
+    final body = _body.text.trim();
     try {
-      widget.state.promote(
+      final note = widget.state.promote(
         widget.source.id,
         title: _title.text.trim(),
-        body: _body.text.trim(),
+        body: body,
         linksTo: linksAsMap(_links),
       );
+      final tags = inlineTags(body);
+      if (tags.isNotEmpty) widget.state.vault.addKeywords(note.id, tags);
     } on VaultRuleError catch (e) {
       setState(() => _error = e.message);
     }
@@ -141,7 +153,24 @@ class _PromoteViewState extends State<PromoteView> {
     final rewrite = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Your rewrite', style: TextStyles.groupLabel),
+        SizedBox(
+          height: 22,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('Your rewrite', style: TextStyles.groupLabel),
+              ),
+              // Keeps the label row as short as the Original's.
+              SizedBox(
+                width: 40,
+                child: OverflowBox(
+                  maxHeight: 40,
+                  child: WriterMenu(writer: _writer, prefix: 'promote'),
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 8),
         TextField(
           key: const Key('promote-title'),
@@ -151,12 +180,18 @@ class _PromoteViewState extends State<PromoteView> {
         ),
         const SizedBox(height: 10),
         MarkdownWriter(
+          key: _writer,
           state: widget.state,
           controller: _body,
           sourceKey: const Key('promote-body'),
-          height: 300,
+          quiet: true,
           autofocus: true,
-          hint: 'Full sentences, one idea. It must make sense on its own.',
+          linkFrom: widget.source,
+          onSourceChanged: (_) => setState(() {}),
+          onError: (m) => setState(() => _error = m),
+          hint:
+              'Full sentences, one idea. It must make sense on its own. '
+              'Type / to insert.',
           sourceHint:
               'Full sentences, one idea. It must make sense on its own.',
         ),
@@ -165,7 +200,7 @@ class _PromoteViewState extends State<PromoteView> {
 
     final problem = _problem;
 
-    return ListView(
+    final page = ListView(
       padding: const EdgeInsets.fromLTRB(40, 12, 24, 32),
       children: [
         Text('Promote to a permanent note', style: TextStyles.pageTitle),
@@ -193,24 +228,20 @@ class _PromoteViewState extends State<PromoteView> {
         const SizedBox(height: 26),
         Text('Links', style: TextStyles.groupLabel),
         const SizedBox(height: 2),
+        // One line; the original's links (if any) are already listed below
+        // with their reasons, which says the rest.
         Text(
           _linksRequired
-              ? 'Connect it to what is already in your vault, and say why.'
-              : 'This is your first permanent note, so there is nothing to '
-                    'link to yet. It can be saved without links; every note '
-                    'after it must link to at least one.',
-          key: const Key('promote-links-hint'),
+              ? 'Connect to existing notes and explain why.'
+              : 'Your first permanent note: nothing to link to yet, so it '
+                    'can be saved without links.',
+          key: Key(
+            _suggested.isNotEmpty
+                ? 'promote-links-suggested'
+                : 'promote-links-hint',
+          ),
           style: TextStyles.body,
         ),
-        if (_suggested.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            "The original's links are below: check each reason, give the "
-            'missing ones, or remove a link.',
-            key: const Key('promote-links-suggested'),
-            style: TextStyles.body,
-          ),
-        ],
         const SizedBox(height: 10),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -218,6 +249,7 @@ class _PromoteViewState extends State<PromoteView> {
             state: widget.state,
             drafts: _links,
             exclude: {widget.source.id},
+            idleLimit: 3,
             onChanged: () {
               setState(() {});
               widget.state.draftEdited();
@@ -252,6 +284,28 @@ class _PromoteViewState extends State<PromoteView> {
           ],
         ),
       ],
+    );
+
+    // A faint line under the header once the page scrolls, so text does not
+    // run straight into it.
+    return NotificationListener<ScrollUpdateNotification>(
+      onNotification: (n) {
+        final scrolled = n.metrics.pixels > 0;
+        if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+        return false;
+      },
+      child: DecoratedBox(
+        key: const Key('promote-scroll'),
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: _scrolled ? Palette.border : Colors.transparent,
+            ),
+          ),
+        ),
+        child: page,
+      ),
     );
   }
 }

@@ -19,7 +19,7 @@ class GraphPage extends StatelessWidget {
   static const _types = [
     (NoteType.permanent, 'Permanent'),
     (NoteType.literature, 'Literature'),
-    (NoteType.reference, 'Sources'),
+    (NoteType.reference, 'Reference'),
     (NoteType.fleeting, 'Fleeting'),
   ];
 

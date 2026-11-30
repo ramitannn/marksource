@@ -34,7 +34,7 @@ class VaultStore {
         ? Platform.environment['USERPROFILE']
         : Platform.environment['HOME'];
     if (home == null || home.isEmpty) {
-      throw StateError('Cannot find the home folder to place the vault in');
+      throw StateError('Cannot find the home folder to place the slipbox in');
     }
     return Directory(_join(_join(home, 'Documents'), name));
   }
@@ -157,7 +157,7 @@ class VaultStore {
       if (FileSystemEntity.typeSync(_join(to.path, e)) !=
           FileSystemEntityType.notFound) {
         return '${to.path} already has $e. Pick an empty folder, or one '
-            'that already holds a vault to switch to it.';
+            'that already holds a slipbox to switch to it.';
       }
     }
     try {
@@ -174,7 +174,7 @@ class VaultStore {
         }
       }
     } on FileSystemException catch (e) {
-      return 'Could not copy the vault: ${e.message} (${e.path})';
+      return 'Could not copy the slipbox: ${e.message} (${e.path})';
     }
     return null;
   }

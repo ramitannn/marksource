@@ -15,6 +15,18 @@ extension NoteLabel on Note {
         .firstWhere((l) => l.isNotEmpty, orElse: () => '');
     return firstLine.isEmpty ? '(empty)' : firstLine;
   }
+
+  /// For an untitled note: the text after the line [label] shows, as one
+  /// plain line (empty when there is none). Lists show it under the label.
+  String get afterLabel {
+    if (title.isNotEmpty) return '';
+    final lines = body
+        .split('\n')
+        .map(plainMarkdown)
+        .where((l) => l.isNotEmpty)
+        .toList();
+    return lines.skip(1).join(' ');
+  }
 }
 
 final _blockMarker = RegExp(r'^\s*(#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)');
@@ -130,6 +142,27 @@ const _months = [
 String shortDate(DateTime d) {
   final base = '${d.day} ${_months[d.month - 1].substring(0, 3)}';
   return d.year == DateTime.now().year ? base : '$base ${d.year}';
+}
+
+/// An inbox note waiting longer than this is flagged: the inbox is a queue
+/// to empty, not a place to keep notes.
+const staleInboxDays = 7;
+
+/// How long a note has waited, short: "today", "1 day", "6 days",
+/// "2 wk", "3 mo", "1 yr".
+String waitedFor(DateTime created, [DateTime? now]) {
+  final today = now ?? DateTime.now();
+  final days = DateTime(
+    today.year,
+    today.month,
+    today.day,
+  ).difference(DateTime(created.year, created.month, created.day)).inDays;
+  if (days <= 0) return 'today';
+  if (days == 1) return '1 day';
+  if (days < 14) return '$days days';
+  if (days < 60) return '${days ~/ 7} wk';
+  if (days < 365) return '${days ~/ 30} mo';
+  return '${days ~/ 365} yr';
 }
 
 /// "27 November 2026".

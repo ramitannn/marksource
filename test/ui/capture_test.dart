@@ -41,14 +41,33 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   await tester.pumpAndSettle();
 }
 
-/// Clicks into the live editor (continuing at the end) and types [text]
-/// into the paragraph being edited.
+/// Clicks the empty space at the bottom of the live editor (continuing at
+/// the end) and types [text] into the paragraph being edited.
 Future<void> _type(WidgetTester tester, String text) async {
-  await tester.tap(find.byKey(const Key('live-editor')));
+  final editor = tester.getRect(find.byKey(const Key('live-editor')));
+  await tester.tapAt(editor.bottomCenter - const Offset(0, 12));
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('live-block-input')), text);
   await tester.pumpAndSettle();
 }
+
+/// Types [text] into the open paragraph, then presses [key] (Enter picks a
+/// slash command).
+Future<void> _slash(
+  WidgetTester tester,
+  String text, [
+  LogicalKeyboardKey key = LogicalKeyboardKey.enter,
+]) async {
+  await tester.enterText(find.byKey(const Key('live-block-input')), text);
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('slash-menu')), findsOneWidget);
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+TextEditingController _block(WidgetTester tester) => tester
+    .widget<TextField>(find.byKey(const Key('live-block-input')))
+    .controller!;
 
 void main() {
   test('figure caption goes in the image title; PDF becomes a link', () {
@@ -101,7 +120,7 @@ void main() {
     expect(span.toPlainText(), '# hello **bold**', reason: 'text untouched');
   });
 
-  testWidgets('live capture: paragraphs, figure, caption popup, PDF, keywords', (
+  testWidgets('live capture: paragraphs, /figure, caption, /pdf, #keywords', (
     tester,
   ) async {
     final files = _Files();
@@ -109,11 +128,17 @@ void main() {
     final state = AppState(vault, files: files);
     await _pump(tester, state);
 
+    // No toolbar, no keyword box, no subtitle: the page is the text.
+    expect(find.byKey(const Key('insert-figure')), findsNothing);
+    expect(find.byKey(const Key('capture-keyword')), findsNothing);
+    expect(find.textContaining('Sort it in the inbox'), findsNothing);
+    // The editor is open for typing straight away.
+    expect(find.byKey(const Key('live-block-input')), findsOneWidget);
+
     await _type(tester, 'Secants turn into the tangent.');
 
     files.nextPick = r'C:\pics\secant.png';
-    await tester.tap(find.byKey(const Key('insert-figure')));
-    await tester.pumpAndSettle();
+    await _slash(tester, 'Secants turn into the tangent. /fig');
     await tester.enterText(
       find.byKey(const Key('figure-caption-input')),
       'Figure 1: secant to tangent',
@@ -122,8 +147,7 @@ void main() {
     await tester.pumpAndSettle();
 
     files.nextPick = r'C:\notes\lecture 3.pdf';
-    await tester.tap(find.byKey(const Key('insert-pdf')));
-    await tester.pumpAndSettle();
+    await _slash(tester, '/pdf');
 
     // Each insert is its own paragraph, never inside a sentence.
     expect(
@@ -162,22 +186,132 @@ void main() {
     expect(find.byKey(const Key('pdf-reader')), findsNothing);
     expect(files.opened, isEmpty);
 
-    await tester.enterText(
-      find.byKey(const Key('capture-keyword')),
-      'exam: limits, Figures',
+    // Keywords are #words in the text, shown as they will be saved.
+    await _type(tester, 'Review #exam #Figures before `#notatag`');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('capture-keywords')),
+        matching: find.text('figures'),
+      ),
+      findsOneWidget,
     );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('capture-save')));
     await tester.pumpAndSettle();
 
     final note = vault.inbox().single;
     expect(note.type, NoteType.fleeting);
     expect(note.title, isEmpty, reason: 'fleeting notes stay title-free');
-    expect(note.keywords, ['exam: limits', 'figures']);
+    expect(note.keywords, ['exam', 'figures']);
+    expect(note.body, contains('Review #exam #Figures'), reason: 'text kept');
     expect(note.body, contains('"Figure 1: secants approach the tangent"'));
     expect(state.captureDraft, isEmpty);
-    expect(state.captureKeywords, isEmpty);
+    expect(find.byKey(const Key('capture-keywords')), findsNothing);
+    expect(find.text('Captured. 1 in inbox.'), findsOneWidget);
+    // Ready for the next thought without a click.
+    expect(find.byKey(const Key('live-block-input')), findsOneWidget);
+  });
+
+  testWidgets('slash menu: filters, inserts math, Esc keeps the text', (
+    tester,
+  ) async {
+    final state = AppState(Vault());
+    await _pump(tester, state);
+    await _type(tester, 'Angle');
+
+    // Math symbols are offered only inside a formula: `/` right after `$`.
+    await tester.enterText(
+      find.byKey(const Key('live-block-input')),
+      'Angle /alp',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('slash-menu')), findsNothing);
+    await _slash(tester, r'Angle $/alp');
+    expect(_block(tester).text, r'Angle $\alpha ');
+
+    // Inside a formula it goes in as it is.
+    await _slash(tester, r'Area $\pi r /pow');
+    expect(_block(tester).text, r'Area $\pi r ^{}');
+    expect(_block(tester).selection.baseOffset, 'Area \$\\pi r ^{'.length);
+
+    // Arrows choose; Enter runs the highlighted command.
+    await tester.enterText(find.byKey(const Key('live-block-input')), '/');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    // Figure, PDF, Link note, then Formula.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(_block(tester).text, r'$$');
+
+    // Esc closes the menu and leaves the text; the paragraph stays open.
+    await _slash(tester, 'see /hea', LogicalKeyboardKey.escape);
+    expect(find.byKey(const Key('slash-menu')), findsNothing);
+    expect(_block(tester).text, 'see /hea');
+    expect(find.byKey(const Key('live-block-input')), findsOneWidget);
+
+    // No match, or a slash inside a word: no menu, plain text.
+    for (final text in ['and/or', 'see /zzz', 'http://x.org/a']) {
+      await tester.enterText(find.byKey(const Key('live-block-input')), text);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('slash-menu')), findsNothing, reason: text);
+    }
+  });
+
+  testWidgets('selecting text shows the bubble; bold wraps the selection', (
+    tester,
+  ) async {
+    final state = AppState(Vault());
+    await _pump(tester, state);
+    await _type(tester, 'limits are local');
+    expect(find.byKey(const Key('selection-bubble')), findsNothing);
+
+    _block(tester).selection = const TextSelection(
+      baseOffset: 0,
+      extentOffset: 6,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('selection-bubble')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('bubble-bold')));
+    await tester.pumpAndSettle();
+    expect(_block(tester).text, '**limits** are local');
+    expect(state.captureDraft, '**limits** are local');
+  });
+
+  testWidgets('the ... menu inserts and switches to Source and back', (
+    tester,
+  ) async {
+    final files = _Files()..nextPick = r'C:\notes\a.pdf';
+    final state = AppState(Vault(), files: files);
+    await _pump(tester, state);
+    await _type(tester, 'Read this');
+
+    await tester.tap(find.byKey(const Key('capture-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture-menu-pdf')));
+    await tester.pumpAndSettle();
+    expect(
+      state.captureDraft,
+      'Read this\n\n[PDF: a.pdf](file:///C:/notes/a.pdf)',
+    );
+
+    await tester.tap(find.byKey(const Key('capture-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture-source-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('capture-body')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('capture-back-live')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('capture-body')), findsNothing);
+    expect(find.byKey(const Key('live-editor')), findsOneWidget);
+  });
+
+  test('quick capture and Capture both turn #words into keywords', () {
+    final state = AppState(Vault());
+    final note = state.captureNote('Why does #limits/one hold? # Not a tag')!;
+    expect(note.keywords, ['limits/one']);
   });
 
   testWidgets('Enter on an empty line starts a new paragraph; Esc renders', (
@@ -199,8 +333,10 @@ void main() {
     expect(find.byKey(const Key('live-block-input')), findsNothing);
     expect(state.captureDraft, '# hello\n\ni use **bold**');
 
-    // Source shows the same text, plain.
-    await tester.tap(find.text('Source'));
+    // Source (Ctrl+/) shows the same text, plain.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     final source = tester.widget<TextField>(
       find.byKey(const Key('capture-body')),

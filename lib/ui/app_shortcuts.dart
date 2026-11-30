@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/ui/pages/add_source_dialog.dart';
 
 /// App-wide keyboard shortcuts. Placed above the navigator (through
 /// `MaterialApp.builder`) on purpose: when a text field gives up focus,
@@ -23,6 +24,7 @@ class AppShortcuts extends StatelessWidget {
 
   static const list = [
     ('Ctrl+N', 'Quick capture, from any screen'),
+    ('Ctrl+Shift+N', 'Add reference note'),
     ('Ctrl+K', 'Search (#word for keywords)'),
     ('Ctrl+G', 'Graph'),
     ('Ctrl+,', 'Settings'),
@@ -46,6 +48,14 @@ class AppShortcuts extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): _guard(
           state.openQuickCapture,
         ),
+        const SingleActivator(
+          LogicalKeyboardKey.keyN,
+          control: true,
+          shift: true,
+        ): _guard(() {
+          final context = navigator.currentContext;
+          if (context != null) showAddSourceDialog(context, state);
+        }),
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): _guard(
           () => state.select(Section.search),
         ),

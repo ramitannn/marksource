@@ -1,15 +1,23 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/inline_tags.dart';
+import 'package:zettel_app/ui/note/editor_assist.dart';
 import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown_tools.dart';
+import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
 
-/// Detailed capture: Markdown formatted as you type (Live), figures with
-/// captions, PDF links, optional keywords; Source shows the plain text. Still a fleeting note (text and timestamp, no title, no
-/// required fields), so it lands in the inbox like a quick capture does.
-/// For one line from anywhere, use quick capture (Ctrl+N).
+/// Detailed capture, kept as quiet as a blank page: no toolbar and no form
+/// fields. Markdown formats as you type (Live); `/` inserts a figure, PDF,
+/// note link or formula; selecting text shows a small formatting bubble;
+/// `#word` in the text becomes a keyword. The "..." menu holds the same
+/// inserts for the mouse and the Markdown source view (Ctrl+/).
+///
+/// Still a fleeting note (text and timestamp, no title, no required
+/// fields), so it lands in the inbox like a quick capture does. For one
+/// line from anywhere, use quick capture (Ctrl+N).
 class CapturePage extends StatefulWidget {
   const CapturePage({super.key, required this.state});
 
@@ -20,9 +28,13 @@ class CapturePage extends StatefulWidget {
 }
 
 class _CapturePageState extends State<CapturePage> {
-  late final _body = TextEditingController(text: widget.state.captureDraft);
+  late final _body = MarkdownSourceController(text: widget.state.captureDraft);
   final _bodyFocus = FocusNode();
-  final _keyword = TextEditingController();
+  final _menu = MenuController();
+
+  /// Holds focus on the page after Esc finishes a paragraph, so Ctrl+Enter
+  /// and Ctrl+/ still reach it.
+  final _pageFocus = FocusNode(debugLabel: 'capture page', skipTraversal: true);
 
   /// Live (formatted as you type) or Source (plain Markdown).
   bool _source = false;
@@ -51,117 +63,95 @@ class _CapturePageState extends State<CapturePage> {
   void dispose() {
     _body.dispose();
     _bodyFocus.dispose();
-    _keyword.dispose();
+    _pageFocus.dispose();
     super.dispose();
   }
-
-  List<String> get _keywords => widget.state.captureKeywords;
 
   void _setSource(bool on) {
     setState(() => _source = on);
     if (on) _bodyFocus.requestFocus();
   }
 
-  /// Where toolbar buttons and Ctrl+B/I act: the paragraph being edited in
-  /// Live, the whole text in Source.
+  /// Where inserts and Ctrl+B/I act: the paragraph being edited in Live,
+  /// the whole text in Source.
   EditTarget _target() {
     final live = _live.currentState;
     if (!_source && live != null) return live.target();
     return (controller: _body, focus: _bodyFocus);
   }
 
-  void _addKeywords(String text) {
-    final words = text
-        .split(',')
-        .map((w) => w.trim().toLowerCase())
-        .where((w) => w.isNotEmpty && !_keywords.contains(w));
-    setState(() => _keywords.addAll(words));
-    _keyword.clear();
-  }
-
   void _save() {
-    // A keyword typed but not yet confirmed with Enter still counts.
-    if (_keyword.text.trim().isNotEmpty) _addKeywords(_keyword.text);
-    final note = widget.state.captureNote(_body.text, keywords: _keywords);
+    final note = widget.state.captureNote(_body.text);
     if (note == null) {
       setState(() => _error = 'Write something first.');
       return;
     }
     _body.clear();
     setState(() {
-      _keywords.clear();
       _error = null;
       _status = 'Captured. ${widget.state.vault.inbox().length} in inbox.';
     });
-    _bodyFocus.requestFocus();
+    // Ready for the next thought.
+    if (_source) {
+      _bodyFocus.requestFocus();
+    } else {
+      _live.currentState?.target();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final actions = MarkdownActions(
+      state: state,
+      target: _target,
+      onError: (m) => setState(() => _error = m),
+      onBlockInserted: () => _source ? null : _live.currentState?.afterInsert(),
+    );
+    final commands = markdownSlashCommands(context, actions);
+    final bubble = markdownSelectionActions(context, actions);
 
-    final keywords = Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final k in _keywords)
-          InputChip(
-            label: Text(k),
-            onDeleted: () => setState(() => _keywords.remove(k)),
-            deleteButtonTooltipMessage: 'Remove',
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-        SizedBox(
-          width: 240,
-          child: Tooltip(
-            message: 'Optional. When would you want to find this again?',
+    final editor = _source
+        ? EditorAssist(
+            controller: _body,
+            focus: _bodyFocus,
+            commands: commands,
+            actions: bubble,
             child: TextField(
-              key: const Key('capture-keyword'),
-              controller: _keyword,
-              onSubmitted: _addKeywords,
-              style: const TextStyle(fontSize: 13),
+              key: const Key('capture-body'),
+              controller: _body,
+              focusNode: _bodyFocus,
+              autofocus: true,
+              minLines: 10,
+              maxLines: null,
+              style: TextStyles.reading,
+              cursorColor: Palette.accent,
               decoration: InputDecoration(
-                hintText: 'Keywords (optional)',
-                prefixIcon: Icon(Icons.tag, size: 16, color: Palette.faint),
-                prefixIconConstraints: BoxConstraints(minWidth: 32),
+                hintText: 'Markdown source. Type / to insert.',
+                hintStyle: TextStyles.reading.copyWith(color: Palette.faint),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.only(top: 4, bottom: 40),
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  vertical: 8,
-                  horizontal: 8,
-                ),
               ),
             ),
-          ),
-        ),
-      ],
-    );
-
-    final source = TextField(
-      key: const Key('capture-body'),
-      controller: _body,
-      focusNode: _bodyFocus,
-      autofocus: true,
-      expands: true,
-      maxLines: null,
-      minLines: null,
-      textAlignVertical: TextAlignVertical.top,
-      style: TextStyles.reading,
-      decoration: const InputDecoration(
-        hintText: 'Markdown source.',
-        contentPadding: EdgeInsets.all(18),
-      ),
-    );
-
-    final live = LiveMarkdownEditor(
-      key: _live,
-      state: state,
-      controller: _body,
-      hint:
-          'A thought, a quote, a question. Start a line with # for a '
-          'heading or - for a list; it formats as you type.',
-    );
+          )
+        : LiveMarkdownEditor(
+            key: _live,
+            state: state,
+            controller: _body,
+            grow: true,
+            autofocus: true,
+            tags: true,
+            restFocus: _pageFocus,
+            commands: commands,
+            selectionActions: bubble,
+            hint:
+                'A thought, a quote, a question. Type / to insert a figure, '
+                'PDF, link or formula; #word adds a keyword.',
+          );
 
     return CallbackShortcuts(
       bindings: {
@@ -173,110 +163,242 @@ class _CapturePageState extends State<CapturePage> {
         const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
             wrapSelection(_target().controller, '_'),
       },
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [
-          PageHeader(
-            title: 'Capture',
-            subtitle: 'Write it down now. Sort it in the inbox later.',
-            // Icon only: this page can be squeezed to list width.
-            stackAction: false,
-            action: IconButton(
-              key: const Key('open-quick-capture'),
-              tooltip: 'Quick capture (Ctrl+N)',
-              onPressed: state.openQuickCapture,
-              icon: const Icon(Icons.bolt, size: 20),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                keywords,
-                const SizedBox(height: 8),
-                // Side by side when there is room; stacked when narrow so
-                // neither the switch nor the toolbar gets squeezed.
-                LayoutBuilder(
-                  builder: (context, c) {
-                    final tabs = SegmentedButton<bool>(
-                      key: const Key('capture-tabs'),
-                      showSelectedIcon: false,
-                      style: SegmentedButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        textStyle: const TextStyle(fontSize: 12.5),
-                        selectedBackgroundColor: Palette.selected,
-                        selectedForegroundColor: Palette.text,
-                        foregroundColor: Palette.muted,
-                        side: BorderSide(color: Palette.border),
-                      ),
-                      segments: const [
-                        ButtonSegment(
-                          value: false,
-                          label: Text('Live'),
-                          tooltip: 'Formatted as you type (Ctrl+/)',
-                        ),
-                        ButtonSegment(
-                          value: true,
-                          label: Text('Source'),
-                          tooltip: 'Plain Markdown (Ctrl+/)',
-                        ),
-                      ],
-                      selected: {_source},
-                      onSelectionChanged: (s) => _setSource(s.first),
-                    );
-                    final toolbar = MarkdownToolbar(
-                      state: state,
-                      target: _target,
-                      onError: (m) => setState(() => _error = m),
-                      draftLinks: true,
-                      onBlockInserted: () =>
-                          _source ? null : _live.currentState?.afterInsert(),
-                    );
-                    if (c.maxWidth < 560) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [tabs, const SizedBox(height: 6), toolbar],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        tabs,
-                        const SizedBox(width: 12),
-                        Expanded(child: toolbar),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 8),
-                SizedBox(height: 420, child: _source ? source : live),
-                const SizedBox(height: 14),
-                // Wrap, not Row: this page shrinks when a note is open.
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    FilledButton(
-                      key: const Key('capture-save'),
-                      onPressed: _save,
-                      child: const Text('Save to inbox'),
-                    ),
-                    Text('Ctrl+Enter', style: TextStyles.meta),
-                    if (_error != null)
-                      Text(
-                        _error!,
-                        style: TextStyle(color: Palette.danger, fontSize: 13),
-                      )
-                    else if (_status != null)
-                      Text(_status!, style: TextStyles.body),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
+      child: Focus(
+        focusNode: _pageFocus,
+        child: _page(context, actions, editor),
       ),
     );
   }
+
+  Widget _page(BuildContext context, MarkdownActions actions, Widget editor) {
+    final state = widget.state;
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        PageHeader(
+          title: 'Capture',
+          // Icons only: this page can be squeezed to list width.
+          stackAction: false,
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _moreMenu(context, actions),
+              IconButton(
+                key: const Key('open-quick-capture'),
+                tooltip:
+                    'Quick capture (Ctrl+N): a one-line box over any '
+                    'screen',
+                onPressed: state.openQuickCapture,
+                icon: const Icon(Icons.bolt, size: 20),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_source) _sourceBar(),
+              editor,
+              _detectedKeywords(),
+              const SizedBox(height: 14),
+              _footer(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The "..." menu: the inserts for mouse users (and for Source, which
+  /// has no paragraphs to format), plus the Source switch.
+  Widget _moreMenu(BuildContext context, MarkdownActions actions) {
+    Widget insert(
+      String key,
+      IconData icon,
+      String label,
+      String slash,
+      VoidCallback run,
+    ) => MenuItemButton(
+      key: Key('capture-menu-$key'),
+      leadingIcon: Icon(icon, size: 18),
+      trailingIcon: Text(slash, style: TextStyles.meta),
+      onPressed: run,
+      child: Text(label),
+    );
+    return MenuAnchor(
+      controller: _menu,
+      alignmentOffset: const Offset(0, 6),
+      builder: (context, controller, _) => IconButton(
+        key: const Key('capture-more'),
+        tooltip: 'Insert, Markdown source',
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: const Icon(Icons.more_horiz, size: 20),
+      ),
+      menuChildren: [
+        insert(
+          'figure',
+          Icons.image_outlined,
+          'Figure',
+          '/figure',
+          () => actions.figure(context),
+        ),
+        insert(
+          'pdf',
+          Icons.picture_as_pdf_outlined,
+          'PDF',
+          '/pdf',
+          actions.pdf,
+        ),
+        insert(
+          'link',
+          Icons.link,
+          'Link note',
+          '/link',
+          () => actions.noteLink(context),
+        ),
+        insert(
+          'math',
+          Icons.functions,
+          'Formula',
+          '/math',
+          () => actions.apply((c) => wrapSelection(c, r'$')),
+        ),
+        insert(
+          'table',
+          Icons.table_chart_outlined,
+          'Table',
+          '/table',
+          actions.table,
+        ),
+        mathSymbolsSubmenu(
+          key: const Key('capture-menu-symbols'),
+          onPick: (insert) {
+            _menu.close();
+            actions.mathSnippet(insert);
+          },
+        ),
+        Divider(height: 12, color: Palette.border),
+        MenuItemButton(
+          key: const Key('capture-source-toggle'),
+          leadingIcon: Icon(
+            _source ? Icons.visibility_outlined : Icons.code,
+            size: 18,
+          ),
+          trailingIcon: Text('Ctrl+/', style: TextStyles.meta),
+          onPressed: () => _setSource(!_source),
+          child: Text(_source ? 'Back to Live view' : 'Show Markdown source'),
+        ),
+      ],
+    );
+  }
+
+  /// Only in Source: says where you are and the way back.
+  Widget _sourceBar() => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      children: [
+        Flexible(
+          child: Text(
+            'Markdown source',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyles.meta,
+          ),
+        ),
+        const SizedBox(width: 8),
+        TextButton(
+          key: const Key('capture-back-live'),
+          onPressed: () => _setSource(false),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            textStyle: const TextStyle(fontSize: 12.5),
+          ),
+          child: const Text('Back to Live', maxLines: 1),
+        ),
+      ],
+    ),
+  );
+
+  /// The keywords Save will add: every `#word` in the text, as you type.
+  Widget _detectedKeywords() => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: _body,
+    builder: (context, value, _) {
+      final tags = inlineTags(value.text);
+      if (tags.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        key: const Key('capture-keywords'),
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Tooltip(
+              message: 'Keywords from #words in the text, added on save',
+              child: Icon(Icons.tag, size: 15, color: Palette.faint),
+            ),
+            for (final t in tags)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Palette.hover,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  t,
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 12, color: Palette.muted),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _footer() => LayoutBuilder(
+    builder: (context, c) {
+      // The shortcut sits inside the button when there is room; in a
+      // squeezed pane it moves to the tooltip.
+      final roomy = c.maxWidth >= 360;
+      final button = FilledButton(
+        key: const Key('capture-save'),
+        onPressed: _save,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Save to inbox', maxLines: 1),
+            if (roomy) ...[
+              const SizedBox(width: 10),
+              Text(
+                'Ctrl+Enter',
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w400,
+                  color: Palette.onAccent.withValues(alpha: 0.6),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+      // Wrap, not Row: this page shrinks when a note is open.
+      return Wrap(
+        spacing: 12,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          roomy ? button : Tooltip(message: 'Ctrl+Enter', child: button),
+          if (_error != null)
+            Text(_error!, style: TextStyle(color: Palette.danger, fontSize: 13))
+          else if (_status != null)
+            Text(_status!, style: TextStyles.body),
+        ],
+      );
+    },
+  );
 }
