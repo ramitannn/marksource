@@ -25,9 +25,9 @@ void main() {
 
     expect(find.text('Select a note to read it here.'), findsNothing);
     expect(find.text('2 waiting'), findsOneWidget);
-    expect(find.text('Ctrl + N'), findsOneWidget);
-    expect(find.text('Ctrl + K'), findsOneWidget);
-    expect(find.text('Ctrl + Shift + N'), findsOneWidget);
+    expect(find.text('Ctrl+N'), findsOneWidget);
+    expect(find.text('Ctrl+K'), findsOneWidget);
+    expect(find.text('Ctrl+Shift+N'), findsOneWidget);
 
     // One width for every pill: a block, not a staircase.
     final widths = {

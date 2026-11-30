@@ -1076,6 +1076,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Shortcuts the user changed: action name (`HotkeyAction` in
+  /// ui/hotkeys.dart) -> encoded key, '' for none. Missing means default.
+  Map<String, String> hotkeys = {};
+
+  /// Sets [action]'s shortcut ([encoded] '' for none, null for the
+  /// default). [clear] loses its shortcut first (it had the same key).
+  void setHotkey(String action, String? encoded, {String? clear}) {
+    hotkeys = {...hotkeys};
+    if (clear != null) hotkeys[clear] = '';
+    if (encoded == null) {
+      hotkeys.remove(action);
+    } else {
+      hotkeys[action] = encoded;
+    }
+    notifyListeners();
+  }
+
+  void resetHotkeys() {
+    hotkeys = {};
+    notifyListeners();
+  }
+
   /// How dates are written, by id (`Dates.choices` in ui/format.dart).
   String dateFormat = 'day-month';
 
@@ -1136,6 +1158,7 @@ class AppState extends ChangeNotifier {
     'zoom': zoom,
     'showRibbon': showRibbon,
     'dateFormat': dateFormat,
+    'hotkeys': hotkeys,
     'favourites': _favourites,
     'recent': _recent,
   };
@@ -1204,6 +1227,12 @@ class AppState extends ChangeNotifier {
     if (json['dateFormat'] case final String d when d.length <= 32) {
       dateFormat = d;
     }
+    if (json['hotkeys'] case final Map<String, Object?> h) {
+      hotkeys = {
+        for (final MapEntry(:key, :value) in h.entries)
+          if (value is String && value.length <= 64) key: value,
+      };
+    }
     _favourites
       ..clear()
       ..addAll(strings('favourites').where((id) => vault.byId(id) != null));
@@ -1243,6 +1272,7 @@ class AppState extends ChangeNotifier {
     'zoom',
     'showRibbon',
     'dateFormat',
+    'hotkeys',
   };
 
   /// The app-wide part of [settingsToJson].

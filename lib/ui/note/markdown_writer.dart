@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
@@ -7,6 +6,7 @@ import 'package:zettel_app/ui/note/editor_assist.dart';
 import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown_tools.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Where a note's text is written: Live/Source tabs, the Markdown toolbar,
 /// then the text. Live (the default) formats as you type; Source is plain
@@ -142,14 +142,11 @@ class MarkdownWriterState extends State<MarkdownWriter> {
     final fill = widget.height == null && !widget.quiet;
 
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.slash, control: true): () =>
-            setSource(!source),
-        const SingleActivator(LogicalKeyboardKey.keyB, control: true): () =>
-            wrapSelection(target().controller, '**'),
-        const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
-            wrapSelection(target().controller, '_'),
-      },
+      bindings: Hotkeys.bindings({
+        HotkeyAction.toggleSource: () => setSource(!source),
+        HotkeyAction.bold: () => wrapSelection(target().controller, '**'),
+        HotkeyAction.italic: () => wrapSelection(target().controller, '_'),
+      }),
       child: Column(
         mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -186,16 +183,17 @@ class MarkdownWriterState extends State<MarkdownWriter> {
         foregroundColor: Palette.muted,
         side: BorderSide(color: Palette.border),
       ),
-      segments: const [
+      segments: [
         ButtonSegment(
           value: false,
-          label: Text('Live'),
-          tooltip: 'Formatted as you type (Ctrl+/)',
+          label: const Text('Live'),
+          tooltip:
+              'Formatted as you type${Hotkeys.hint(HotkeyAction.toggleSource)}',
         ),
         ButtonSegment(
           value: true,
-          label: Text('Source'),
-          tooltip: 'Plain Markdown (Ctrl+/)',
+          label: const Text('Source'),
+          tooltip: 'Plain Markdown${Hotkeys.hint(HotkeyAction.toggleSource)}',
         ),
       ],
       selected: {source},
@@ -435,7 +433,10 @@ class _WriterMenuState extends State<WriterMenu> {
             source ? Icons.visibility_outlined : Icons.code,
             size: 18,
           ),
-          trailingIcon: Text('Ctrl+/', style: TextStyles.meta),
+          trailingIcon: Text(
+            Hotkeys.label(HotkeyAction.toggleSource),
+            style: TextStyles.meta,
+          ),
           onPressed: () => writer.currentState?.setSource(!source),
           child: Text(source ? 'Back to Live view' : 'Show Markdown source'),
         ),

@@ -1,6 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/ui/guide.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 import 'package:zettel_app/ui/pages/add_source_dialog.dart';
 
 /// App-wide keyboard shortcuts. Placed above the navigator (through
@@ -22,19 +23,6 @@ class AppShortcuts extends StatelessWidget {
   final GlobalKey<NavigatorState> navigator;
   final Widget child;
 
-  static const list = [
-    ('Ctrl+N', 'Quick capture, from any screen'),
-    ('Ctrl+Shift+N', 'Add reference note'),
-    ('Ctrl+K', 'Search (#word for keywords)'),
-    ('Ctrl+G', 'Graph'),
-    ('Ctrl+,', 'Settings'),
-    ('Ctrl+\\', 'Fold or open the sidebar'),
-    ('Ctrl+E', 'Edit the open note'),
-    ('Ctrl+= / Ctrl+-', 'Zoom in or out'),
-    ('Ctrl+0', 'Reset zoom'),
-    ('Esc', 'Close the PDF reader or quick capture'),
-  ];
-
   VoidCallback _guard(VoidCallback action) => () {
     final dialogOpen = navigator.currentState?.canPop() ?? false;
     if (dialogOpen || state.pendingDiscard != null || state.settingsOpen) {
@@ -46,56 +34,27 @@ class AppShortcuts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyN, control: true): _guard(
-          state.openQuickCapture,
-        ),
-        const SingleActivator(
-          LogicalKeyboardKey.keyN,
-          control: true,
-          shift: true,
-        ): _guard(() {
+      bindings: Hotkeys.bindings({
+        HotkeyAction.quickCapture: _guard(state.openQuickCapture),
+        HotkeyAction.addReference: _guard(() {
           final context = navigator.currentContext;
           if (context != null) showAddSourceDialog(context, state);
         }),
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): _guard(
-          () => state.select(Section.search),
-        ),
-        const SingleActivator(LogicalKeyboardKey.keyG, control: true): _guard(
-          () => state.select(Section.graph),
-        ),
-        const SingleActivator(LogicalKeyboardKey.comma, control: true): _guard(
-          () => state.select(Section.settings),
-        ),
-        const SingleActivator(LogicalKeyboardKey.backslash, control: true):
-            _guard(state.toggleSidebar),
-        const SingleActivator(LogicalKeyboardKey.keyE, control: true): _guard(
-          state.startEdit,
-        ),
+        HotkeyAction.search: _guard(() => state.select(Section.search)),
+        HotkeyAction.graph: _guard(() => state.select(Section.graph)),
+        HotkeyAction.settings: _guard(() => state.select(Section.settings)),
+        HotkeyAction.toggleSidebar: _guard(state.toggleSidebar),
+        HotkeyAction.editNote: _guard(state.startEdit),
+        HotkeyAction.inbox: _guard(() => state.select(Section.inbox)),
+        HotkeyAction.guide: _guard(() {
+          final context = navigator.currentContext;
+          if (context != null) showGuide(context);
+        }),
         // Zoom works anywhere, Settings included, to see the effect.
-        const SingleActivator(LogicalKeyboardKey.equal, control: true): () =>
-            state.stepZoom(1),
-        const SingleActivator(
-          LogicalKeyboardKey.equal,
-          control: true,
-          shift: true,
-        ): () =>
-            state.stepZoom(1),
-        const SingleActivator(
-          LogicalKeyboardKey.numpadAdd,
-          control: true,
-        ): () =>
-            state.stepZoom(1),
-        const SingleActivator(LogicalKeyboardKey.minus, control: true): () =>
-            state.stepZoom(-1),
-        const SingleActivator(
-          LogicalKeyboardKey.numpadSubtract,
-          control: true,
-        ): () =>
-            state.stepZoom(-1),
-        const SingleActivator(LogicalKeyboardKey.digit0, control: true): () =>
-            state.setZoom(1.0),
-      },
+        HotkeyAction.zoomIn: () => state.stepZoom(1),
+        HotkeyAction.zoomOut: () => state.stepZoom(-1),
+        HotkeyAction.zoomReset: () => state.setZoom(1.0),
+      }),
       child: child,
     );
   }

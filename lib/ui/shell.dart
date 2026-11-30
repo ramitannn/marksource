@@ -23,6 +23,7 @@ import 'package:zettel_app/ui/ribbon.dart';
 import 'package:zettel_app/ui/sidebar.dart';
 import 'package:zettel_app/ui/title_bar.dart';
 import 'package:zettel_app/ui/widgets/resize_handle.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Desktop layout: sidebar | section page | reading pane.
 class Shell extends StatelessWidget {
@@ -302,7 +303,9 @@ class Shell extends StatelessWidget {
         subtitle: 'Oldest first. Promote each note or discard it.',
         inbox: true,
         notes: vault.inbox(),
-        empty: 'Inbox is empty. Press Ctrl+N to capture a thought.',
+        empty:
+            'Inbox is empty. Press ${Hotkeys.label(HotkeyAction.quickCapture)} to '
+            'capture a thought.',
         onDiscard: vault.discard,
         showPromote: true,
         folders: Section.inbox,

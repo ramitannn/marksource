@@ -6,6 +6,7 @@ import 'package:zettel_app/ui/note/ai_graph.dart';
 import 'package:zettel_app/ui/note/graph.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Whole-vault graph with type filters and a keyword colour panel.
 /// Graphs get unreadable at scale (see CLAUDE.md, market gaps), so this is
@@ -141,7 +142,8 @@ class GraphPage extends StatelessWidget {
                         selectedId: state.openNoteId,
                         interactive: true,
                         emptyText: state.vault.notes.isEmpty
-                            ? 'No notes yet. Capture something with Ctrl+N.'
+                            ? 'No notes yet. Capture something with '
+                                  '${Hotkeys.label(HotkeyAction.quickCapture)}.'
                             : 'Nothing matches these filters.',
                         hint: 'Click a note to open it. Drag to rearrange.',
                       ),

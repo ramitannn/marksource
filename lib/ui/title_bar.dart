@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart' as wm;
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// The app's own title bar, used when the native one is hidden (Windows).
 /// Centred title like an editor's ("● note - vault - Zettel", the dot for
@@ -127,7 +128,8 @@ class _TitleBarState extends State<TitleBar> {
               const Spacer(),
               _Toggle(
                 key: const Key('quick-capture-bar'),
-                tooltip: 'Quick capture (Ctrl+N)',
+                tooltip:
+                    'Quick capture${Hotkeys.hint(HotkeyAction.quickCapture)}',
                 icon: Icons.bolt,
                 active: state.quickCaptureOpen,
                 onPressed: state.openQuickCapture,
@@ -135,7 +137,8 @@ class _TitleBarState extends State<TitleBar> {
               const SizedBox(width: 6),
               _Toggle(
                 key: const Key('toggle-sidebar-bar'),
-                tooltip: 'Toggle sidebar (Ctrl+\\)',
+                tooltip:
+                    'Toggle sidebar${Hotkeys.hint(HotkeyAction.toggleSidebar)}',
                 icon: Icons.view_sidebar_outlined,
                 flip: true,
                 active: state.sidebarExpanded,
@@ -152,14 +155,14 @@ class _TitleBarState extends State<TitleBar> {
               ),
               _Toggle(
                 key: const Key('toggle-graph-bar'),
-                tooltip: 'Toggle graph (Ctrl+G)',
+                tooltip: 'Toggle graph${Hotkeys.hint(HotkeyAction.graph)}',
                 icon: Icons.hub_outlined,
                 active: state.section == Section.graph,
                 onPressed: state.toggleGraphSection,
               ),
               _Toggle(
                 key: const Key('settings-bar'),
-                tooltip: 'Settings (Ctrl+,)',
+                tooltip: 'Settings${Hotkeys.hint(HotkeyAction.settings)}',
                 icon: Icons.settings_outlined,
                 active: state.settingsOpen,
                 onPressed: () => state.select(Section.settings),

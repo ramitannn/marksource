@@ -1,3 +1,4 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, Platform;
 import 'dart:math' as math;
 
@@ -12,6 +13,7 @@ import 'package:zettel_app/platform/app_config.dart';
 import 'package:zettel_app/platform/store.dart';
 import 'package:zettel_app/ui/app_shortcuts.dart';
 import 'package:zettel_app/ui/format.dart' show Dates;
+import 'package:zettel_app/ui/hotkeys.dart';
 import 'package:zettel_app/ui/shell.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/vault_root.dart';
@@ -138,6 +140,7 @@ class _ZettelAppState extends State<ZettelApp> {
       state.codeFont,
       state.dateFormat,
       state.zoom,
+      jsonEncode(state.hotkeys),
     ].join('|');
     if (look == _look) return false;
     _look = look;
@@ -150,6 +153,7 @@ class _ZettelAppState extends State<ZettelApp> {
     Fonts.interface = state.interfaceFont;
     Fonts.text = state.textFont.isEmpty ? Fonts.defaultText : state.textFont;
     Fonts.code = state.codeFont.isEmpty ? Fonts.defaultCode : state.codeFont;
+    Hotkeys.apply(state.hotkeys);
     Dates.format = Dates.isValid(state.dateFormat)
         ? state.dateFormat
         : Dates.defaultFormat;

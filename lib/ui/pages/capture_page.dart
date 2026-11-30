@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/inline_tags.dart';
@@ -8,6 +7,7 @@ import 'package:zettel_app/ui/note/markdown_tools.dart';
 import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/page_parts.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Detailed capture, kept as quiet as a blank page: no toolbar and no form
 /// fields. Markdown formats as you type (Live); `/` inserts a figure, PDF,
@@ -154,15 +154,12 @@ class _CapturePageState extends State<CapturePage> {
           );
 
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _save,
-        const SingleActivator(LogicalKeyboardKey.slash, control: true): () =>
-            _setSource(!_source),
-        const SingleActivator(LogicalKeyboardKey.keyB, control: true): () =>
-            wrapSelection(_target().controller, '**'),
-        const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
-            wrapSelection(_target().controller, '_'),
-      },
+      bindings: Hotkeys.bindings({
+        HotkeyAction.saveCapture: _save,
+        HotkeyAction.toggleSource: () => _setSource(!_source),
+        HotkeyAction.bold: () => wrapSelection(_target().controller, '**'),
+        HotkeyAction.italic: () => wrapSelection(_target().controller, '_'),
+      }),
       child: Focus(
         focusNode: _pageFocus,
         child: _page(context, actions, editor),
@@ -186,8 +183,8 @@ class _CapturePageState extends State<CapturePage> {
               IconButton(
                 key: const Key('open-quick-capture'),
                 tooltip:
-                    'Quick capture (Ctrl+N): a one-line box over any '
-                    'screen',
+                    'Quick capture${Hotkeys.hint(HotkeyAction.quickCapture)}: '
+                    'a one-line box over any screen',
                 onPressed: state.openQuickCapture,
                 icon: const Icon(Icons.bolt, size: 20),
               ),
@@ -287,7 +284,10 @@ class _CapturePageState extends State<CapturePage> {
             _source ? Icons.visibility_outlined : Icons.code,
             size: 18,
           ),
-          trailingIcon: Text('Ctrl+/', style: TextStyles.meta),
+          trailingIcon: Text(
+            Hotkeys.label(HotkeyAction.toggleSource),
+            style: TextStyles.meta,
+          ),
           onPressed: () => _setSource(!_source),
           child: Text(_source ? 'Back to Live view' : 'Show Markdown source'),
         ),
@@ -374,7 +374,7 @@ class _CapturePageState extends State<CapturePage> {
             if (roomy) ...[
               const SizedBox(width: 10),
               Text(
-                'Ctrl+Enter',
+                Hotkeys.label(HotkeyAction.saveCapture),
                 maxLines: 1,
                 style: TextStyle(
                   fontSize: 11,
@@ -392,7 +392,12 @@ class _CapturePageState extends State<CapturePage> {
         runSpacing: 10,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          roomy ? button : Tooltip(message: 'Ctrl+Enter', child: button),
+          roomy
+              ? button
+              : Tooltip(
+                  message: Hotkeys.label(HotkeyAction.saveCapture),
+                  child: button,
+                ),
           if (_error != null)
             Text(_error!, style: TextStyle(color: Palette.danger, fontSize: 13))
           else if (_status != null)

@@ -11,6 +11,32 @@ File? claudeSkillFile() {
   return File('$home$sep.claude${sep}skills${sep}zettel-vault${sep}SKILL.md');
 }
 
+/// Whether the skill in [file] is what this slipbox would install.
+enum SkillStatus {
+  /// No SKILL.md: /zettel-vault does not exist in Claude Code.
+  missing,
+
+  /// Installed, pointing at this slipbox, current text.
+  current,
+
+  /// Made by this app, but for another slipbox or an older version.
+  stale,
+
+  /// A SKILL.md this app did not write; never overwritten.
+  foreign,
+}
+
+SkillStatus skillStatus(File file, String expected) {
+  try {
+    if (!file.existsSync()) return SkillStatus.missing;
+    final text = file.readAsStringSync();
+    if (!text.contains('name: zettel-vault')) return SkillStatus.foreign;
+    return text == expected ? SkillStatus.current : SkillStatus.stale;
+  } on FileSystemException {
+    return SkillStatus.missing;
+  }
+}
+
 /// Writes [text] to [file] (the skill). Only replaces a file this app wrote
 /// before (it names itself zettel-vault); anything else there is left
 /// alone. Returns an error message, or null on success.

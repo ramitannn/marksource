@@ -13,6 +13,7 @@ import 'package:zettel_app/ui/note/note_dialogs.dart';
 import 'package:zettel_app/ui/note/promote_view.dart';
 import 'package:zettel_app/ui/note/markdown.dart';
 import 'package:zettel_app/ui/note/note_editor.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 class NotePane extends StatelessWidget {
   const NotePane({super.key, required this.state, required this.note});
@@ -89,7 +90,7 @@ class NotePane extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(right: 4),
           child: Tooltip(
-            message: 'Edit (Ctrl+E)',
+            message: 'Edit${Hotkeys.hint(HotkeyAction.editNote)}',
             child: OutlinedButton.icon(
               key: const Key('edit-note'),
               onPressed: state.startEdit,
@@ -680,28 +681,28 @@ class EmptyPane extends StatelessWidget {
         key: const Key('start-capture'),
         icon: Icons.bolt,
         label: 'Quick capture',
-        chip: 'Ctrl + N',
+        chip: Hotkeys.label(HotkeyAction.quickCapture),
         onPressed: state.openQuickCapture,
       ),
       _StartAction(
         key: const Key('start-source'),
         icon: Icons.menu_book_outlined,
         label: 'Add reference note',
-        chip: 'Ctrl + Shift + N',
+        chip: Hotkeys.label(HotkeyAction.addReference),
         onPressed: () => showAddSourceDialog(context, state),
       ),
       _StartAction(
         key: const Key('start-search'),
         icon: Icons.search,
         label: 'Search notes',
-        chip: 'Ctrl + K',
+        chip: Hotkeys.label(HotkeyAction.search),
         onPressed: () => state.select(Section.search),
       ),
       _StartAction(
         key: const Key('start-graph'),
         icon: Icons.hub_outlined,
         label: 'Open graph',
-        chip: 'Ctrl + G',
+        chip: Hotkeys.label(HotkeyAction.graph),
         onPressed: () => state.select(Section.graph),
       ),
     ];

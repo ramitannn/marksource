@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
+import 'package:zettel_app/core/ai_export.dart';
 import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
@@ -190,5 +191,36 @@ void main() {
     f.writeAsStringSync('someone else');
     expect(installClaudeSkill(f, 'x'), contains('left alone'));
     expect(f.readAsStringSync(), 'someone else');
+  });
+
+  test('skill status: missing, current, another slipbox, not ours', () {
+    final tmp = Directory.systemTemp.createTempSync('zettel_skill_status');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final f = File('${tmp.path}${Platform.pathSeparator}SKILL.md');
+    final here = buildClaudeSkill('C:/Here/AI');
+    expect(skillStatus(f, here), SkillStatus.missing);
+    installClaudeSkill(f, buildClaudeSkill('C:/Elsewhere/AI'));
+    expect(skillStatus(f, here), SkillStatus.stale);
+    installClaudeSkill(f, here);
+    expect(skillStatus(f, here), SkillStatus.current);
+    f.writeAsStringSync('someone else');
+    expect(skillStatus(f, here), SkillStatus.foreign);
+  });
+
+  test('back up copies the slipbox to a dated folder, never over one', () {
+    final tmp = Directory.systemTemp.createTempSync('zettel_backup');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final store = VaultStore(
+      Directory('${tmp.path}${Platform.pathSeparator}Box'),
+    );
+    final vault = Vault()..capture('keep me');
+    store.save(vault);
+    final now = DateTime(2026, 11, 30, 9, 5);
+    final first = backupFolder(store.dir, store.name, now);
+    expect(first.path, endsWith('Box 2026-11-30 0905'));
+    expect(VaultStore.copyVault(store.dir, first), isNull);
+    final second = backupFolder(store.dir, store.name, now);
+    expect(second.path, endsWith('Box 2026-11-30 0905-2'));
+    expect(VaultStore(first).load().notes.single.body, 'keep me');
   });
 }

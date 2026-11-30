@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:zettel_app/ui/hotkeys.dart';
 import 'package:zettel_app/ui/theme.dart';
 
 /// One topic of the guide: a title and short paragraphs. Shortcuts are
@@ -26,7 +27,7 @@ const List<GuideTopic> guideTopics = [
     title: 'Capture',
     icon: Icons.bolt,
     text: [
-      'Press Ctrl+N anywhere (or the bolt in the title bar) and type the '
+      'Press {quickCapture} anywhere (or the bolt in the title bar) and type the '
           'thought. Enter saves it to the inbox and clears the box for the '
           'next one. Nothing is required: no title, no keywords.',
       'For a longer thought, open Capture in the sidebar. Type / for '
@@ -49,7 +50,7 @@ const List<GuideTopic> guideTopics = [
     title: 'Sources and literature notes',
     icon: Icons.menu_book_outlined,
     text: [
-      'Add a reference note for each book or article (Ctrl+Shift+N): '
+      'Add a reference note for each book or article ({addReference}): '
           'author, title, year and a citation key, optionally with its PDF, '
           'which opens in the built-in reader.',
       'From a reference note, write literature notes: short, in your own '
@@ -78,9 +79,9 @@ const List<GuideTopic> guideTopics = [
           'backlinks sit under the note text. Inline links come from / then '
           'Link note.',
       'Choose keywords for when you will want the note again, not for what '
-          'it is about. Click a keyword to see every note with it. Ctrl+K '
+          'it is about. Click a keyword to see every note with it. {search} '
           'searches everything; #word searches keywords.',
-      'The graph (Ctrl+G) shows clusters and gaps. Use it to look around, '
+      'The graph ({graph}) shows clusters and gaps. Use it to look around, '
           'not to navigate.',
     ],
   ),
@@ -89,10 +90,10 @@ const List<GuideTopic> guideTopics = [
     icon: Icons.edit_outlined,
     text: [
       'Editors format as you type. Select text for bold, italic, formulas '
-          'and links. Type / for everything else. Ctrl+/ switches to the '
+          'and links. Type / for everything else. {toggleSource} switches to the '
           'plain Markdown source and back.',
-      r'Math is LaTeX: $x^2$ inline, $$...$$ on its own line. Ctrl+E edits '
-          'the open note, Ctrl+S saves, Esc cancels.',
+      r'Math is LaTeX: $x^2$ inline, $$...$$ on its own line. {editNote} edits '
+          'the open note, {save} saves, Esc cancels.',
     ],
   ),
   (
@@ -118,6 +119,16 @@ const List<GuideTopic> guideTopics = [
     ],
   ),
 ];
+
+/// Replaces `{actionName}` with that action's current key, so the guide
+/// names the keys the user set (Settings > Hotkeys).
+String withHotkeys(String text) => text.replaceAllMapped(
+  RegExp(r'\{(\w+)\}'),
+  (m) => switch (HotkeyAction.values.where((a) => a.name == m[1]).firstOrNull) {
+    final a? => Hotkeys.label(a),
+    null => m[0]!,
+  },
+);
 
 /// The guide as a dialog: topics on the left, the chosen one on the right,
 /// with Back and Next to read it in order.
@@ -213,7 +224,10 @@ class _GuideDialogState extends State<GuideDialog> {
                         for (final p in topic.text)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 14),
-                            child: Text(p, style: TextStyles.reading),
+                            child: Text(
+                              withHotkeys(p),
+                              style: TextStyles.reading,
+                            ),
                           ),
                       ],
                     ),

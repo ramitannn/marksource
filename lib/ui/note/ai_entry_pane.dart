@@ -1,6 +1,5 @@
 import 'dart:io' show FileSystemException;
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/app_state.dart';
@@ -13,6 +12,7 @@ import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/widgets/folder_dialogs.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Edits one AI vault entry ([entry] null: a new one). Entries are short,
 /// so this is a plain form; Save (Ctrl+S) writes it and counts as a check.
@@ -657,7 +657,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                 onPressed: _save,
                 child: Text(_isNew ? 'Add to AI slipbox' : 'Save'),
               ),
-              Text('Ctrl+S', style: TextStyles.meta),
+              Text(Hotkeys.label(HotkeyAction.save), style: TextStyles.meta),
               if (e != null) ...[
                 TextButton(
                   key: const Key('ai-checked'),
@@ -685,9 +685,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
     );
 
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
-      },
+      bindings: {for (final k in Hotkeys.of(HotkeyAction.save)) k: _save},
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

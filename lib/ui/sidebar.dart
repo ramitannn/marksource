@@ -6,6 +6,7 @@ import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/slipbox_switcher.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 class Sidebar extends StatelessWidget {
   const Sidebar({super.key, required this.state});
@@ -121,13 +122,13 @@ class _TopBar extends StatelessWidget {
       if (!state.customTitleBar)
         IconButton(
           tooltip: expanded
-              ? 'Collapse sidebar (Ctrl+\\)'
-              : 'Expand sidebar (Ctrl+\\)',
+              ? 'Collapse sidebar${Hotkeys.hint(HotkeyAction.toggleSidebar)}'
+              : 'Expand sidebar${Hotkeys.hint(HotkeyAction.toggleSidebar)}',
           icon: const Icon(Icons.menu, size: 20),
           onPressed: state.toggleSidebar,
         ),
       IconButton(
-        tooltip: 'Search (Ctrl+K)',
+        tooltip: 'Search${Hotkeys.hint(HotkeyAction.search)}',
         icon: Icon(
           Icons.search,
           size: 20,

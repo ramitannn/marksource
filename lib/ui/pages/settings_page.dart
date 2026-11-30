@@ -1,18 +1,17 @@
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/ai_export.dart';
-import 'package:zettel_app/core/ai_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/claude_skill.dart';
 import 'package:zettel_app/platform/store.dart';
 import 'package:zettel_app/version.dart';
-import 'package:zettel_app/ui/app_shortcuts.dart';
 import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/guide.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 import 'package:zettel_app/ui/pages/ai_vault_page.dart';
 import 'package:zettel_app/ui/slipbox_switcher.dart';
 import 'package:zettel_app/ui/theme.dart';
@@ -21,7 +20,7 @@ enum _Category {
   general('General', Icons.tune),
   display('Display', Icons.desktop_windows_outlined),
   keywords('Keywords', Icons.tag),
-  files('Files and slipbox', Icons.folder_outlined),
+  files('Slipbox', Icons.folder_outlined),
   ai('AI slipbox', Icons.auto_awesome),
   hotkeys('Hotkeys', Icons.keyboard_outlined),
   about('About', Icons.info_outline);
@@ -442,15 +441,6 @@ class _SettingsPageState extends State<SettingsPage> {
   _Category _category = _Category.general;
   final _search = TextEditingController();
 
-  static const _editorShortcuts = [
-    ('Ctrl+Enter', 'Save the capture'),
-    ('Ctrl+/', 'Live or Source, on the Capture page'),
-    ('/', 'Insert menu on Capture: figure, PDF, link, formula, symbols'),
-    ('Ctrl+S', 'Save the edit'),
-    ('Esc', 'Cancel the edit, or finish a live paragraph'),
-    ('Ctrl+B / Ctrl+I', 'Bold or italic while writing'),
-  ];
-
   static const _startLabels = {
     Section.capture: 'Capture',
     Section.inbox: 'Inbox',
@@ -488,15 +478,15 @@ class _SettingsPageState extends State<SettingsPage> {
     final store = state.store;
     final tokens = state.aiIndexTokens;
     final skillFile = claudeSkillFile();
+    final entries = state.ai.entries.length;
     return [
+      if (store != null) _claudeCodeItem(store, skillFile),
       _Item(
         _Category.ai,
         'AI folder',
-        store == null
-            ? 'In memory only (not saved).'
-            : '${store.aiDir.path}\nINDEX.md (read first), entries/, and '
-                  "inbox/ for Claude's suggestions. Rewritten after every "
-                  'change.',
+        '${store == null ? 'In memory only (not saved).' : store.aiDir.path}\n'
+            '${entries == 1 ? '1 entry' : '$entries entries'}; the index Claude '
+            'reads first is about $tokens tokens (budget $indexTokenBudget).',
         store != null && state.files.canOpenExternally
             ? OutlinedButton.icon(
                 key: const Key('setting-open-ai'),
@@ -507,53 +497,100 @@ class _SettingsPageState extends State<SettingsPage> {
               )
             : const SizedBox.shrink(),
       ),
-      _Item(
-        _Category.ai,
-        'Index size',
-        '${state.ai.entries.length} entries, about $tokens tokens each time '
-            'Claude uses the AI slipbox (budget $indexTokenBudget). Entries are '
-            'opened only when they fit the question. Entries not checked for '
-            '${AiEntry.staleAfter.inDays} days are marked stale.',
-        const SizedBox.shrink(),
-      ),
-      if (store != null)
-        _Item(
-          _Category.ai,
-          'Connect Claude Code',
-          'Installs a skill so you can type /zettel-vault followed by a '
-              'question in Claude Code. Until you use it, Claude loads only '
-              'its one-line description.'
-              '${skillFile == null ? '' : '\nInstalls to ${skillFile.path}'}',
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (skillFile != null)
-                OutlinedButton.icon(
-                  key: const Key('setting-install-skill'),
-                  onPressed: () => _installSkill(skillFile),
-                  style: _button,
-                  icon: const Icon(Icons.download_outlined, size: 18),
-                  label: const Text('Install skill'),
-                ),
-              OutlinedButton.icon(
-                key: const Key('setting-copy-skill'),
-                onPressed: () {
-                  Clipboard.setData(
-                    ClipboardData(text: buildClaudeSkill(store.aiDir.path)),
-                  );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Skill text copied.')),
-                  );
-                },
-                style: _button,
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Copy text'),
-              ),
-            ],
-          ),
-        ),
     ];
+  }
+
+  /// Claude Code: whether /zettel-vault exists and points at this slipbox,
+  /// with the one action that fixes it. Claude Code reads skills when a
+  /// session starts, so a change needs a restart there.
+  _Item _claudeCodeItem(VaultStore store, File? file) {
+    final expected = buildClaudeSkill(store.aiDir.path);
+    final status = file == null
+        ? SkillStatus.foreign
+        : skillStatus(file, expected);
+    final (text, action) = switch (status) {
+      SkillStatus.missing => (
+        'Not connected. Install adds /zettel-vault to Claude Code; then '
+            'restart Claude Code and type /zettel-vault and a question.',
+        'Install',
+      ),
+      SkillStatus.current => (
+        'Connected to this slipbox. In Claude Code, type /zettel-vault and a '
+            'question (restart Claude Code if it does not offer it yet).',
+        'Reinstall',
+      ),
+      SkillStatus.stale => (
+        'Connected to another slipbox, or an older version. Update points '
+            '/zettel-vault here; restart Claude Code after.',
+        'Update',
+      ),
+      SkillStatus.foreign => (
+        file == null
+            ? 'No home folder found, so the skill cannot be installed. Copy '
+                  'its text instead.'
+            : '${file.path} exists and was not made by Zettel, so it is left '
+                  'alone. Copy the text to set it up yourself.',
+        null,
+      ),
+    };
+    return _Item(
+      _Category.ai,
+      'Claude Code',
+      text,
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (status == SkillStatus.current)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Icon(
+                Icons.check_circle,
+                key: const Key('skill-connected'),
+                size: 18,
+                color: Palette.accent,
+              ),
+            ),
+          if (action != null && file != null)
+            OutlinedButton(
+              key: const Key('setting-install-skill'),
+              onPressed: () => _installSkill(file),
+              style: _button,
+              child: Text(action),
+            ),
+          IconButton(
+            key: const Key('setting-copy-skill'),
+            tooltip: 'Copy the skill text',
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: expected));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Skill text copied.')),
+              );
+            },
+            icon: const Icon(Icons.copy, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Copies the open slipbox to a dated backup folder beside it.
+  void _backUp() {
+    final state = widget.state;
+    final store = state.store;
+    if (store == null) return;
+    final to = backupFolder(store.dir, store.name, DateTime.now());
+    final error = VaultStore.copyVault(store.dir, to);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error ?? 'Backed up to ${to.path}'),
+        action: error == null && state.files.canOpenExternally
+            ? SnackBarAction(
+                label: 'Open',
+                onPressed: () => state.files.open(to.path),
+              )
+            : null,
+      ),
+    );
   }
 
   Future<void> _installSkill(File file) async {
@@ -570,9 +607,10 @@ class _SettingsPageState extends State<SettingsPage> {
         content: SizedBox(
           width: 460,
           child: Text(
-            'This writes ${file.path}. Claude Code then offers /zettel-vault, '
-            'which reads ${store.aiDir.path}. Nothing else in your Claude '
-            'settings changes. Restart Claude Code to pick it up.',
+            'This writes ${file.path}, pointing /zettel-vault at '
+            '${store.aiDir.path}. Nothing else in your Claude settings '
+            'changes. Restart Claude Code afterwards: it reads skills only '
+            'when a session starts.',
             style: TextStyles.body,
           ),
         ),
@@ -592,11 +630,13 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (ok != true || !mounted) return;
     final error = installClaudeSkill(file, buildClaudeSkill(store.aiDir.path));
+    setState(() {}); // the status line follows
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           error ??
-              'Installed. In Claude Code: /zettel-vault and your question.',
+              'Installed. Restart Claude Code, then type /zettel-vault and '
+                  'your question.',
         ),
       ),
     );
@@ -850,8 +890,10 @@ class _SettingsPageState extends State<SettingsPage> {
       _Item(
         _Category.display,
         'Zoom',
-        'Makes the whole interface larger or smaller. Ctrl+= and Ctrl+- '
-            'step through it, Ctrl+0 resets.',
+        'Makes the whole interface larger or smaller. '
+            '${Hotkeys.label(HotkeyAction.zoomIn)} and '
+            '${Hotkeys.label(HotkeyAction.zoomOut)} step through it, '
+            '${Hotkeys.label(HotkeyAction.zoomReset)} resets.',
         _SliderSetting(
           id: 'setting-zoom',
           value: state.zoom,
@@ -914,12 +956,9 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       _Item(
         _Category.files,
-        'Slipbox folder',
-        store == null
-            ? 'In memory only (not saved).'
-            : '${store.dir.path}\nChange folder moves your slipbox to an empty '
-                  'folder (the old copy stays as a backup), or switches to a '
-                  'folder that already holds a slipbox.',
+        'This slipbox',
+        '${store == null ? 'In memory only (not saved).' : store.dir.path}\n'
+            '${_counts(vault)}',
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -948,8 +987,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _Category.files,
           'Slipboxes',
           '${hub.paths.length == 1 ? 'One slipbox' : '${hub.paths.length} slipboxes'}'
-              ', each a folder with its own notes, folders, graph and '
-              'settings. Switch between them at the top of the sidebar.',
+              ', each with its own notes. Switch at the top of the sidebar.',
           OutlinedButton.icon(
             key: const Key('setting-new-slipbox'),
             onPressed: () => showNewSlipboxDialog(context, state),
@@ -962,9 +1000,8 @@ class _SettingsPageState extends State<SettingsPage> {
         _Item(
           _Category.files,
           'Markdown copy',
-          '${store.notesDir.path}\nEvery note as a .md file, in your folders, '
-              'updated after every change. One-way: edits made to these files '
-              'are not read back into the app.'
+          'Every note as a .md file for Obsidian or any editor, kept up '
+              'to date. One-way: edits there are not read back.'
               '${state.exportWarning == null ? '' : '\n${state.exportWarning}'}',
           state.files.canOpenExternally
               ? OutlinedButton.icon(
@@ -976,41 +1013,122 @@ class _SettingsPageState extends State<SettingsPage> {
                 )
               : const SizedBox.shrink(),
         ),
-      _Item(
-        _Category.files,
-        'Contents',
-        _counts(vault),
-        const SizedBox.shrink(),
-      ),
-      const _Item(
-        _Category.files,
-        'Files on disk',
-        'vault.json holds every note in an open, documented format and is '
-            'the master copy. vault.json.bak is the version before the last '
-            'save. files/ holds imported PDFs and images. Notes/ is the '
-            'Markdown copy. settings.json holds these settings.',
-        SizedBox.shrink(),
-      ),
+      if (store != null)
+        _Item(
+          _Category.files,
+          'Back up',
+          'Copies this slipbox (notes, files, Markdown and AI slipbox) to a '
+              'dated folder in "Zettel backups" beside it. Nothing here '
+              'changes.',
+          OutlinedButton.icon(
+            key: const Key('setting-backup'),
+            onPressed: _backUp,
+            style: _button,
+            icon: const Icon(Icons.backup_outlined, size: 18),
+            label: const Text('Back up now'),
+          ),
+        ),
       ..._aiItems(),
-      for (final (keys, what) in [...AppShortcuts.list, ..._editorShortcuts])
-        _Item(_Category.hotkeys, what, '', _Keycap(keys)),
-      const _Item(
+      _Item(
+        _Category.hotkeys,
+        'Change a shortcut',
+        'Click a key and press the new one. Changes apply at once, the same '
+            'in every slipbox.',
+        OutlinedButton.icon(
+          key: const Key('hotkeys-reset-all'),
+          onPressed: state.hotkeys.isEmpty ? null : state.resetHotkeys,
+          style: _button,
+          icon: const Icon(Icons.restart_alt, size: 18),
+          label: const Text('Reset all'),
+        ),
+      ),
+      for (final a in HotkeyAction.values)
+        _Item(
+          _Category.hotkeys,
+          a.label,
+          Hotkeys.isCustom(a)
+              ? 'Default: ${a.defaults.isEmpty ? 'none' : Hotkeys.describe(a.defaults.first)}'
+              : '',
+          _HotkeyControl(state: state, action: a),
+          group: a.group.label,
+        ),
+      for (final (keys, what) in fixedHotkeys)
+        _Item(
+          _Category.hotkeys,
+          what,
+          '',
+          _Keycap(keys),
+          group: 'Fixed (part of how the editors work)',
+        ),
+      _Item(
         _Category.about,
         'Zettel',
-        'A Zettelkasten app that keeps the method: capture fast, process the '
-            'inbox, write literature notes in your own words, promote ideas '
-            'to permanent notes linked with reasons.',
-        SizedBox.shrink(),
+        '',
+        _AboutHero(state: state),
+        wide: true,
       ),
-      const _Item(
+      _Item(
         _Category.about,
-        'Data format',
-        'Slipbox format version ${Vault.formatVersion}. Plain JSON, readable '
-            'without this app.',
-        SizedBox.shrink(),
+        'Guide',
+        'How the method works and how to use the app.',
+        OutlinedButton.icon(
+          key: const Key('about-guide'),
+          onPressed: () => showGuide(context),
+          style: _button,
+          icon: const Icon(Icons.help_outline, size: 18),
+          label: const Text('Open guide'),
+        ),
+        group: 'Help',
+      ),
+      _Item(
+        _Category.about,
+        'Version details',
+        _versionDetails(),
+        IconButton(
+          key: const Key('about-copy-version'),
+          tooltip: 'Copy, for a bug report',
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: _versionDetails()));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Version details copied.')),
+            );
+          },
+          icon: const Icon(Icons.copy, size: 18),
+        ),
+        group: 'Help',
+      ),
+      _Item(
+        _Category.about,
+        'Your data',
+        'Stays on this computer, in folders you choose: plain JSON '
+            '(slipbox format ${Vault.formatVersion}) plus a Markdown copy of '
+            'every note. No account, no tracking, nothing sent anywhere.',
+        const SizedBox.shrink(),
+        group: 'Help',
+      ),
+      _Item(
+        _Category.about,
+        'Open-source licences',
+        'Zettel is built with Flutter and open-source packages: Markdown, '
+            'math, PDF reading, file pickers and the window frame.',
+        OutlinedButton(
+          key: const Key('about-licences'),
+          onPressed: () => showLicensePage(
+            context: context,
+            applicationName: 'Zettel',
+            applicationVersion: appVersion,
+          ),
+          style: _button,
+          child: const Text('View licences'),
+        ),
+        group: 'Help',
       ),
     ];
   }
+
+  static String _versionDetails() =>
+      'Zettel $appVersion, slipbox format ${Vault.formatVersion}, '
+      '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
 
   static String _counts(Vault v) {
     var permanent = 0, literature = 0, sources = 0, fleeting = 0;
@@ -1280,6 +1398,284 @@ class _Row extends StatelessWidget {
                   ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+/// The About card: the mark, name, version, and the pipeline the app keeps.
+class _AboutHero extends StatelessWidget {
+  const _AboutHero({required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    const steps = ['Capture', 'Process', 'Read', 'Promote', 'Link', 'Write'];
+    return Column(
+      key: const Key('about-hero'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Palette.accent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Z',
+                style: TextStyle(
+                  fontFamily: TextStyles.reading.fontFamily,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  color: Palette.onAccent,
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Zettel',
+                    style: TextStyles.pageTitle.copyWith(fontSize: 22),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Version $appVersion',
+                    key: const Key('about-version'),
+                    style: TextStyles.meta,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'A slipbox that keeps the method: capture fast, empty the inbox, '
+          'write literature notes in your own words, and promote ideas to '
+          'permanent notes linked with reasons.',
+          style: TextStyles.body.copyWith(color: Palette.text, fontSize: 13.5),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (var i = 0; i < steps.length; i++) ...[
+              if (i > 0) Icon(Icons.east, size: 13, color: Palette.faint),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Palette.accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  steps[i],
+                  maxLines: 1,
+                  style: TextStyle(color: Palette.text, fontSize: 12),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One changeable shortcut: its key (click to record a new one) and, once
+/// changed, a button back to the default.
+class _HotkeyControl extends StatelessWidget {
+  const _HotkeyControl({required this.state, required this.action});
+
+  final AppState state;
+  final HotkeyAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final none = Hotkeys.of(action).isEmpty;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (Hotkeys.isCustom(action))
+          IconButton(
+            key: Key('hotkey-default-${action.name}'),
+            tooltip: 'Back to the default',
+            onPressed: () => state.setHotkey(action.name, null),
+            icon: const Icon(Icons.undo, size: 17),
+          ),
+        Tooltip(
+          message: 'Click, then press the new keys',
+          child: InkWell(
+            key: Key('hotkey-${action.name}'),
+            borderRadius: BorderRadius.circular(5),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => _RecordHotkeyDialog(state: state, action: action),
+            ),
+            child: none
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: Palette.border),
+                    ),
+                    child: Text(
+                      'Set key',
+                      style: TextStyle(color: Palette.faint, fontSize: 12),
+                    ),
+                  )
+                : _Keycap(Hotkeys.label(action)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Records a new shortcut: press the keys, see what they are and whether
+/// another action has them, then save. Esc cancels.
+class _RecordHotkeyDialog extends StatefulWidget {
+  const _RecordHotkeyDialog({required this.state, required this.action});
+
+  final AppState state;
+  final HotkeyAction action;
+
+  @override
+  State<_RecordHotkeyDialog> createState() => _RecordHotkeyDialogState();
+}
+
+class _RecordHotkeyDialogState extends State<_RecordHotkeyDialog> {
+  SingleActivator? _keys;
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.handled;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.escape) {
+      Navigator.pop(context);
+      return KeyEventResult.handled;
+    }
+    if (Hotkeys.isModifier(k)) return KeyEventResult.handled;
+    final hw = HardwareKeyboard.instance;
+    setState(
+      () => _keys = SingleActivator(
+        k,
+        control: hw.isControlPressed,
+        alt: hw.isAltPressed,
+        shift: hw.isShiftPressed,
+        meta: hw.isMetaPressed,
+      ),
+    );
+    return KeyEventResult.handled;
+  }
+
+  void _save() {
+    final keys = _keys!;
+    final taken = Hotkeys.usedBy(keys, except: widget.action);
+    widget.state.setHotkey(
+      widget.action.name,
+      Hotkeys.encode(keys),
+      clear: taken?.name,
+    );
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = _keys;
+    final problem = keys == null ? null : Hotkeys.problem(keys);
+    final taken = keys == null || problem != null
+        ? null
+        : Hotkeys.usedBy(keys, except: widget.action);
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: AlertDialog(
+        key: const Key('hotkey-dialog'),
+        backgroundColor: Palette.paper,
+        title: Text(widget.action.label, style: TextStyles.pageTitle),
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Press the keys you want. Esc cancels.',
+                style: TextStyles.body,
+              ),
+              const SizedBox(height: 16),
+              Container(
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Palette.surface,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: keys == null ? Palette.border : Palette.accent,
+                  ),
+                ),
+                child: Text(
+                  keys == null
+                      ? 'Now: ${Hotkeys.label(widget.action)}'
+                      : Hotkeys.describe(keys),
+                  key: const Key('hotkey-recorded'),
+                  style: TextStyle(
+                    color: keys == null ? Palette.faint : Palette.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (problem != null)
+                Text(
+                  problem,
+                  key: const Key('hotkey-problem'),
+                  style: TextStyle(color: Palette.danger, fontSize: 12.5),
+                )
+              else if (taken != null)
+                Text(
+                  'Used by "${taken.label}". Saving moves it here and leaves '
+                  'that one without a key.',
+                  key: const Key('hotkey-taken'),
+                  style: TextStyle(color: Palette.warning, fontSize: 12.5),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('hotkey-dialog-none'),
+            onPressed: () {
+              widget.state.setHotkey(widget.action.name, '');
+              Navigator.pop(context);
+            },
+            style: TextButton.styleFrom(foregroundColor: Palette.muted),
+            child: const Text('No key'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            style: TextButton.styleFrom(foregroundColor: Palette.muted),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('hotkey-dialog-save'),
+            onPressed: keys == null || problem != null ? null : _save,
+            child: const Text('Save'),
+          ),
+        ],
       ),
     );
   }

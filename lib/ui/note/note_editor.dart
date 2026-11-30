@@ -8,6 +8,7 @@ import 'package:zettel_app/ui/note/keyword_editor.dart';
 import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Edits a note in place: title, keywords, then the text, kept as quiet
 /// as Capture: no toolbar or tabs. In Live (the default) the text grows
@@ -136,7 +137,7 @@ class _NoteEditorState extends State<NoteEditor> {
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+        for (final k in Hotkeys.of(HotkeyAction.save)) k: _save,
         const SingleActivator(LogicalKeyboardKey.escape):
             widget.state.cancelEdit,
       },
@@ -177,7 +178,7 @@ class _NoteEditorState extends State<NoteEditor> {
                       const Text('Save', maxLines: 1),
                       const SizedBox(width: 10),
                       Text(
-                        'Ctrl+S',
+                        Hotkeys.label(HotkeyAction.save),
                         maxLines: 1,
                         style: TextStyle(
                           fontSize: 11,

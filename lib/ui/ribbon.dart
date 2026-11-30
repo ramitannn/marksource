@@ -4,6 +4,7 @@ import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/ui/guide.dart';
 import 'package:zettel_app/ui/pages/add_source_dialog.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// The vertical toolbar (Settings > Display > Show vertical toolbar): a
 /// narrow strip of actions on the left edge, like Obsidian's ribbon. Actions
@@ -40,38 +41,38 @@ class Ribbon extends StatelessWidget {
           action(
             'capture',
             Icons.bolt,
-            'Quick capture (Ctrl+N)',
+            'Quick capture${Hotkeys.hint(HotkeyAction.quickCapture)}',
             state.openQuickCapture,
           ),
           action(
             'source',
             Icons.library_add_outlined,
-            'Add reference note (Ctrl+Shift+N)',
+            'Add reference note${Hotkeys.hint(HotkeyAction.addReference)}',
             () => showAddSourceDialog(context, state),
           ),
           action(
             'search',
             Icons.search,
-            'Search (Ctrl+K)',
+            'Search${Hotkeys.hint(HotkeyAction.search)}',
             () => state.select(Section.search),
           ),
           action(
             'graph',
             Icons.hub_outlined,
-            'Graph (Ctrl+G)',
+            'Graph${Hotkeys.hint(HotkeyAction.graph)}',
             () => state.select(Section.graph),
           ),
           const Spacer(),
           action(
             'guide',
             Icons.help_outline,
-            'Guide',
+            'Guide${Hotkeys.hint(HotkeyAction.guide)}',
             () => showGuide(context),
           ),
           action(
             'settings',
             Icons.settings_outlined,
-            'Settings (Ctrl+,)',
+            'Settings${Hotkeys.hint(HotkeyAction.settings)}',
             () => state.select(Section.settings),
           ),
         ],

@@ -9,6 +9,7 @@ import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/note/math.dart';
 import 'package:zettel_app/ui/note/note_dialogs.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Wraps the selection in [left]/[right] (e.g. `**bold**`). With no
 /// selection, inserts the pair and puts the cursor between them.
@@ -534,13 +535,13 @@ List<SelectionAction> markdownSelectionActions(
   (
     key: const Key('bubble-bold'),
     icon: Icons.format_bold,
-    tooltip: 'Bold (Ctrl+B)',
+    tooltip: 'Bold${Hotkeys.hint(HotkeyAction.bold)}',
     run: () => a.apply((c) => wrapSelection(c, '**')),
   ),
   (
     key: const Key('bubble-italic'),
     icon: Icons.format_italic,
-    tooltip: 'Italic (Ctrl+I)',
+    tooltip: 'Italic${Hotkeys.hint(HotkeyAction.italic)}',
     run: () => a.apply((c) => wrapSelection(c, '_')),
   ),
   (
@@ -636,8 +637,16 @@ class MarkdownToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final actions = _actions;
     final format = [
-      (Icons.format_bold, 'Bold (Ctrl+B)', (c) => wrapSelection(c, '**')),
-      (Icons.format_italic, 'Italic (Ctrl+I)', (c) => wrapSelection(c, '_')),
+      (
+        Icons.format_bold,
+        'Bold${Hotkeys.hint(HotkeyAction.bold)}',
+        (c) => wrapSelection(c, '**'),
+      ),
+      (
+        Icons.format_italic,
+        'Italic${Hotkeys.hint(HotkeyAction.italic)}',
+        (c) => wrapSelection(c, '_'),
+      ),
       (Icons.title, 'Heading', (c) => prefixLines(c, '## ')),
       (Icons.format_list_bulleted, 'List', (c) => prefixLines(c, '- ')),
       (Icons.format_quote_outlined, 'Quote', (c) => prefixLines(c, '> ')),

@@ -10,7 +10,7 @@ import 'package:zettel_app/platform/files.dart';
 import 'package:zettel_app/platform/store.dart';
 
 /// Holds the open slipbox and swaps in another (the sidebar's slipbox
-/// switcher, or Settings > Files and slipbox > Change folder) without
+/// switcher, or Settings > Slipbox > Change folder) without
 /// restarting the app. Each slipbox is a folder of its own, so its notes,
 /// folders, graph and settings are its own.
 class VaultRoot extends StatefulWidget {

@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zettel_app/app_state.dart';
 import 'package:zettel_app/core/inline_tags.dart';
@@ -8,6 +7,7 @@ import 'package:zettel_app/ui/note/link_picker.dart';
 import 'package:zettel_app/ui/note/live_editor.dart';
 import 'package:zettel_app/ui/note/markdown_writer.dart';
 import 'package:zettel_app/ui/theme.dart';
+import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Adds reasoned links from [note] to existing notes.
 class AddLinksDialog extends StatefulWidget {
@@ -169,8 +169,8 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
           ].join(', ');
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _save,
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+        for (final k in Hotkeys.of(HotkeyAction.saveCapture)) k: _save,
+        for (final k in Hotkeys.of(HotkeyAction.save)) k: _save,
       },
       child: Dialog(
         backgroundColor: Palette.paper,
@@ -270,7 +270,7 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
                           const Text('Save', maxLines: 1),
                           const SizedBox(width: 10),
                           Text(
-                            'Ctrl+Enter',
+                            Hotkeys.label(HotkeyAction.saveCapture),
                             maxLines: 1,
                             style: TextStyle(
                               fontSize: 11,
