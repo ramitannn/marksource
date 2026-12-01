@@ -488,7 +488,7 @@ class AiVault {
     if (h.isEmpty) return null;
     final words = h.split(RegExp(r'[\s_]+')).where((w) => w.isNotEmpty);
     if (!h.contains(' ') || words.length < 3) {
-      return 'Write it as a situation, e.g. "Working on the Zettel Flutter '
+      return 'Write it as a situation, e.g. "Working on the Marksource Flutter '
           'app", so Claude knows when to open it.';
     }
     return null;

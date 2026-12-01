@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:zettel_app/platform/claude_skill.dart' show skillName;
 import 'package:zettel_app/ui/hotkeys.dart';
 import 'package:zettel_app/ui/theme.dart';
 
@@ -115,7 +116,7 @@ const List<GuideTopic> guideTopics = [
           'reads when it helps, each with a one-line "when to use". Claude '
           'reads only the index first, so entries stay cheap.',
       'Install the Claude Code skill in Settings > AI slipbox, then ask '
-          '/zettel-vault followed by your question.',
+          '/$skillName followed by your question.',
     ],
   ),
 ];

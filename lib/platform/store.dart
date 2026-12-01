@@ -260,7 +260,7 @@ bool isAbsolutePath(String p) =>
     RegExp(r'^[A-Za-z]:[\\/]').hasMatch(p);
 
 /// A backup folder for the slipbox in [dir], named
-/// `Zettel backups/[name] yyyy-mm-dd hhmm` beside it, with -2, -3... when
+/// `Marksource backups/[name] yyyy-mm-dd hhmm` beside it, with -2, -3... when
 /// that exists already.
 Directory backupFolder(Directory dir, String name, DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -268,7 +268,7 @@ Directory backupFolder(Directory dir, String name, DateTime now) {
   final stamp =
       '${now.year}-${two(now.month)}-${two(now.day)} '
       '${two(now.hour)}${two(now.minute)}';
-  final base = '${dir.parent.path}${sep}Zettel backups$sep$name $stamp';
+  final base = '${dir.parent.path}${sep}Marksource backups$sep$name $stamp';
   var candidate = Directory(base);
   for (var i = 2; candidate.existsSync(); i++) {
     candidate = Directory('$base-$i');

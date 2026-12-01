@@ -19,6 +19,14 @@ class MarkdownExport {
 
 const exportRoot = 'Notes';
 
+// Built once: these run for every note on every save.
+final _spaces = RegExp(r'\s+');
+final _trailingDotsSpaces = RegExp(r'[. ]+$');
+final _markers = RegExp(r'[#*_`>$]');
+final _filesLink = RegExp(r'\]\((files/)');
+final _pathSep = RegExp(r'[\\/]');
+final _driveLetter = RegExp(r'^[A-Za-z]:[\\/]');
+
 /// `[text](note:id)` (see note_links.dart); group 1 the text, 2 the id.
 final _inlineNoteLink = RegExp(r'\[((?:\\.|[^\]\\])*)\]\(note:([^)\s]+)\)');
 
@@ -31,9 +39,9 @@ final _reserved = RegExp(
 /// A file name (without `.md`) that is safe on Windows, Linux and macOS
 /// and in Obsidian wiki links (no `# ^ [ ]`).
 String safeFileName(String raw) {
-  var s = raw.replaceAll(_badName, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  var s = raw.replaceAll(_badName, ' ').replaceAll(_spaces, ' ').trim();
   if (s.length > 80) s = s.substring(0, 80).trimRight();
-  s = s.replaceAll(RegExp(r'[. ]+$'), '');
+  s = s.replaceAll(_trailingDotsSpaces, '');
   if (s.isEmpty) s = 'Untitled';
   if (_reserved.hasMatch(s)) s = '_$s';
   return s;
@@ -50,7 +58,7 @@ String _baseName(Note n) {
       '${c.year}-${_two(c.month)}-${_two(c.day)} ${_two(c.hour)}${_two(c.minute)}';
   final firstLine = n.body
       .split('\n')
-      .map((l) => l.replaceAll(RegExp(r'[#*_`>$]'), '').trim())
+      .map((l) => l.replaceAll(_markers, '').trim())
       .firstWhere((l) => l.isNotEmpty, orElse: () => '');
   final words = firstLine.length > 50 ? firstLine.substring(0, 50) : firstLine;
   return safeFileName(words.isEmpty ? stamp : '$stamp $words');
@@ -103,6 +111,13 @@ MarkdownExport buildMarkdownExport(Vault v) {
     return p == name ? '[[$name]]' : '[[$p|$name]]';
   }
 
+  // Outgoing links grouped once, in link order: asking the vault per note
+  // scans every link each time, which grows with notes x links.
+  final outgoing = <String, List<Link>>{};
+  for (final l in v.links) {
+    (outgoing[l.fromId] ??= []).add(l);
+  }
+
   final files = <String, String>{};
   for (final n in ordered) {
     final path = paths[n.id]!;
@@ -111,14 +126,19 @@ MarkdownExport buildMarkdownExport(Vault v) {
     // Inline note links become relative links to the target's .md file
     // (percent-encoded, since names hold spaces); a link to a deleted note
     // keeps only its text.
-    String relink(String text) => text
-        .replaceAllMapped(RegExp(r'\]\((files/)'), (m) => ']($up${m[1]}')
-        .replaceAllMapped(_inlineNoteLink, (m) {
-          final target = paths[m[2]!];
-          if (target == null) return m[1]!;
-          final href = '$target.md'.split('/').map(Uri.encodeComponent);
-          return '[${m[1]}]($up${href.join('/')})';
-        });
+    // Most bodies hold neither kind of link, so a plain search comes first.
+    String relink(String text) {
+      if (text.contains('](files/')) {
+        text = text.replaceAllMapped(_filesLink, (m) => ']($up${m[1]}');
+      }
+      if (!text.contains('](note:')) return text;
+      return text.replaceAllMapped(_inlineNoteLink, (m) {
+        final target = paths[m[2]!];
+        if (target == null) return m[1]!;
+        final href = '$target.md'.split('/').map(Uri.encodeComponent);
+        return '[${m[1]}]($up${href.join('/')})';
+      });
+    }
 
     final out = StringBuffer()
       ..writeln('---')
@@ -162,7 +182,7 @@ MarkdownExport buildMarkdownExport(Vault v) {
         ..writeln();
       final pdf = n.pdfPath;
       if (pdf != null) {
-        final name = pdf.split(RegExp(r'[\\/]')).last;
+        final name = pdf.split(_pathSep).last;
         final target = isRelativeVaultPath(pdf)
             ? '$up${Uri.file(pdf, windows: false)}'
             : Uri.file(pdf).toString();
@@ -176,7 +196,7 @@ MarkdownExport buildMarkdownExport(Vault v) {
         ..writeln(relink(n.body.trimRight()))
         ..writeln();
     }
-    final links = v.outgoing(n.id);
+    final links = outgoing[n.id] ?? const <Link>[];
     if (links.isNotEmpty) {
       out
         ..writeln('## Links')
@@ -199,6 +219,4 @@ MarkdownExport buildMarkdownExport(Vault v) {
 
 /// `files/x.pdf` (stored inside the vault) rather than an absolute path.
 bool isRelativeVaultPath(String p) =>
-    !(p.startsWith('/') ||
-        p.startsWith(r'\\') ||
-        RegExp(r'^[A-Za-z]:[\\/]').hasMatch(p));
+    !(p.startsWith('/') || p.startsWith(r'\\') || _driveLetter.hasMatch(p));

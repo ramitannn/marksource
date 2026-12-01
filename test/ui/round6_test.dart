@@ -243,7 +243,7 @@ void main() {
     await _ctrl(tester, LogicalKeyboardKey.comma);
     expect(find.byKey(const Key('settings-window')), findsOneWidget);
     expect(state.section, Section.inbox, reason: 'the page behind stays');
-    expect(find.text('Settings - Slipbox - Zettel'), findsOneWidget);
+    expect(find.text('Settings - Slipbox - Marksource'), findsOneWidget);
     // A note is open, yet settings has room: no squeezed text.
     expect(tester.takeException(), isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

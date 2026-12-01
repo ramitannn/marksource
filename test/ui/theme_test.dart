@@ -7,6 +7,7 @@ import 'package:zettel_app/core/sample_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/main.dart';
 import 'package:zettel_app/ui/format.dart';
+import 'package:zettel_app/ui/pages/settings_page.dart' show pickTheme;
 import 'package:zettel_app/ui/theme.dart';
 
 Future<AppState> _pump(WidgetTester tester, {Vault? vault}) async {
@@ -70,6 +71,22 @@ void main() {
     expect(again.accent, 0xC678DD);
     final junk = AppState(Vault())..applySettings({'accent': 'red'});
     expect(junk.accent, isNull);
+  });
+
+  test('Terminal brings monospace fonts and gives them back on leaving', () {
+    final state = AppState(Vault());
+    pickTheme(state, AppTheme.terminal);
+    expect(state.themeId, 'terminal');
+    expect((state.interfaceFont, state.textFont), ('Consolas', 'Consolas'));
+    pickTheme(state, AppTheme.grey);
+    expect((state.interfaceFont, state.textFont), ('', Fonts.defaultText));
+
+    // A font picked while Terminal is on is the user's: it stays.
+    pickTheme(state, AppTheme.terminal);
+    state.setFonts(text: 'Cambria');
+    pickTheme(state, AppTheme.midnight);
+    expect(state.textFont, 'Cambria');
+    expect(state.interfaceFont, 'Consolas');
   });
 
   test('unknown theme ids fall back to Grey', () {

@@ -32,6 +32,30 @@ void main() {
     expect(find.byKey(const Key('title-text')), findsNothing);
   });
 
+  testWidgets('a long title stops short of the buttons, even at 900 wide', (
+    tester,
+  ) async {
+    final vault = Vault();
+    final n = vault.capture(
+      'Why is the derivative of sin x equal to cos x? Lecture used '
+      'sin(h)/h -> 1. Find where that limit comes from, and why it matters.',
+    );
+    final state = AppState(vault)..customTitleBar = true;
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ZettelApp(state: state));
+    state.open(n.id);
+    await tester.pumpAndSettle();
+    final title = tester.getRect(find.byKey(const Key('title-text')));
+    final firstButton = tester.getRect(
+      find.byKey(const Key('quick-capture-bar')),
+    );
+    expect(title.right, lessThanOrEqualTo(firstButton.left));
+    // Still centred on the window.
+    expect((title.center.dx - 450).abs(), lessThan(1));
+  });
+
   testWidgets('title shows the open note, unsaved dot while typing', (
     tester,
   ) async {
@@ -50,11 +74,11 @@ void main() {
       ..sourceMode = true
       ..select(Section.notes);
     await _pump(tester, state);
-    expect(_title(tester), 'Slipbox - Zettel');
+    expect(_title(tester), 'Slipbox - Marksource');
 
     state.open(lit.id);
     await tester.pumpAndSettle();
-    expect(_title(tester), 'Own words. - Slipbox - Zettel');
+    expect(_title(tester), 'Own words. - Slipbox - Marksource');
     expect(find.byKey(const Key('title-unsaved')), findsNothing);
 
     state.startEdit();

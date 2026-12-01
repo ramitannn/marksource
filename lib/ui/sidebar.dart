@@ -84,15 +84,18 @@ class Sidebar extends StatelessWidget {
                 ],
               ),
             ),
-            // Pinned to the bottom, where desktop apps keep settings.
-            _NavItem(
-              key: const Key('nav-settings'),
-              icon: Icons.settings_outlined,
-              label: 'Settings',
-              compact: !expanded,
-              selected: state.settingsOpen,
-              onTap: () => state.select(Section.settings),
-            ),
+            // Pinned to the bottom, where desktop apps keep settings. The
+            // vertical toolbar has its own gear right beside this, so the
+            // row goes while it shows.
+            if (!state.showRibbon)
+              _NavItem(
+                key: const Key('nav-settings'),
+                icon: Icons.settings_outlined,
+                label: 'Settings',
+                compact: !expanded,
+                selected: state.settingsOpen,
+                onTap: () => state.select(Section.settings),
+              ),
             const SizedBox(height: 8),
           ],
         ),

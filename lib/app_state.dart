@@ -44,12 +44,12 @@ class AppState extends ChangeNotifier {
     AiVault? ai,
   }) : ai = ai ?? store?.loadAi() ?? AiVault() {
     _sub = vault.changes.listen((_) {
-      _save();
+      if (store != null) _saveTimer ??= Timer(Duration.zero, flushSaves);
       notifyListeners();
     });
     _aiSub = this.ai.changes.listen((_) {
       _aiExport = null;
-      _saveAi();
+      if (store != null) _aiSaveTimer ??= Timer(Duration.zero, flushSaves);
       notifyListeners();
     });
   }
@@ -225,8 +225,33 @@ class AppState extends ChangeNotifier {
   /// Last save failure, shown in the UI until a later save succeeds.
   String? saveError;
 
-  /// Saves after every vault change. Writes are small and atomic, so there
-  /// is no debounce and nothing to lose on exit.
+  // A save waiting for the current action to finish. One action can change
+  // the vault many times (moving 50 selected notes is 50 changes), and each
+  // save rewrites the whole vault.json and rebuilds the Markdown copy, so
+  // every change made in one turn of the event loop shares one save. The
+  // timer has no delay: it runs as soon as the action returns, so there is
+  // no window in which a change sits unsaved.
+  Timer? _saveTimer;
+  Timer? _aiSaveTimer;
+
+  /// Writes any change still waiting for its save. Runs on its own right
+  /// after each action; call it before anything that must see the files
+  /// up to date (switching slipboxes, closing).
+  void flushSaves() {
+    if (_saveTimer case final t?) {
+      t.cancel();
+      _saveTimer = null;
+      _save();
+    }
+    if (_aiSaveTimer case final t?) {
+      t.cancel();
+      _aiSaveTimer = null;
+      _saveAi();
+    }
+  }
+
+  /// Saves the vault and brings the Markdown copy in step, once per action
+  /// (see [flushSaves]). Writes are atomic.
   void _save() {
     final s = store;
     if (s == null) return;
@@ -1323,6 +1348,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    flushSaves();
     _sub.cancel();
     _aiSub.cancel();
     super.dispose();

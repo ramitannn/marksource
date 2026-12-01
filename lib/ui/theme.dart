@@ -20,7 +20,13 @@ class AppTheme {
     required this.danger,
     required this.warning,
     required this.math,
+    this.fonts,
   });
+
+  /// Interface and text fonts the theme is designed around, or null for
+  /// any. Picking the theme sets them (visibly, in the font settings);
+  /// leaving it restores the defaults if they were not changed meanwhile.
+  final (String interface, String text)? fonts;
 
   final String id;
   final String name;
@@ -202,6 +208,26 @@ class AppTheme {
     math: Color(0xFF7FDBCA),
   );
 
+  /// A terminal look: pure black, phosphor green, monospace throughout.
+  static const terminal = AppTheme(
+    id: 'terminal',
+    name: 'Terminal',
+    brightness: Brightness.dark,
+    rail: Color(0xFF000000),
+    surface: Color(0xFF000000),
+    paper: Color(0xFF040904),
+    raised: Color(0xFF0A170A),
+    border: Color(0xFF155215),
+    text: Color(0xFF4ADE4A),
+    muted: Color(0xFF34A834),
+    faint: Color(0xFF2A8A2A),
+    accent: Color(0xFF22C522),
+    danger: Color(0xFFFF5F56),
+    warning: Color(0xFFE8D44D),
+    math: Color(0xFF7CF0C0),
+    fonts: ('Consolas', 'Consolas'),
+  );
+
   static const parchment = AppTheme(
     id: 'parchment',
     name: 'Parchment',
@@ -248,6 +274,7 @@ class AppTheme {
     forest,
     plum,
     contrast,
+    terminal,
     daylight,
     parchment,
     mist,
@@ -338,6 +365,7 @@ abstract final class Fonts {
     ('Tahoma', 'Tahoma'),
     ('Trebuchet MS', 'Trebuchet MS'),
     ('Georgia', 'Georgia'),
+    ('Consolas', 'Consolas (mono)'),
   ];
 
   static const textChoices = [
@@ -350,6 +378,7 @@ abstract final class Fonts {
     ('Segoe UI', 'Segoe UI (sans)'),
     ('Calibri', 'Calibri (sans)'),
     ('Verdana', 'Verdana (sans)'),
+    ('Consolas', 'Consolas (mono)'),
   ];
 
   static const codeChoices = [
@@ -438,6 +467,9 @@ ThemeData buildTheme() {
   final radius = BorderRadius.circular(8);
 
   return base.copyWith(
+    // No ink ripple: it is a touch-screen effect that trails the pointer on
+    // desktop. Hover and pressed shading still show.
+    splashFactory: NoSplash.splashFactory,
     scaffoldBackgroundColor: Palette.surface,
     dividerColor: Palette.border,
     textTheme: base.textTheme.apply(

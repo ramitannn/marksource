@@ -915,7 +915,7 @@ class Vault {
     }
 
     if (json['format'] != formatName) {
-      throw VaultFormatError('Not a Zettel slipbox file');
+      throw VaultFormatError('Not a Marksource slipbox file');
     }
     final version = json['version'];
     if (version is! int || version > formatVersion) {

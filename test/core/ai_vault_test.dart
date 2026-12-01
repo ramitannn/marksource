@@ -152,7 +152,7 @@ void main() {
 
   test('the Claude Code skill points at the vault', () {
     final skill = buildClaudeSkill(r'C:\Users\me\Documents\Zettel\AI');
-    expect(skill, startsWith('---\nname: zettel-vault\ndescription: '));
+    expect(skill, startsWith('---\nname: marksource\ndescription: '));
     expect(skill, contains('C:/Users/me/Documents/Zettel/AI/INDEX.md'));
   });
 }

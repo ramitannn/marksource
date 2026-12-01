@@ -211,17 +211,17 @@ MarkdownExport buildAiExport(AiVault vault, {DateTime? now}) {
 }
 
 /// A Claude Code skill that knows where the vault is. Installed as
-/// `~/.claude/skills/zettel-vault/SKILL.md`; used as
-/// `/zettel-vault get info on VFX/SFX`. Only its description is loaded until
+/// `~/.claude/skills/marksource/SKILL.md`; used as
+/// `/marksource get info on VFX/SFX`. Only its description is loaded until
 /// it is used, so it costs almost nothing in sessions that never need it.
 String buildClaudeSkill(String aiFolder) {
   final f = aiFolder.replaceAll(r'\', '/');
   return '''---
-name: zettel-vault
-description: Look up the user's AI slipbox (their curated knowledge, rules, projects and references) when they ask what they know or saved about a topic, or call /zettel-vault.
+name: marksource
+description: Look up the user's AI slipbox (their curated knowledge, rules, projects and references) when they ask what they know or saved about a topic, or call /marksource.
 ---
 
-# Zettel AI slipbox
+# Marksource AI slipbox
 
 The vault is at `$f`.
 

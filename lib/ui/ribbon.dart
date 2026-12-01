@@ -8,7 +8,8 @@ import 'package:zettel_app/ui/hotkeys.dart';
 
 /// The vertical toolbar (Settings > Display > Show vertical toolbar): a
 /// narrow strip of actions on the left edge, like Obsidian's ribbon. Actions
-/// only; navigation stays in the sidebar.
+/// only; navigation (Search, Graph) stays in the sidebar, and while the strip
+/// shows, its gear replaces the sidebar's Settings row.
 class Ribbon extends StatelessWidget {
   const Ribbon({super.key, required this.state});
 
@@ -49,18 +50,6 @@ class Ribbon extends StatelessWidget {
             Icons.library_add_outlined,
             'Add reference note${Hotkeys.hint(HotkeyAction.addReference)}',
             () => showAddSourceDialog(context, state),
-          ),
-          action(
-            'search',
-            Icons.search,
-            'Search${Hotkeys.hint(HotkeyAction.search)}',
-            () => state.select(Section.search),
-          ),
-          action(
-            'graph',
-            Icons.hub_outlined,
-            'Graph${Hotkeys.hint(HotkeyAction.graph)}',
-            () => state.select(Section.graph),
           ),
           const Spacer(),
           action(

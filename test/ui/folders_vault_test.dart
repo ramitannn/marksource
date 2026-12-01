@@ -167,12 +167,44 @@ void main() {
     final n = vault.capture('Mirror me');
     vault.moveToFolder(n.id, 'Inbox items');
     await tester.pump(); // change events arrive on the next microtask
+    await tester.pump(
+      Duration.zero,
+    ); // both changes share one save, on a zero timer
     final dir = Directory(
       '${store.notesDir.path}${Platform.pathSeparator}Inbox items',
     );
     final files = dir.listSync().whereType<File>().toList();
     expect(files.single.readAsStringSync(), contains('Mirror me'));
     expect(state.exportWarning, isNull);
+    state.dispose();
+  });
+
+  testWidgets('changes made by one action share one save', (tester) async {
+    final tmp = Directory.systemTemp.createTempSync('zettel_one_save');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final store = _CountingStore(
+      Directory('${tmp.path}${Platform.pathSeparator}V'),
+    );
+    final vault = Vault();
+    final state = AppState(vault, store: store);
+    final ids = [for (var i = 0; i < 20; i++) vault.capture('Note $i').id];
+    await tester.pump(Duration.zero);
+    expect(store.saves, 1);
+
+    // Moving a selection is one change per note, still one save.
+    state.moveNotesToFolder(ids, 'Batch');
+    await tester.pump(Duration.zero);
+    expect(store.saves, 2);
+    expect(store.load().notes.where((n) => n.folder == 'Batch'), hasLength(20));
+
+    // A save still waiting on its timer is written by flushSaves, as
+    // before a backup. (pump() delivers the change but runs no timer.)
+    vault.capture('Last thought');
+    await tester.pump();
+    expect(store.saves, 2);
+    state.flushSaves();
+    expect(store.saves, 3);
+    expect(store.load().notes, hasLength(21));
     state.dispose();
   });
 
@@ -228,4 +260,16 @@ void main() {
       expect(open.vault.notes, hasLength(1));
     },
   );
+}
+
+class _CountingStore extends VaultStore {
+  _CountingStore(super.dir);
+
+  int saves = 0;
+
+  @override
+  void save(Vault vault) {
+    saves++;
+    super.save(vault);
+  }
 }

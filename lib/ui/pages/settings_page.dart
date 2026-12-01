@@ -8,6 +8,7 @@ import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/claude_skill.dart';
 import 'package:zettel_app/platform/store.dart';
 import 'package:zettel_app/version.dart';
+import 'package:zettel_app/ui/brand.dart';
 import 'package:zettel_app/ui/colors.dart';
 import 'package:zettel_app/ui/format.dart';
 import 'package:zettel_app/ui/guide.dart';
@@ -500,35 +501,36 @@ class _SettingsPageState extends State<SettingsPage> {
     ];
   }
 
-  /// Claude Code: whether /zettel-vault exists and points at this slipbox,
+  /// Claude Code: whether /$skillName exists and points at this slipbox,
   /// with the one action that fixes it. Claude Code reads skills when a
   /// session starts, so a change needs a restart there.
   _Item _claudeCodeItem(VaultStore store, File? file) {
     final expected = buildClaudeSkill(store.aiDir.path);
     final status = file == null
         ? SkillStatus.foreign
-        : skillStatus(file, expected);
+        : skillStatus(file, expected, legacy: legacySkillFile());
     final (text, action) = switch (status) {
       SkillStatus.missing => (
-        'Not connected. Install adds /zettel-vault to Claude Code; then '
-            'restart Claude Code and type /zettel-vault and a question.',
+        'Not connected. Install adds /$skillName to Claude Code; then '
+            'restart Claude Code and type /$skillName and a question.',
         'Install',
       ),
       SkillStatus.current => (
-        'Connected to this slipbox. In Claude Code, type /zettel-vault and a '
+        'Connected to this slipbox. In Claude Code, type /$skillName and a '
             'question (restart Claude Code if it does not offer it yet).',
         'Reinstall',
       ),
       SkillStatus.stale => (
-        'Connected to another slipbox, or an older version. Update points '
-            '/zettel-vault here; restart Claude Code after.',
+        'Connected to another slipbox, an older version, or still named '
+            '/$legacySkillName. Update installs /$skillName for this slipbox '
+            '(and removes /$legacySkillName); restart Claude Code after.',
         'Update',
       ),
       SkillStatus.foreign => (
         file == null
             ? 'No home folder found, so the skill cannot be installed. Copy '
                   'its text instead.'
-            : '${file.path} exists and was not made by Zettel, so it is left '
+            : '${file.path} exists and was not made by $appName, so it is left '
                   'alone. Copy the text to set it up yourself.',
         null,
       ),
@@ -579,6 +581,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final store = state.store;
     if (store == null) return;
     final to = backupFolder(store.dir, store.name, DateTime.now());
+    state.flushSaves();
     final error = VaultStore.copyVault(store.dir, to);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -607,7 +610,7 @@ class _SettingsPageState extends State<SettingsPage> {
         content: SizedBox(
           width: 460,
           child: Text(
-            'This writes ${file.path}, pointing /zettel-vault at '
+            'This writes ${file.path}, pointing /$skillName at '
             '${store.aiDir.path}. Nothing else in your Claude settings '
             'changes. Restart Claude Code afterwards: it reads skills only '
             'when a session starts.',
@@ -629,13 +632,17 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (ok != true || !mounted) return;
-    final error = installClaudeSkill(file, buildClaudeSkill(store.aiDir.path));
+    final error = installClaudeSkill(
+      file,
+      buildClaudeSkill(store.aiDir.path),
+      legacy: legacySkillFile(),
+    );
     setState(() {}); // the status line follows
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           error ??
-              'Installed. Restart Claude Code, then type /zettel-vault and '
+              'Installed. Restart Claude Code, then type /$skillName and '
                   'your question.',
         ),
       ),
@@ -750,7 +757,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'Graphics processor',
         'Which GPU Windows gives the app. Power saving prefers the built-in '
             'one (less battery and heat); Performance prefers a dedicated '
-            'card. Applies the next time Zettel starts.',
+            'card. Applies the next time $appName starts.',
         SegmentedButton<String>(
           key: const Key('setting-gpu'),
           showSelectedIcon: false,
@@ -786,7 +793,7 @@ class _SettingsPageState extends State<SettingsPage> {
       const _Item(
         _Category.general,
         'Version',
-        'Zettel $appVersion, slipbox format ${Vault.formatVersion}.',
+        '$appName $appVersion, slipbox format ${Vault.formatVersion}.',
         _Badge(appVersion),
       ),
       _Item(
@@ -802,7 +809,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _ThemeTile(
                 theme: t,
                 selected: AppTheme.byId(state.themeId) == t,
-                onTap: () => state.setTheme(t.id),
+                onTap: () => pickTheme(state, t),
               ),
           ],
         ),
@@ -1018,7 +1025,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _Category.files,
           'Back up',
           'Copies this slipbox (notes, files, Markdown and AI slipbox) to a '
-              'dated folder in "Zettel backups" beside it. Nothing here '
+              'dated folder in "$appName backups" beside it. Nothing here '
               'changes.',
           OutlinedButton.icon(
             key: const Key('setting-backup'),
@@ -1060,13 +1067,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _Keycap(keys),
           group: 'Fixed (part of how the editors work)',
         ),
-      _Item(
-        _Category.about,
-        'Zettel',
-        '',
-        _AboutHero(state: state),
-        wide: true,
-      ),
+      _Item(_Category.about, appName, '', _AboutHero(state: state), wide: true),
       _Item(
         _Category.about,
         'Guide',
@@ -1109,13 +1110,13 @@ class _SettingsPageState extends State<SettingsPage> {
       _Item(
         _Category.about,
         'Open-source licences',
-        'Zettel is built with Flutter and open-source packages: Markdown, '
+        '$appName is built with Flutter and open-source packages: Markdown, '
             'math, PDF reading, file pickers and the window frame.',
         OutlinedButton(
           key: const Key('about-licences'),
           onPressed: () => showLicensePage(
             context: context,
-            applicationName: 'Zettel',
+            applicationName: appName,
             applicationVersion: appVersion,
           ),
           style: _button,
@@ -1127,7 +1128,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   static String _versionDetails() =>
-      'Zettel $appVersion, slipbox format ${Vault.formatVersion}, '
+      '$appName $appVersion, slipbox format ${Vault.formatVersion}, '
       '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
 
   static String _counts(Vault v) {
@@ -1423,18 +1424,11 @@ class _AboutHero extends StatelessWidget {
               height: 52,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: Palette.accent,
+                color: Palette.surface,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Palette.border),
               ),
-              child: Text(
-                'Z',
-                style: TextStyle(
-                  fontFamily: TextStyles.reading.fontFamily,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
-                  color: Palette.onAccent,
-                ),
-              ),
+              child: BrandMark(size: 38, fill: Palette.surface),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -1442,7 +1436,7 @@ class _AboutHero extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Zettel',
+                    appName,
                     style: TextStyles.pageTitle.copyWith(fontSize: 22),
                   ),
                   const SizedBox(height: 2),
@@ -1768,7 +1762,7 @@ class _SettingsWindowState extends State<SettingsWindow> {
                         children: [
                           Center(
                             child: Text(
-                              'Settings - ${state.vaultName} - Zettel',
+                              'Settings - ${state.vaultName} - $appName',
                               style: TextStyle(
                                 color: Palette.muted,
                                 fontSize: 12.5,
@@ -1798,6 +1792,24 @@ class _SettingsWindowState extends State<SettingsWindow> {
         );
       },
     );
+  }
+}
+
+/// Switches to [next]. A theme built around its own fonts (Terminal) sets
+/// them, in plain view in the font settings; leaving it puts the defaults
+/// back, unless the fonts were changed while it was on.
+@visibleForTesting
+void pickTheme(AppState state, AppTheme next) {
+  final had = AppTheme.byId(state.themeId).fonts;
+  if (had != null &&
+      next.fonts == null &&
+      state.interfaceFont == had.$1 &&
+      state.textFont == had.$2) {
+    state.setFonts(interface: '', text: Fonts.defaultText);
+  }
+  state.setTheme(next.id);
+  if (next.fonts case (final interface, final text)) {
+    state.setFonts(interface: interface, text: text);
   }
 }
 

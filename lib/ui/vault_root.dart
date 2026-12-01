@@ -162,6 +162,7 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
             current.dir.absolute.path.toLowerCase()) {
       return 'That is already the open slipbox.';
     }
+    _state.flushSaves();
     if (copy && current != null) {
       final error = VaultStore.copyVault(current.dir, to);
       if (error != null) return error;

@@ -112,7 +112,7 @@ class MarkdownMirror {
     manifest.writeAsStringSync(
       const JsonEncoder.withIndent('  ').convert({
         'note':
-            'Written by Zettel. Files listed here are rewritten or '
+            'Written by Marksource. Files listed here are rewritten or '
             'deleted by the app; anything else in this folder is left alone.',
         'files': _ownedFiles.toList()..sort(),
         'dirs': _ownedDirs.toList()..sort(),

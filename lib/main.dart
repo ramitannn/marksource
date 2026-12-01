@@ -11,6 +11,7 @@ import 'package:zettel_app/core/sample_vault.dart';
 import 'package:zettel_app/core/vault.dart';
 import 'package:zettel_app/platform/app_config.dart';
 import 'package:zettel_app/platform/store.dart';
+import 'package:zettel_app/ui/brand.dart';
 import 'package:zettel_app/ui/app_shortcuts.dart';
 import 'package:zettel_app/ui/format.dart' show Dates;
 import 'package:zettel_app/ui/hotkeys.dart';
@@ -179,7 +180,7 @@ class _ZettelAppState extends State<ZettelApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Zettel',
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       navigatorKey: _navigator,
@@ -252,7 +253,7 @@ class LoadErrorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Zettel',
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       home: Scaffold(
