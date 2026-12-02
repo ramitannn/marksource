@@ -25,6 +25,20 @@ void main() {
       expect(note.folder, 'Calculus/Volumes');
     });
 
+    test('draft links to real notes and images stay; dead links go', () {
+      final vault = Vault();
+      final target = vault.capture('Washer method');
+      CaptureDrop.parse(
+        'Builds on [washers](note:${target.id}) and [gone](note:404).\n\n'
+        '![Disk](files/disk.png "Figure 1")',
+      ).applyTo(vault);
+      final note = vault.inbox().last;
+      expect(note.body, contains('[washers](note:${target.id})'));
+      expect(note.body, contains('gone'));
+      expect(note.body, isNot(contains('note:404')));
+      expect(note.body, contains('![Disk](files/disk.png "Figure 1")'));
+    });
+
     test('no front matter is just a note', () {
       final vault = Vault();
       CaptureDrop.parse('Plain thought').applyTo(vault);
@@ -116,6 +130,45 @@ void main() {
       expect(skills['marksource-fetch'], contains('C:/Box/Notes/'));
       expect(skills['marksource-explain'], contains('Read only'));
     });
+
+    test('the writing guide reaches add, explain and fetch exactly', () {
+      final skills = buildClaudeSkills('C:/Box', 'C:/Box/AI');
+      for (final name in [
+        'marksource-add',
+        'marksource-explain',
+        'marksource-fetch',
+      ]) {
+        final text = skills[name]!;
+        expect(text, contains('How notes are written in Marksource'));
+        expect(text, contains(r'`$x^2$`'), reason: 'dollars kept');
+        expect(text, contains(r'\begin{aligned}'), reason: 'backslash kept');
+        expect(text, contains(r'`a &= b \\`'));
+        expect(text, contains('[text](note:<id>)'));
+        expect(text, contains('C:/Box/files/'));
+        expect(text, isNot(contains('{s}')));
+      }
+      expect(skills['marksource-add'], contains('you cannot draw a'));
+    });
+
+    test(
+      'Capture README: an old one of ours is refreshed, the user\'s kept',
+      () {
+        final tmp = Directory.systemTemp.createTempSync('zettel_readme');
+        addTearDown(() => tmp.deleteSync(recursive: true));
+        final store = VaultStore(tmp);
+        store.captureDir.createSync();
+        final readme = File('${store.captureDir.path}/README.md');
+        readme.writeAsStringSync(
+          '# Capture\n\nDrop Markdown files here and Marksource picks them up '
+          '(an older version).',
+        );
+        store.ensureCaptureDir();
+        expect(readme.readAsStringSync(), captureReadme);
+        readme.writeAsStringSync('# My own notes about Capture');
+        store.ensureCaptureDir();
+        expect(readme.readAsStringSync(), '# My own notes about Capture');
+      },
+    );
 
     test('install writes all four; one not ours is left alone', () {
       final tmp = Directory.systemTemp.createTempSync('zettel_skills');

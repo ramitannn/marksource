@@ -32,7 +32,19 @@ class VaultStore {
   void ensureCaptureDir() {
     captureDir.createSync(recursive: true);
     final readme = File(_join(captureDir.path, 'README.md'));
-    if (!readme.existsSync()) readme.writeAsStringSync(captureReadme);
+    if (!readme.existsSync()) {
+      readme.writeAsStringSync(captureReadme);
+      return;
+    }
+    // An older README the app wrote is brought up to date; one the user
+    // changed (not starting as ours) is left alone.
+    final text = readme.readAsStringSync();
+    if (text != captureReadme &&
+        text.startsWith(
+          '# Capture\n\nDrop Markdown files here and Marksource',
+        )) {
+      readme.writeAsStringSync(captureReadme);
+    }
   }
 
   /// The `.md` files waiting in [captureDir], oldest first.

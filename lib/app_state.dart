@@ -1056,13 +1056,47 @@ class AppState extends ChangeNotifier {
     if (editingNoteId == note.id) return;
     if (!_guard(startEdit)) return;
     editingNoteId = note.id;
+    _editStart = (body: note.body, linked: _linkedFrom(note.id));
     promotingNoteId = null;
     showGraph = false;
     notifyListeners();
   }
 
-  void cancelEdit() {
+  /// The note's body and reasoned link targets when editing began, so
+  /// links put in the text with Link note can follow the text.
+  ({String body, Set<String> linked})? _editStart;
+
+  Set<String> _linkedFrom(String id) => {
+    for (final l in vault.outgoing(id))
+      if (!Vault.isInternalReason(l.reason)) l.toId,
+  };
+
+  /// Leaves edit mode. Links made from the text while editing (Link note)
+  /// are tentative: they stay only if the edit is saved with the inline
+  /// link still in it. A saved edit that erases an inline link that was
+  /// there before also removes its link. Links that must stay
+  /// ([Vault.whyKeepLink]) are kept.
+  void _leaveEdit({String? savedBody}) {
+    final id = editingNoteId;
+    final start = _editStart;
     editingNoteId = null;
+    _editStart = null;
+    if (id == null || start == null || vault.byId(id) == null) return;
+    final inText = savedBody == null
+        ? <String>{}
+        : noteLinkIds(savedBody).toSet();
+    final wasInText = noteLinkIds(start.body).toSet();
+    for (final target in _linkedFrom(id)) {
+      if (inText.contains(target)) continue;
+      final madeNow = !start.linked.contains(target);
+      final erased = savedBody != null && wasInText.contains(target);
+      if (!madeNow && !erased) continue;
+      if (vault.whyKeepLink(id, target) == null) vault.unlink(id, target);
+    }
+  }
+
+  void cancelEdit() {
+    _leaveEdit();
     notifyListeners();
   }
 
@@ -1070,7 +1104,7 @@ class AppState extends ChangeNotifier {
   void saveEdit(String id, {String? title, required String body}) {
     vault.editNote(id, title: title, body: body);
     _dropDraft();
-    editingNoteId = null;
+    _leaveEdit(savedBody: vault.byId(id)?.body ?? body);
     notifyListeners();
   }
 
@@ -1079,7 +1113,7 @@ class AppState extends ChangeNotifier {
   void open(String id) {
     if (!_guard(() => open(id))) return;
     openNoteId = id;
-    editingNoteId = null;
+    _leaveEdit();
     promotingNoteId = null;
     _recent
       ..remove(id)
@@ -1091,7 +1125,7 @@ class AppState extends ChangeNotifier {
   void closeNote() {
     if (!_guard(closeNote)) return;
     openNoteId = null;
-    editingNoteId = null;
+    _leaveEdit();
     promotingNoteId = null;
     notifyListeners();
   }
@@ -1110,7 +1144,7 @@ class AppState extends ChangeNotifier {
 
   void toggleGraph() {
     showGraph = !showGraph;
-    if (showGraph) editingNoteId = null;
+    if (showGraph) _leaveEdit();
     notifyListeners();
   }
 

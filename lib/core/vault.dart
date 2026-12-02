@@ -373,6 +373,37 @@ class Vault {
     _changed();
   }
 
+  /// Whether the link from [fromId] to [toId] may be removed: it exists, is
+  /// not one the app made (cites, derived from), and is not the last
+  /// reasoned link of a permanent note (a permanent note keeps at least
+  /// one connection, as at promotion).
+  String? whyKeepLink(String fromId, String toId) {
+    final own = _links
+        .where((l) => l.fromId == fromId && !isInternalReason(l.reason))
+        .toList();
+    if (!own.any((l) => l.toId == toId)) {
+      return _links.any((l) => l.fromId == fromId && l.toId == toId)
+          ? 'This link is made by the app and stays'
+          : 'No such link';
+    }
+    if (byId(fromId)?.type == NoteType.permanent && own.length == 1) {
+      return 'A permanent note keeps at least one link; add another first';
+    }
+    return null;
+  }
+
+  /// Removes the reasoned link from [fromId] to [toId]. Throws
+  /// [VaultRuleError] when [whyKeepLink] says it stays.
+  void unlink(String fromId, String toId) {
+    final why = whyKeepLink(fromId, toId);
+    if (why != null) throw VaultRuleError(why);
+    _links.removeWhere(
+      (l) =>
+          l.fromId == fromId && l.toId == toId && !isInternalReason(l.reason),
+    );
+    _changed();
+  }
+
   /// True for the links the vault makes itself ([reasonCites],
   /// [reasonDerivedFrom]): their reason carries meaning, so it is fixed.
   static bool isInternalReason(String reason) =>

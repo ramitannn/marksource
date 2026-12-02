@@ -477,6 +477,28 @@ class _LinkItemState extends State<_LinkItem> {
     return Text(link.reason, style: TextStyles.reason);
   }
 
+  /// Removes the link (hover); disabled, with the reason, when it must stay.
+  Widget _removeButton() {
+    final vault = widget.state.vault;
+    final why = vault.whyKeepLink(link.fromId, link.toId);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: AnimatedOpacity(
+        opacity: _hover ? 1 : 0,
+        duration: const Duration(milliseconds: 120),
+        child: IconButton(
+          key: Key('link-remove-${link.fromId}-${link.toId}'),
+          tooltip: why ?? 'Remove link',
+          onPressed: why == null
+              ? () => vault.unlink(link.fromId, link.toId)
+              : null,
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.close, size: 16, color: Palette.muted),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.target;
@@ -551,6 +573,7 @@ class _LinkItemState extends State<_LinkItem> {
                           ),
                         ),
                       ),
+                    if (!_internal && !_editing) _removeButton(),
                   ],
                 ),
               ),

@@ -48,6 +48,15 @@ A new note goes to the Inbox as a fleeting note:
     ---
     The note in Markdown. #tags in the text become keywords too.
 
+In the note's text:
+
+- Link other notes as [text](note:<id>), the id from the front matter of
+  the target's file in Notes/. These are draft links: when you promote the
+  note, Marksource offers each one and asks for its reason.
+- Show an image with ![alt](files/name.png "Caption") on a line of its
+  own, after copying the file into the slipbox's files/ folder (never over
+  a file already there).
+
 Organise an existing note (its id is in the front matter of its file in
 Notes/). Only the folder and keywords change, never the text:
 

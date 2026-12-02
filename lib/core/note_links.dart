@@ -3,7 +3,8 @@
 // reasoned `Link` in the vault, created when the inline link is inserted.
 // In fleeting notes they are drafts with no `Link`: promotion offers each
 // one in the link picker, where it needs a reason. The body syntax never
-// creates or removes a `Link`.
+// creates a `Link`; the editor removes one whose inline text is erased
+// (AppState._leaveEdit).
 
 const noteLinkScheme = 'note';
 

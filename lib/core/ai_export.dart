@@ -262,7 +262,29 @@ type: fleeting, literature, reference or permanent, created, keywords,
 and citation for a reference), then `# title`, the body, and `## Links`:
 lines like `[[path|title]]: reason`. These files are a copy the app
 rewrites: never edit them.''';
+  // Raw: the dollars and backslashes are Markdown and LaTeX, as typed.
+  const writingGuide = r'''
+How notes are written in Marksource (and how the app shows them):
+- A single line break is a new line; a blank line starts a new paragraph.
+  Extra empty space is a paragraph holding only `&nbsp;`.
+- `# Heading` (a space after #) is a heading; `#word` (no space) is a
+  keyword, added to the note when it is saved.
+- Maths: `$x^2$` inline (no space just inside the dollars), `$$ ... $$` on
+  lines of its own. Worked steps line up on `=`: `$$`, `\begin{aligned}`,
+  one step a line (`a &= b \\`, `&= c \\`), `\end{aligned}`, `$$`.
+- Code: a fenced block naming its language (```python ... ```).
+- Tables: Markdown pipe tables (`| a | b |`, then `| --- | --- |`).
+- Links to other notes: `[text](note:<id>)`, the id from the target's
+  front matter. In a new fleeting note these are draft links: when the
+  user promotes it, Marksource offers each one and asks for its reason. In
+  the Notes/ copy they show as relative links to the target's .md file.
+  `[[...]]` in a note's text is plain text, never a link.
+- Images: `![alt](files/name.png "Caption")` on a line of its own, the
+  file in `{s}/files/`; a PDF: `[PDF: name.pdf](files/name.pdf)`.
+- Links with reasons (`## Links` in the Notes/ copy) are made only in the
+  app; writing such a section into a note does nothing.''';
   final notes = notesFormat.replaceAll('{s}', s);
+  final writing = writingGuide.replaceAll('{s}', s);
   return {
     'marksource': buildClaudeSkill(aiFolder),
     'marksource-add':
@@ -279,6 +301,8 @@ If the user gave no request with the command, ask what they want to add
 and wait for the answer. Do nothing else first.
 
 $notes
+
+$writing
 
 Decide which of these the request is, then do it:
 
@@ -302,8 +326,15 @@ Rules:
   offer a new fleeting note instead.
 - Check for duplicates first: search Notes/ (Grep) for the topic. If a note
   already covers it, say which and ask before adding.
-- One idea per note, short, plain Markdown; maths as \$...\$ inline and
-  \$\$...\$\$ on its own line.
+- One idea per note, short, written in the Markdown above.
+- Connections: where the idea builds on notes already in the slipbox, put
+  draft links `[text](note:<id>)` to them in the text. The user gives the
+  reasons when promoting; never invent reasons yourself.
+- Images: only ones that exist (a file the user names) or that you make as
+  code (an SVG diagram, a chart drawn by a script); you cannot draw a
+  picture. Copy the file into `$s/files/` (png, jpg, gif, webp or svg),
+  never over an existing file (add a number to the name), and put
+  `![alt](files/name.png "Caption")` on its own line in the note.
 - Keywords answer "when would I want to find this again?", not what the
   topic is: few, lower case.
 - Folders: reuse the user's existing folders (subfolders of Notes/); make a
@@ -326,6 +357,8 @@ disable-model-invocation: true
 Read only: never write or change anything.
 
 $notes
+
+$writing
 
 The AI slipbox is at `$f`: read `$f/INDEX.md` first, then only the entries
 in `$f/entries/` you need.
@@ -359,6 +392,8 @@ If the user gave no topic with the command, ask what to fetch and wait for
 the answer. Do nothing else first.
 
 $notes
+
+$writing
 
 The AI slipbox is at `$f` (`INDEX.md`, then `entries/`).
 
