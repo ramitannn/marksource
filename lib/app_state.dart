@@ -291,6 +291,11 @@ class AppState extends ChangeNotifier {
   /// chosen vault folder was missing at startup).
   String? notice;
 
+  void showNotice(String message) {
+    notice = message;
+    notifyListeners();
+  }
+
   void dismissNotice() {
     notice = null;
     notifyListeners();

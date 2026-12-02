@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zettel_app/core/vault.dart';
+import 'package:zettel_app/platform/app_config.dart';
 import 'package:zettel_app/platform/store.dart';
 
 void main() {
@@ -58,5 +59,46 @@ void main() {
       () => store.importFile('${tmp.path}${Platform.pathSeparator}nope.pdf'),
       throwsA(isA<FileSystemException>()),
     );
+  });
+  test('the old default slipbox moves once to its new place', () {
+    final sep = Platform.pathSeparator;
+    final old = Directory('${tmp.path}${sep}Zettel');
+    final to = Directory('${tmp.path}${sep}Slipboxes${sep}Slipbox');
+    store.save(Vault()..capture('kept'));
+
+    final first = VaultStore.moveLegacyDefault(old, to);
+    expect(first.moved, isTrue);
+    expect(first.dir.path, to.path);
+    expect(old.existsSync(), isFalse);
+    expect(VaultStore(to).load().notes.single.body, 'kept');
+
+    // Nothing left to move: the new place is used, nothing happens.
+    final again = VaultStore.moveLegacyDefault(old, to);
+    expect((again.moved, again.dir.path), (false, to.path));
+
+    // Both exist (an old copy restored by hand): neither is touched.
+    VaultStore(old).save(Vault()..capture('other'));
+    final both = VaultStore.moveLegacyDefault(old, to);
+    expect(both.moved, isFalse);
+    expect(VaultStore(old).load().notes.single.body, 'other');
+    expect(VaultStore(to).load().notes.single.body, 'kept');
+  });
+
+  test('a moved slipbox is renamed in the config', () {
+    final sep = Platform.pathSeparator;
+    final config = AppConfig(File('${tmp.path}${sep}config.json'));
+    config
+      ..vaultPath = r'C:\Users\me\Documents\Zettel'
+      ..rememberSlipbox(r'C:\Users\me\Documents\Zettel')
+      ..rememberSlipbox(r'D:\Other');
+    config.replacePath(
+      r'c:\users\me\documents\zettel',
+      r'C:\Users\me\Documents\Slipboxes\Slipbox',
+    );
+    expect(config.vaultPath, r'C:\Users\me\Documents\Slipboxes\Slipbox');
+    expect(config.slipboxes, [
+      r'C:\Users\me\Documents\Slipboxes\Slipbox',
+      r'D:\Other',
+    ]);
   });
 }

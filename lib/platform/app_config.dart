@@ -82,6 +82,21 @@ class AppConfig {
     _write(_read()..['slipboxes'] = [...list, path]);
   }
 
+  /// Points every mention of [from] (the open folder, the slipbox list) at
+  /// [to], after that slipbox's folder moved.
+  void replacePath(String from, String to) {
+    final json = _read();
+    final open = json['vaultPath'];
+    if (open is String && _same(open, from)) json['vaultPath'] = to;
+    final list = json['slipboxes'];
+    if (list is List) {
+      json['slipboxes'] = [
+        for (final p in list.whereType<String>()) _same(p, from) ? to : p,
+      ];
+    }
+    _write(json);
+  }
+
   /// Takes [path] off [slipboxes]. Its folder is left alone.
   void forgetSlipbox(String path) {
     _write(

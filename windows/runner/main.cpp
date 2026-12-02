@@ -2,6 +2,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -40,6 +41,27 @@ flutter::GpuPreference ReadGpuPreference() {
   return flutter::GpuPreference::NoPreference;
 }
 
+// Marks the app's window so a second launch can find it. The value tells
+// the real slipboxes (1) from the demo (2), which may run beside them.
+constexpr wchar_t kInstanceProp[] = L"Marksource.Instance";
+
+// Brings the running copy's window to the front (restoring it if
+// minimised). Used when a second copy starts, before it exits.
+void FocusRunningCopy(int instance) {
+  EnumWindows(
+      [](HWND window, LPARAM wanted) -> BOOL {
+        if (reinterpret_cast<LPARAM>(GetPropW(window, kInstanceProp)) !=
+            wanted) {
+          return TRUE;
+        }
+        if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+        ShowWindow(window, SW_SHOW);
+        SetForegroundWindow(window);
+        return FALSE;
+      },
+      static_cast<LPARAM>(instance));
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -54,14 +76,29 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
+  // One copy at a time: two would each save the slipbox and overwrite the
+  // other's changes. A second launch brings the first forward and exits.
+  // The demo has its own slipbox, so it may run beside the real one.
+  std::vector<std::string> command_line_arguments =
+      GetCommandLineArguments();
+  const bool demo =
+      std::find(command_line_arguments.begin(), command_line_arguments.end(),
+                "--demo") != command_line_arguments.end();
+  const int copy_kind = demo ? 2 : 1;
+  // Held until the process ends; Windows releases it then.
+  ::CreateMutexW(nullptr, TRUE,
+                 demo ? L"Local\\Marksource.Demo" : L"Local\\Marksource");
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    FocusRunningCopy(copy_kind);
+    ::CoUninitialize();
+    return EXIT_SUCCESS;
+  }
+
   flutter::DartProject project(L"data");
 
   // Settings > General > Graphics processor, saved by the app in
   // %APPDATA%\Zettel\config.json as "gpu": "auto" | "low" | "high".
   project.set_gpu_preference(ReadGpuPreference());
-
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
@@ -72,6 +109,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+  ::SetPropW(window.GetHandle(), kInstanceProp,
+             reinterpret_cast<HANDLE>(static_cast<INT_PTR>(copy_kind)));
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {

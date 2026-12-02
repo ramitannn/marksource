@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:zettel_app/ui/theme.dart';
@@ -101,4 +104,34 @@ class BrandMarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(BrandMarkPainter old) =>
       old.line != line || old.fill != fill || old.tab != tab;
+}
+
+// The app icon's own colours (fixed, not the theme's): Grey's surface and
+// text, and the red tab from the original sketch.
+const _iconGround = Color(0xFF25262A);
+const _iconLine = Color(0xFFE6E6E8);
+const _iconTab = Color(0xFFE0645A);
+
+/// The app icon as a [px]-square PNG: the mark on a dark rounded square.
+/// The Windows icon (tool/app_icon_test.dart) and the tray icon both come
+/// from here, so they always match.
+Future<Uint8List> brandIconPng(int px) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final side = px.toDouble();
+  canvas.drawRRect(
+    RRect.fromLTRBR(0, 0, side, side, Radius.circular(side * 0.22)),
+    Paint()..color = _iconGround,
+  );
+  final inset = side * 0.12;
+  canvas.translate(inset, inset);
+  const BrandMarkPainter(
+    line: _iconLine,
+    fill: _iconGround,
+    tab: _iconTab,
+  ).paint(canvas, Size.square(side - inset * 2));
+  final image = await recorder.endRecording().toImage(px, px);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
 }

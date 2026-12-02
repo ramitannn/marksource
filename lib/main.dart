@@ -19,19 +19,35 @@ import 'package:zettel_app/ui/shell.dart';
 import 'package:zettel_app/ui/theme.dart';
 import 'package:zettel_app/ui/vault_root.dart';
 
-/// `--demo` opens a separate vault, `Documents/Zettel Demo`, filled with a
+/// `--demo` opens a separate vault, `Documents/Slipboxes/Demo`, filled with a
 /// Calculus 1 sample on first run. The real vault is never touched; delete
 /// the demo folder to start the demo over.
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
   final demo = args.contains('--demo');
-  // The vault folder chosen in Settings, else Documents/Zettel. A chosen
-  // folder that has gone missing (an unplugged drive) is not silently
-  // replaced by a new empty vault there: the default opens with a notice.
+  // The vault folder chosen in Settings, else Documents/Slipboxes/Slipbox.
+  // A chosen folder that has gone missing (an unplugged drive) is not
+  // silently replaced by a new empty vault there: the default opens with a
+  // notice.
   final config = demo ? null : AppConfig.system();
-  final chosen = config?.vaultPath;
   String? notice;
-  var dir = VaultStore.defaultDir(name: demo ? 'Zettel Demo' : 'Zettel');
+  // The default used to be Documents/Zettel: move it once, and point the
+  // config at the new place.
+  final legacy = VaultStore.legacyDefaultDir(demo: demo);
+  final moved = VaultStore.moveLegacyDefault(
+    legacy,
+    VaultStore.defaultDir(demo: demo),
+  );
+  var dir = moved.dir;
+  if (moved.error != null) {
+    notice =
+        'Your slipbox could not be moved from ${legacy.path} to its new '
+        'place (${moved.error}), so it stays there for now. Close anything '
+        'using that folder and restart to move it.';
+  } else if (moved.moved) {
+    config?.replacePath(legacy.path, dir.path);
+  }
+  final chosen = config?.vaultPath;
   if (chosen != null) {
     if (Directory(chosen).existsSync()) {
       dir = Directory(chosen);
@@ -71,6 +87,7 @@ void main(List<String> args) {
       initial: state,
       config: config,
       customTitleBar: _hideNativeTitleBar(),
+      tray: Platform.isWindows,
     ),
   );
 }

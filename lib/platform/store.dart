@@ -27,16 +27,50 @@ class VaultStore {
   String get name =>
       dir.path.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty).last;
 
-  /// `Documents/Zettel` in the user's home folder. iOS needs a different
-  /// answer (app sandbox) when that platform is built.
-  static Directory defaultDir({String name = 'Zettel'}) {
+  /// `Documents` in the user's home folder. iOS needs a different answer
+  /// (app sandbox) when that platform is built.
+  static Directory documentsDir() {
     final home = Platform.isWindows
         ? Platform.environment['USERPROFILE']
         : Platform.environment['HOME'];
     if (home == null || home.isEmpty) {
       throw StateError('Cannot find the home folder to place the slipbox in');
     }
-    return Directory(_join(_join(home, 'Documents'), name));
+    return Directory(_join(home, 'Documents'));
+  }
+
+  /// `Documents/Slipboxes`, where new slipboxes go.
+  static Directory slipboxesDir() =>
+      Directory(_join(documentsDir().path, 'Slipboxes'));
+
+  /// The slipbox opened when none was chosen: `Documents/Slipboxes/Slipbox`
+  /// (`Demo` for `--demo`), beside the ones made with New slipbox.
+  static Directory defaultDir({bool demo = false}) =>
+      Directory(_join(slipboxesDir().path, demo ? 'Demo' : 'Slipbox'));
+
+  /// Where [defaultDir] was before the rename: `Documents/Zettel` (and
+  /// `Documents/Zettel Demo`).
+  static Directory legacyDefaultDir({bool demo = false}) =>
+      Directory(_join(documentsDir().path, demo ? 'Zettel Demo' : 'Zettel'));
+
+  /// Moves the slipbox in [from] (the old default) to [to], once: only when
+  /// [from] holds a slipbox and nothing is at [to] yet. Returns the folder
+  /// to use: [to] after a move or when there was nothing to move, [from]
+  /// when the move failed (a file in it open elsewhere), so the slipbox
+  /// still opens where it is.
+  static ({Directory dir, bool moved, String? error}) moveLegacyDefault(
+    Directory from,
+    Directory to,
+  ) {
+    final hasOld = File(_join(from.path, 'vault.json')).existsSync();
+    if (!hasOld || to.existsSync()) return (dir: to, moved: false, error: null);
+    try {
+      to.parent.createSync(recursive: true);
+      from.renameSync(to.path);
+      return (dir: to, moved: true, error: null);
+    } on FileSystemException catch (e) {
+      return (dir: from, moved: false, error: e.osError?.message ?? e.message);
+    }
   }
 
   /// Loads the vault, or an empty one if the folder has no vault yet.

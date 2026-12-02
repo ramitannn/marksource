@@ -8,6 +8,7 @@ import 'package:zettel_app/main.dart';
 import 'package:zettel_app/platform/app_config.dart';
 import 'package:zettel_app/platform/files.dart';
 import 'package:zettel_app/platform/store.dart';
+import 'package:zettel_app/ui/tray.dart';
 
 /// Holds the open slipbox and swaps in another (the sidebar's slipbox
 /// switcher, or Settings > Slipbox > Change folder) without
@@ -21,6 +22,7 @@ class VaultRoot extends StatefulWidget {
     this.customTitleBar = false,
     this.files = const SystemFileActions(),
     this.defaultParent,
+    this.tray = false,
   });
 
   final AppState initial;
@@ -34,6 +36,9 @@ class VaultRoot extends StatefulWidget {
   /// Where new slipboxes go; `Documents/Slipboxes` when null.
   final String? defaultParent;
 
+  /// Shows the notification-area icon (Windows; off in tests).
+  final bool tray;
+
   @override
   State<VaultRoot> createState() => _VaultRootState();
 }
@@ -44,14 +49,35 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
   /// Slipboxes known this session when there is no config (demo, tests).
   final _session = <String>[];
 
+  AppTray? _tray;
+
   @override
   void initState() {
     super.initState();
     final cur = current;
     if (cur != null) _remember(cur);
+    if (widget.tray) {
+      AppTray.start(() => _state).then((t) {
+        if (mounted) {
+          _tray = t;
+        } else {
+          t?.dispose();
+        }
+      });
+    }
   }
 
+  @override
+  void dispose() {
+    _tray?.dispose();
+    super.dispose();
+  }
+
+  /// The tray menu's inbox count follows every change.
+  void _onState() => _tray?.refresh();
+
   AppState _wire(AppState s) => s
+    ..addListener(_onState)
     ..openVaultAt = _openAt
     ..slipboxes = this
     ..customTitleBar = widget.customTitleBar
@@ -95,9 +121,7 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
 
   @override
   String get defaultParent =>
-      widget.defaultParent ??
-      '${VaultStore.defaultDir().parent.path}${Platform.pathSeparator}'
-          'Slipboxes';
+      widget.defaultParent ?? VaultStore.slipboxesDir().path;
 
   @override
   Future<String?> open(String path) async {
