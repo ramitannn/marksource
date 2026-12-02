@@ -1,10 +1,11 @@
-import 'dart:convert' show base64Encode;
 import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart';
 import 'package:marksource/app_state.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/look/brand.dart';
 import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:window_manager/window_manager.dart' show WindowManager;
 
@@ -13,134 +14,125 @@ import 'package:window_manager/window_manager.dart' show WindowManager;
 /// menu: Quick capture, Process inbox (with its count), Recent notes,
 /// Favourites, Slipbox (switch), Open, Launch at startup, Quit.
 ///
-/// Windows draws the menu, so it follows the system's dark or light look,
-/// not the app theme. It cannot show item icons at a normal size (nativeapi
-/// draws them 32 px) or shortcut keys, so shortcuts go in the label after a
-/// tab, which Windows right-aligns.
+/// Icon and menu are drawn by the Windows runner (windows/runner/
+/// themed_tray.cpp) in the app's theme: its colours, accent and interface
+/// font, the icon recoloured to match. This side sends the menu, theme and
+/// icon over the "marksource/tray" channel and runs what was clicked.
+/// Starting with Windows still goes through nativeapi's LaunchAtLogin.
 ///
 /// Lives as long as the app, across slipbox switches: every action asks
-/// [current] for the open slipbox at the moment it runs. Native calls are
-/// guarded, since they throw where the native library is missing (tests).
+/// [current] for the open slipbox at the moment it runs. Where the channel
+/// has no native side (tests, other platforms) [start] returns null.
 class AppTray {
-  AppTray._(this._icon, this.current);
+  AppTray._(this.current);
 
-  final native.TrayIcon _icon;
+  static const _channel = MethodChannel('marksource/tray');
+
   final AppState Function() current;
-
-  native.MenuItem? _capture;
-  native.MenuItem? _inbox;
-  native.MenuItem? _startup;
-  native.Menu? _recentMenu;
-  native.Menu? _favouritesMenu;
-  native.Menu? _slipboxMenu;
   native.LaunchAtLogin? _login;
 
-  /// Items of the submenus, kept so their click listeners stay alive.
-  final _dynamic = <native.MenuItem>[];
-
-  /// What the menu last showed; the menu is rebuilt only when it changes.
-  String? _shown;
+  /// What the menu, theme and icon last showed; each is sent only when it
+  /// changes.
+  String? _shownMenu;
+  int? _shownLook;
+  TrayMenuModel? _model;
 
   /// How many recent notes and favourites the submenus list.
   static const listLimit = 10;
 
-  /// Shows the tray icon, or returns null where trays are unsupported or
-  /// the native library is unavailable.
+  /// Tray icon size in pixels, drawn crisp for 200% scaling.
+  static const _iconPx = 32;
+
+  /// Shows the tray icon, or returns null where the tray is unavailable.
   static Future<AppTray?> start(AppState Function() current) async {
+    if (!Platform.isWindows) return null;
+    final tray = AppTray._(current);
     try {
-      if (!native.TrayManager.instance.isSupported()) return null;
-      final icon = native.TrayIcon.create();
-      if (icon == null) return null;
-      final png = await brandIconPng(32);
-      icon
-        ..icon = native.Image.fromBase64(base64Encode(png))
-        ..setTooltip('$appName: click to capture a thought');
-      final tray = AppTray._(icon, current).._build();
-      icon
-        ..setContextMenuTrigger(native.ContextMenuTrigger.rightClicked)
-        ..addListener((e) {
-          switch (e) {
-            case native.TrayIconClickedEvent():
-              tray.capture();
-            case native.TrayIconDoubleClickedEvent():
-              tray.show();
-            case native.TrayIconRightClickedEvent():
-              break;
-          }
-        })
-        ..setVisible(true);
-      tray.refresh();
+      tray._login = _launchAtLogin();
+      tray._keepStartupCurrent();
+      _channel.setMethodCallHandler(tray._onNative);
+      await tray._sendLook();
+      await _channel.invokeMethod<void>('show', {
+        'tooltip': '$appName: click to capture a thought',
+        'size': _iconPx,
+        'rgba': await themedIconRgba(_iconPx),
+      });
+      await tray.refresh();
       return tray;
-    } on Object {
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
       return null;
     }
   }
 
-  static native.MenuItem? _item(
-    native.Menu? menu,
-    String label,
-    void Function()? run, {
-    native.MenuItemType type = native.MenuItemType.normal,
-    native.Menu? submenu,
-    bool checked = false,
-  }) {
-    final i = native.MenuItem.createWithLabelAndType(label, type);
-    if (i == null) return null;
-    if (submenu != null) i.submenu = submenu;
-    if (checked) i.state = native.MenuItemState.checked;
-    if (run == null) {
-      if (submenu == null) i.isEnabled = false;
-    } else {
-      i.addListener((e) {
-        if (e is native.MenuItemClickedEvent) run();
-      });
+  static native.LaunchAtLogin? _launchAtLogin() {
+    try {
+      if (!native.LaunchAtLogin.isSupported()) return null;
+      return native.LaunchAtLogin.createWithIdAndDisplayName(appName, appName);
+    } on Object {
+      return null; // native library missing
     }
-    menu?.addItem(i);
-    return i;
   }
 
-  void _build() {
-    final menu = native.Menu.create();
-    _recentMenu = native.Menu.create();
-    _favouritesMenu = native.Menu.create();
-    _slipboxMenu = native.Menu.create();
-    _capture = _item(menu, 'Quick capture', capture);
-    _inbox = _item(menu, 'Process inbox', processInbox);
-    menu?.addSeparator();
-    _item(menu, 'Recent notes', null, submenu: _recentMenu);
-    _item(menu, 'Favourites', null, submenu: _favouritesMenu);
-    _item(menu, 'Slipbox', null, submenu: _slipboxMenu);
-    menu?.addSeparator();
-    _item(menu, 'Open $appName', show);
-    if (native.LaunchAtLogin.isSupported()) {
-      _login = native.LaunchAtLogin.createWithIdAndDisplayName(
-        appName,
-        appName,
-      );
-      _keepStartupCurrent();
-      _startup = _item(
-        menu,
-        'Launch at startup',
-        toggleStartup,
-        type: native.MenuItemType.checkbox,
-        checked: _login?.isEnabled ?? false,
-      );
+  Future<void> _onNative(MethodCall call) async {
+    switch (call.method) {
+      case 'clicked':
+        capture();
+      case 'doubleClicked':
+        show();
+      case 'menu':
+        final id = call.arguments;
+        if (id is int) _run(id);
     }
-    menu?.addSeparator();
-    _item(menu, 'Quit $appName', quit);
-    _icon.setContextMenu(menu);
+  }
+
+  void _run(int id) {
+    final model = _model;
+    if (model == null) return;
+    switch (id) {
+      case TrayMenuModel.captureId:
+        capture();
+      case TrayMenuModel.inboxId:
+        processInbox();
+      case TrayMenuModel.openId:
+        show();
+      case TrayMenuModel.startupId:
+        toggleStartup();
+      case TrayMenuModel.quitId:
+        quit();
+      default:
+        if (model.noteFor(id) case final noteId?) {
+          openNote(noteId);
+        } else if (model.slipboxFor(id) case final path?) {
+          openSlipbox(path);
+        }
+    }
   }
 
   /// A startup entry made by an older copy (the folder was moved, or a
   /// new release unzipped elsewhere) is pointed at this one.
   void _keepStartupCurrent() {
     final login = _login;
-    if (login == null || !login.isEnabled) return;
-    final exe = Platform.resolvedExecutable;
-    if (login.executablePath?.toLowerCase() != exe.toLowerCase()) {
-      login
-        ..setProgram(exe, const [])
-        ..enable();
+    if (login == null) return;
+    try {
+      if (!login.isEnabled) return;
+      final exe = Platform.resolvedExecutable;
+      if (login.executablePath?.toLowerCase() != exe.toLowerCase()) {
+        login
+          ..setProgram(exe, const [])
+          ..enable();
+      }
+    } on Object {
+      // Registry not readable; left as it is.
+    }
+  }
+
+  bool get _startupOn {
+    try {
+      return _login?.isEnabled ?? false;
+    } on Object {
+      return false;
     }
   }
 
@@ -205,12 +197,11 @@ class AppTray {
           ..setProgram(Platform.resolvedExecutable, const [])
           ..enable();
       }
-      _startup?.state = login.isEnabled
-          ? native.MenuItemState.checked
-          : native.MenuItemState.unchecked;
     } on Object {
       // Registry not writable; the tick shows the real state next time.
     }
+    _shownMenu = null; // the tick changed
+    refresh();
   }
 
   /// Closes the app, asking first when there is unsaved text (the window
@@ -226,64 +217,109 @@ class AppTray {
     });
   }
 
-  /// Keeps the menu current: inbox count, shortcut, recent notes,
-  /// favourites and slipboxes. Cheap when nothing it shows has changed.
-  void refresh() {
-    final state = current();
-    final model = TrayMenuModel.of(state);
-    final key = model.key;
-    if (key == _shown) return;
-    _shown = key;
+  /// Keeps the tray current: menu (inbox count, shortcut, recent notes,
+  /// favourites, slipboxes), and the theme and icon when the look changes.
+  /// Cheap when nothing it shows has changed.
+  Future<void> refresh() async {
     try {
-      _capture?.label = model.captureLabel;
-      _inbox?.label = model.inboxLabel;
-      _dynamic.clear();
-      _fill(_recentMenu, model.recent, 'No notes opened yet');
-      _fill(_favouritesMenu, model.favourites, 'No favourites yet');
-      final slipboxes = _slipboxMenu;
-      slipboxes?.clear();
-      if (model.slipboxes.isEmpty) {
-        _keep(_item(slipboxes, 'This slipbox only', null));
+      if (_shownLook != Palette.version) {
+        _shownLook = Palette.version;
+        await _sendLook();
+        await _channel.invokeMethod<void>('setIcon', {
+          'size': _iconPx,
+          'rgba': await themedIconRgba(_iconPx),
+        });
       }
-      for (final (path, label, open) in model.slipboxes) {
-        _keep(
-          _item(
-            slipboxes,
-            label,
-            open ? null : () => openSlipbox(path),
-            type: native.MenuItemType.radio,
-            checked: open,
-          ),
-        );
-      }
-    } on Object {
-      // Menu gone; the next change tries again.
-      _shown = null;
+      final model = TrayMenuModel.of(
+        current(),
+        startup: _login != null,
+        startupOn: _startupOn,
+      );
+      final key = model.key;
+      if (key == _shownMenu) return;
+      _shownMenu = key;
+      _model = model;
+      await _channel.invokeMethod<void>('setMenu', {
+        'items': [for (final i in model.items) i.toMap()],
+      });
+    } on MissingPluginException {
+      // No native side (tests).
+    } on PlatformException {
+      _shownMenu = null; // the next change tries again
     }
   }
 
-  void _fill(native.Menu? menu, List<(String, String)> notes, String empty) {
-    menu?.clear();
-    if (notes.isEmpty) _keep(_item(menu, empty, null));
-    for (final (id, label) in notes) {
-      _keep(_item(menu, label, () => openNote(id)));
-    }
-  }
-
-  void _keep(native.MenuItem? i) {
-    if (i != null) _dynamic.add(i);
-  }
+  Future<void> _sendLook() => _channel.invokeMethod<void>('setTheme', {
+    'background': Palette.raised.toARGB32(),
+    'text': Palette.text.toARGB32(),
+    'muted': Palette.muted.toARGB32(),
+    // An accent tint: the theme's own hover wash is too faint to find on a
+    // small menu (it vanishes on Terminal's near-black).
+    'hover': Color.alphaBlend(
+      Palette.accent.withValues(alpha: 0.22),
+      Palette.raised,
+    ).toARGB32(),
+    'accent': Palette.accent.toARGB32(),
+    'border': Palette.border.toARGB32(),
+    'font': Fonts.interface,
+  });
 
   /// Removes the icon (the app is closing).
   void dispose() {
-    try {
-      _icon
-        ..setVisible(false)
-        ..dispose();
-    } on Object {
-      // Already gone with the process.
-    }
+    _channel.setMethodCallHandler(null);
+    _channel.invokeMethod<void>('hide').catchError((Object _) {});
   }
+}
+
+/// One row of the tray menu, as the native side draws it.
+class TrayItem {
+  const TrayItem(
+    this.label, {
+    this.id = 0,
+    this.shortcut = '',
+    this.enabled = true,
+    this.checked = false,
+    this.radio = false,
+    this.children = const [],
+  }) : separator = false;
+
+  const TrayItem.separator()
+    : label = '',
+      id = 0,
+      shortcut = '',
+      enabled = false,
+      checked = false,
+      radio = false,
+      separator = true,
+      children = const [];
+
+  final String label;
+  final int id;
+  final String shortcut;
+  final bool enabled;
+  final bool checked;
+  final bool radio;
+  final bool separator;
+  final List<TrayItem> children;
+
+  Map<String, Object> toMap() => {
+    'id': id,
+    'label': label,
+    'shortcut': shortcut,
+    'enabled': enabled,
+    'checked': checked,
+    'radio': radio,
+    'separator': separator,
+    'children': [for (final c in children) c.toMap()],
+  };
+
+  /// For tests and the change key.
+  @override
+  String toString() => separator
+      ? '---'
+      : '$id:$label${shortcut.isEmpty ? '' : '[$shortcut]'}'
+            '${checked ? '*' : ''}${enabled ? '' : '(off)'}'
+            '${children.isEmpty ? '' : '{${children.join(',')}}'}';
 }
 
 /// What the tray menu shows, worked out from the app state without any
@@ -291,19 +327,29 @@ class AppTray {
 class TrayMenuModel {
   TrayMenuModel({
     required this.captureLabel,
+    required this.captureShortcut,
     required this.inboxLabel,
     required this.recent,
     required this.favourites,
     required this.slipboxes,
+    this.startup = false,
+    this.startupOn = false,
   });
 
-  factory TrayMenuModel.of(AppState state) {
+  factory TrayMenuModel.of(
+    AppState state, {
+    bool startup = false,
+    bool startupOn = false,
+  }) {
     final n = state.vault.inbox().length;
     final hub = state.slipboxes;
     final open = hub?.current;
     String same(String p) => p.replaceAll('\\', '/').toLowerCase();
     return TrayMenuModel(
-      captureLabel: withShortcut('Quick capture', HotkeyAction.quickCapture),
+      captureLabel: 'Quick capture',
+      captureShortcut: Hotkeys.of(HotkeyAction.quickCapture).isEmpty
+          ? ''
+          : Hotkeys.label(HotkeyAction.quickCapture),
       inboxLabel: n == 0 ? 'Process inbox' : 'Process inbox ($n)',
       recent: [
         for (final note in state.recent.take(AppTray.listLimit))
@@ -318,10 +364,13 @@ class TrayMenuModel {
           for (final p in hub.paths)
             (p, menuLabel(fileName(p)), open != null && same(p) == same(open)),
       ],
+      startup: startup,
+      startupOn: startupOn,
     );
   }
 
   final String captureLabel;
+  final String captureShortcut;
   final String inboxLabel;
 
   /// (note id, label), most recent first.
@@ -334,29 +383,92 @@ class TrayMenuModel {
   /// there is nothing to switch to.
   final List<(String, String, bool)> slipboxes;
 
-  /// Changes whenever anything shown changes.
-  String get key => [
-    captureLabel,
-    inboxLabel,
-    for (final (id, l) in recent) '$id:$l',
-    '|',
-    for (final (id, l) in favourites) '$id:$l',
-    '|',
-    for (final (p, l, o) in slipboxes) '$p:$l:$o',
-  ].join('\n');
+  /// Whether Launch at startup is offered, and whether it is on.
+  final bool startup;
+  final bool startupOn;
 
-  /// [label] followed by the action's shortcut after a tab, which Windows
-  /// draws right-aligned; just [label] when the action has no key.
-  static String withShortcut(String label, HotkeyAction action) {
-    final keys = Hotkeys.of(action);
-    return keys.isEmpty ? label : '$label\t${Hotkeys.label(action)}';
+  // Menu ids: fixed commands, then a block per list (recent 100+, favourites
+  // 200+, slipboxes 300+), so a click maps back without native state.
+  static const captureId = 1;
+  static const inboxId = 2;
+  static const openId = 3;
+  static const startupId = 4;
+  static const quitId = 5;
+  static const _recentBase = 100;
+  static const _favouriteBase = 200;
+  static const _slipboxBase = 300;
+
+  /// The note a recent or favourite item opens.
+  String? noteFor(int id) {
+    if (id >= _recentBase && id < _recentBase + recent.length) {
+      return recent[id - _recentBase].$1;
+    }
+    if (id >= _favouriteBase && id < _favouriteBase + favourites.length) {
+      return favourites[id - _favouriteBase].$1;
+    }
+    return null;
   }
 
-  /// A note title as a menu item: one line, at most [max] characters, and
-  /// `&` doubled, since Windows reads a single one as an access key.
+  /// The slipbox folder a Slipbox item switches to (not the open one).
+  String? slipboxFor(int id) {
+    final i = id - _slipboxBase;
+    if (i < 0 || i >= slipboxes.length || slipboxes[i].$3) return null;
+    return slipboxes[i].$1;
+  }
+
+  /// The whole menu, top to bottom.
+  List<TrayItem> get items => [
+    TrayItem(captureLabel, id: captureId, shortcut: captureShortcut),
+    TrayItem(inboxLabel, id: inboxId),
+    const TrayItem.separator(),
+    TrayItem(
+      'Recent notes',
+      children: recent.isEmpty
+          ? const [TrayItem('No notes opened yet', enabled: false)]
+          : [
+              for (var i = 0; i < recent.length; i++)
+                TrayItem(recent[i].$2, id: _recentBase + i),
+            ],
+    ),
+    TrayItem(
+      'Favourites',
+      children: favourites.isEmpty
+          ? const [TrayItem('No favourites yet', enabled: false)]
+          : [
+              for (var i = 0; i < favourites.length; i++)
+                TrayItem(favourites[i].$2, id: _favouriteBase + i),
+            ],
+    ),
+    TrayItem(
+      'Slipbox',
+      children: slipboxes.isEmpty
+          ? const [TrayItem('This slipbox only', enabled: false)]
+          : [
+              for (var i = 0; i < slipboxes.length; i++)
+                TrayItem(
+                  slipboxes[i].$2,
+                  id: _slipboxBase + i,
+                  checked: slipboxes[i].$3,
+                  radio: true,
+                ),
+            ],
+    ),
+    const TrayItem.separator(),
+    TrayItem('Open $appName', id: openId),
+    if (startup)
+      TrayItem('Launch at startup', id: startupId, checked: startupOn),
+    const TrayItem.separator(),
+    TrayItem('Quit $appName', id: quitId),
+  ];
+
+  /// Changes whenever anything shown changes.
+  String get key => items.join('\n');
+
+  /// A note title as a menu item: one line, at most [max] characters. The
+  /// menu draws labels as plain text, so `&` needs no escaping.
   static String menuLabel(String text, {int max = 48}) {
     var s = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (s.length > max) s = '${s.substring(0, max - 1).trimRight()}...';
-    return s.replaceAll('&', '&&');
+    return s;
   }
 }

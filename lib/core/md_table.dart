@@ -172,6 +172,35 @@ MdEdit? deleteTableRow(String text, int caret) {
   return _rebuild(text, t, rows, row, t.col.clamp(0, t.columns - 1));
 }
 
+/// Removes the whole table around the cursor, with the blank lines that
+/// set it apart, leaving the text before and after one blank line apart.
+MdEdit? deleteTable(String text, int caret) {
+  final t = tableAt(text, caret);
+  if (t == null) return null;
+  final before = text.substring(0, t.start).replaceFirst(RegExp(r'\s+$'), '');
+  final after = text.substring(t.end).replaceFirst(RegExp(r'^\s+'), '');
+  final joined = before.isEmpty || after.isEmpty
+      ? '$before$after'
+      : '$before\n\n$after';
+  return (text: joined, caret: before.length, selectEnd: before.length);
+}
+
+/// Whether every cell of [markdown]'s table is empty or a default header
+/// ("Column 1"): such a table can go without asking.
+bool tableIsBlank(String markdown) {
+  final t = tableAt(markdown, 0);
+  if (t == null) return markdown.trim().isEmpty;
+  for (var r = 0; r < t.rows.length; r++) {
+    if (r == 1) continue; // the --- separator
+    for (final cell in t.rows[r]) {
+      if (cell.isEmpty) continue;
+      if (r == 0 && RegExp(r'^Column \d+$').hasMatch(cell)) continue;
+      return false;
+    }
+  }
+  return true;
+}
+
 /// Removes the cursor's column, unless it is the only one.
 MdEdit? deleteTableColumn(String text, int caret) {
   final t = tableAt(text, caret);

@@ -42,10 +42,8 @@ void main() {
 
     final m = TrayMenuModel.of(state);
     expect(m.inboxLabel, 'Process inbox (2)');
-    expect(
-      m.captureLabel,
-      'Quick capture\t${Hotkeys.label(HotkeyAction.quickCapture)}',
-    );
+    expect(m.captureLabel, 'Quick capture');
+    expect(m.captureShortcut, Hotkeys.label(HotkeyAction.quickCapture));
     expect(m.recent, [(a.id, 'First thought')]);
     expect(m.favourites, [(a.id, 'First thought')]);
     expect(m.slipboxes.map((s) => (s.$2, s.$3)), [
@@ -67,8 +65,40 @@ void main() {
     expect(TrayMenuModel.of(state).key, isNot(before));
   });
 
-  test('menu labels are one line, short, with & escaped', () {
-    expect(TrayMenuModel.menuLabel('Salt & pepper'), 'Salt && pepper');
+  test('menu ids map back to the note or slipbox they open', () {
+    final vault = Vault();
+    final a = vault.capture('Alpha');
+    final b = vault.capture('Beta');
+    final state = AppState(vault)
+      ..open(a.id)
+      ..open(b.id)
+      ..toggleFavourite(a.id)
+      ..slipboxes = _Hub([r'C:\S\One', r'C:\S\Two'], r'C:\S\Two');
+    final m = TrayMenuModel.of(state, startup: true, startupOn: true);
+    final recent = m.items.firstWhere((i) => i.label == 'Recent notes');
+    expect(m.noteFor(recent.children.first.id), b.id, reason: 'newest first');
+    final fav = m.items.firstWhere((i) => i.label == 'Favourites');
+    expect(m.noteFor(fav.children.single.id), a.id);
+    final boxes = m.items.firstWhere((i) => i.label == 'Slipbox').children;
+    expect(m.slipboxFor(boxes[0].id), r'C:\S\One');
+    expect(m.slipboxFor(boxes[1].id), isNull, reason: 'already open');
+    expect(boxes[1].checked, isTrue);
+    final startup = m.items.firstWhere((i) => i.id == TrayMenuModel.startupId);
+    expect(startup.checked, isTrue);
+    expect(m.items.last.id, TrayMenuModel.quitId);
+    // Without startup support there is no such row.
+    expect(
+      TrayMenuModel.of(state).items.any((i) => i.id == TrayMenuModel.startupId),
+      isFalse,
+    );
+    // Empty lists show one greyed row.
+    final empty = TrayMenuModel.of(AppState(Vault()));
+    final none = empty.items.firstWhere((i) => i.label == 'Favourites');
+    expect(none.children.single.enabled, isFalse);
+  });
+
+  test('menu labels are one line and short; & stays as typed', () {
+    expect(TrayMenuModel.menuLabel('Salt & pepper'), 'Salt & pepper');
     expect(TrayMenuModel.menuLabel('a\n\tb'), 'a b');
     final long = TrayMenuModel.menuLabel('x' * 80);
     expect(long.length, 48 - 1 + 3);

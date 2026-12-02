@@ -114,23 +114,43 @@ const _iconTab = Color(0xFFE0645A);
 /// The app icon as a [px]-square PNG: the mark on a dark rounded square.
 /// The Windows icon (tool/app_icon_test.dart) and the tray icon both come
 /// from here, so they always match.
-Future<Uint8List> brandIconPng(int px) async {
+Future<Uint8List> brandIconPng(int px) =>
+    _brandIcon(px, _iconGround, _iconLine, _iconTab, ui.ImageByteFormat.png);
+
+/// The mark in the current theme's colours as raw [px]-square RGBA pixels
+/// (straight alpha), for the tray icon, which follows the theme: drawn on
+/// the theme's surface in its text colour, the tab in the accent.
+Future<Uint8List> themedIconRgba(int px) => _brandIcon(
+  px,
+  Palette.surface,
+  Palette.text,
+  Palette.accent,
+  ui.ImageByteFormat.rawStraightRgba,
+);
+
+Future<Uint8List> _brandIcon(
+  int px,
+  Color ground,
+  Color line,
+  Color tab,
+  ui.ImageByteFormat format,
+) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   final side = px.toDouble();
   canvas.drawRRect(
     RRect.fromLTRBR(0, 0, side, side, Radius.circular(side * 0.22)),
-    Paint()..color = _iconGround,
+    Paint()..color = ground,
   );
   final inset = side * 0.12;
   canvas.translate(inset, inset);
-  const BrandMarkPainter(
-    line: _iconLine,
-    fill: _iconGround,
-    tab: _iconTab,
+  BrandMarkPainter(
+    line: line,
+    fill: ground,
+    tab: tab,
   ).paint(canvas, Size.square(side - inset * 2));
   final image = await recorder.endRecording().toImage(px, px);
-  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  final data = await image.toByteData(format: format);
   image.dispose();
   return data!.buffer.asUint8List();
 }

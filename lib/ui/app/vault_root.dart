@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:marksource/app_state.dart';
@@ -7,6 +8,7 @@ import 'package:marksource/platform/app_config.dart';
 import 'package:marksource/platform/files.dart';
 import 'package:marksource/platform/store.dart';
 import 'package:marksource/ui/app/tray.dart';
+import 'package:marksource/ui/look/brand.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Holds the open slipbox and swaps in another (the sidebar's slipbox
@@ -22,6 +24,7 @@ class VaultRoot extends StatefulWidget {
     this.files = const SystemFileActions(),
     this.defaultParent,
     this.tray = false,
+    this.watchDisk = false,
   });
 
   final AppState initial;
@@ -38,11 +41,16 @@ class VaultRoot extends StatefulWidget {
   /// Shows the notification-area icon (Windows; off in tests).
   final bool tray;
 
+  /// Watches the open slipbox's vault.json and reloads when something
+  /// outside the app changes it (on in the app; off in tests, which call
+  /// [VaultRootState.reloadIfChanged] themselves).
+  final bool watchDisk;
+
   @override
-  State<VaultRoot> createState() => _VaultRootState();
+  State<VaultRoot> createState() => VaultRootState();
 }
 
-class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
+class VaultRootState extends State<VaultRoot> implements SlipboxHub {
   late AppState _state = _wire(widget.initial);
 
   /// Slipboxes known this session when there is no config (demo, tests).
@@ -50,11 +58,17 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
 
   AppTray? _tray;
 
+  StreamSubscription<FileSystemEvent>? _watch;
+  Timer? _settle;
+  StreamSubscription<FileSystemEvent>? _captureWatch;
+  Timer? _captureSettle;
+
   @override
   void initState() {
     super.initState();
     final cur = current;
     if (cur != null) _remember(cur);
+    _watchDisk();
     if (widget.tray) {
       AppTray.start(() => _state).then((t) {
         if (mounted) {
@@ -68,8 +82,126 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
 
   @override
   void dispose() {
+    _watch?.cancel();
+    _settle?.cancel();
+    _captureWatch?.cancel();
+    _captureSettle?.cancel();
     _tray?.dispose();
     super.dispose();
+  }
+
+  // Outside changes to vault.json
+
+  /// Watches the open slipbox's folder (not the file: saves replace
+  /// vault.json by renaming a temp file over it). Events come in bursts,
+  /// so the check waits for them to settle.
+  void _watchDisk() {
+    _watch?.cancel();
+    _settle?.cancel();
+    final store = _state.store;
+    if (!widget.watchDisk || store == null || !store.dir.existsSync()) return;
+    try {
+      _watch = store.dir.watch().listen((e) {
+        final paths = [e.path, if (e is FileSystemMoveEvent) e.destination];
+        if (!paths.any(_isVaultFile)) return;
+        _settle?.cancel();
+        _settle = Timer(const Duration(milliseconds: 300), reloadIfChanged);
+      }, onError: (Object _) {});
+    } on FileSystemException {
+      // No watching; the slipbox works as before.
+    }
+    _watchCapture();
+  }
+
+  /// Watches `Capture/`, where /marksource-add drops notes and tidy-ups,
+  /// and applies what is already waiting. Made (with a README) if missing.
+  void _watchCapture() {
+    _captureWatch?.cancel();
+    _captureSettle?.cancel();
+    final store = _state.store;
+    if (!widget.watchDisk || store == null) return;
+    try {
+      store.ensureCaptureDir();
+      _captureWatch = store.captureDir.watch().listen((e) {
+        if (!e.path.toLowerCase().endsWith('.md')) return;
+        _captureSettle?.cancel();
+        _captureSettle = Timer(
+          const Duration(milliseconds: 400),
+          () => mounted ? _state.importDrops() : null,
+        );
+      }, onError: (Object _) {});
+    } on FileSystemException {
+      // No folder to watch; drops wait for the next start.
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _state.importDrops();
+    });
+  }
+
+  static bool _isVaultFile(String? path) =>
+      path != null &&
+      path.split(RegExp(r'[\\/]')).last.toLowerCase() == 'vault.json';
+
+  /// Reloads the slipbox when vault.json on disk is not what the app last
+  /// read or wrote (a script, a sync tool, a restored backup). With
+  /// unsaved text open it asks first, since reloading closes the editor.
+  void reloadIfChanged() {
+    if (!mounted) return;
+    final store = _state.store;
+    if (store == null || !store.changedOnDisk()) return;
+    if (_state.hasUnsavedText) {
+      if (_state.pendingDiscard != null) return; // already asking
+      _state
+        ..notice =
+            'vault.json was changed outside $appName. Discard loads the new '
+            'version. Keep editing keeps yours, and your next save writes '
+            'over the outside change.'
+        ..runGuarded(_reload);
+      return;
+    }
+    _reload();
+  }
+
+  void _reload() {
+    final store = _state.store;
+    if (store == null || !mounted) return;
+    final old = _state;
+    final Vault vault;
+    try {
+      vault = store.load();
+    } on VaultFormatError catch (e) {
+      // Never save over a file the app cannot read. Fixing or restoring
+      // it triggers another reload, which clears this.
+      final reason =
+          'vault.json was changed outside $appName and cannot be read '
+          '(${e.message}), so nothing is being saved. Fix the file or '
+          'restore vault.json.bak.';
+      old
+        ..holdSaves = reason
+        ..saveError = reason
+        ..notifyListeners();
+      return;
+    } on FileSystemException {
+      return; // locked mid-write; the next event checks again
+    }
+    old.dropPendingSaves();
+    final openId = old.openNoteId;
+    final next =
+        _wire(
+            AppState(vault, store: store, files: widget.files)
+              ..applySettings({
+                ...old.settingsToJson(),
+                ...old.sharedSettings(),
+              })
+              ..section = old.section
+              ..openNoteId = openId != null && vault.byId(openId) != null
+                  ? openId
+                  : null,
+          )
+          ..exportMarkdown()
+          ..exportAi();
+    setState(() => _state = next);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   /// The tray menu's inbox count follows every change.
@@ -80,6 +212,8 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
     ..openVaultAt = _openAt
     ..slipboxes = this
     ..customTitleBar = widget.customTitleBar
+    // The Markdown copy is built off the UI thread in the app, not in tests.
+    ..backgroundExport = widget.watchDisk
     // Theme, layout and the like are app-wide, not per slipbox.
     ..onSharedSettings = switch (widget.config) {
       final config? => (shared) => config.preferences = shared,
@@ -228,6 +362,7 @@ class _VaultRootState extends State<VaultRoot> implements SlipboxHub {
     final old = _state;
     setState(() => _state = next);
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    _watchDisk();
     return null;
   }
 

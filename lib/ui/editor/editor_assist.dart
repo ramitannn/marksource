@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:marksource/core/code_fence.dart';
 import 'package:marksource/core/md_table.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
+import 'package:marksource/ui/editor/math.dart' show mathView;
 import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +32,7 @@ class EditorAssist extends StatefulWidget {
     required this.child,
     this.commands = const [],
     this.actions = const [],
+    this.mathPreview = false,
   });
 
   final TextEditingController controller;
@@ -39,6 +42,11 @@ class EditorAssist extends StatefulWidget {
   final Widget child;
   final List<SlashCommand> commands;
   final List<SelectionAction> actions;
+
+  /// While the cursor is inside a formula, that formula floats drawn as
+  /// math beside the line: above it for inline `$...$`, below it for a
+  /// `$$` block (so the block's own lines stay in view).
+  final bool mathPreview;
 
   @override
   State<EditorAssist> createState() => _EditorAssistState();
@@ -64,6 +72,9 @@ class _EditorAssistState extends State<EditorAssist> {
   List<SlashCommand> _matches = const [];
   int _index = 0;
   bool _bubble = false;
+
+  /// The formula the cursor is in, shown by the floating preview.
+  ({String tex, bool display})? _formula;
 
   /// Where the menu (under the cursor) and the bubble (over the selection)
   /// sit, relative to the field.
@@ -148,17 +159,28 @@ class _EditorAssistState extends State<EditorAssist> {
         sel.isValid &&
         !sel.isCollapsed;
 
+    final formula =
+        widget.mathPreview &&
+            focused &&
+            slashAt == null &&
+            !bubble &&
+            sel.isValid &&
+            sel.isCollapsed
+        ? formulaAt(v.text, sel.baseOffset)
+        : null;
+
     final queryChanged =
         slashAt != _slashAt || matches.length != _matches.length;
     setState(() {
       _slashAt = slashAt;
       _matches = matches;
       _bubble = bubble;
+      _formula = formula;
       if (queryChanged) _index = 0;
       _index = _index.clamp(0, math.max(0, matches.length - 1));
     });
 
-    if (_menuOpen || _bubble) {
+    if (_menuOpen || _bubble || _formula != null) {
       // Place once the field has laid out the new text.
       WidgetsBinding.instance.addPostFrameCallback((_) => _place());
     } else if (_portal.isShowing) {
@@ -167,7 +189,7 @@ class _EditorAssistState extends State<EditorAssist> {
   }
 
   void _place() {
-    if (!mounted || !(_menuOpen || _bubble)) return;
+    if (!mounted || !(_menuOpen || _bubble || _formula != null)) return;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return;
     final editable = _findEditable(box);
@@ -229,6 +251,40 @@ class _EditorAssistState extends State<EditorAssist> {
       return KeyEventResult.ignored;
     }
     if (!_menuOpen) {
+      // In a code block: Tab and Shift+Tab indent and outdent (the
+      // selected lines, or at the cursor), Enter keeps the indentation.
+      final v = widget.controller.value;
+      final sel = v.selection;
+      final key = e.logicalKey;
+      final isTab = key == LogicalKeyboardKey.tab;
+      final isEnter =
+          (key == LogicalKeyboardKey.enter ||
+              key == LogicalKeyboardKey.numpadEnter) &&
+          !keys.isShiftPressed;
+      if ((isTab || isEnter) && sel.isValid && inCodeFence(v.text, sel.start)) {
+        if (isTab) {
+          final edit = indentCode(
+            v.text,
+            sel.start,
+            sel.end,
+            back: keys.isShiftPressed,
+          );
+          widget.controller.value = TextEditingValue(
+            text: edit.text,
+            selection: TextSelection(
+              baseOffset: edit.start,
+              extentOffset: edit.end,
+            ),
+          );
+        } else {
+          final edit = newlineInCode(v.text, sel.start, sel.end);
+          widget.controller.value = TextEditingValue(
+            text: edit.text,
+            selection: TextSelection.collapsed(offset: edit.caret),
+          );
+        }
+        return KeyEventResult.handled;
+      }
       // Tab in a table moves between cells instead of leaving the field.
       if (e.logicalKey == LogicalKeyboardKey.tab &&
           applyTableEdit(
@@ -275,6 +331,33 @@ class _EditorAssistState extends State<EditorAssist> {
     );
   }
 
+  Widget _preview(String tex, {required bool display}) => Container(
+    key: const Key('math-preview'),
+    constraints: const BoxConstraints(maxWidth: 560),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: BoxDecoration(
+      color: Palette.raised,
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: Palette.border),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x40000000),
+          blurRadius: 10,
+          offset: Offset(0, 3),
+        ),
+      ],
+    ),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: mathView(
+        tex,
+        display: display,
+        fontSize: display ? 19 : 18,
+        quiet: true, // half-typed LaTeX shows faint, not red
+      ),
+    ),
+  );
+
   Widget _overlay(BuildContext context) {
     final Widget content;
     final Offset offset;
@@ -287,6 +370,11 @@ class _EditorAssistState extends State<EditorAssist> {
       content = _bubbleBar();
       offset = _top;
       anchor = Alignment.bottomLeft;
+    } else if (_formula case final f?) {
+      // Only to look at: clicks go through to the text.
+      content = IgnorePointer(child: _preview(f.tex, display: f.display));
+      offset = f.display ? _caret : _top;
+      anchor = f.display ? Alignment.topLeft : Alignment.bottomLeft;
     } else {
       return const SizedBox.shrink();
     }

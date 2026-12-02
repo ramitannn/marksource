@@ -2,6 +2,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/inline_tags.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/editor/editor_assist.dart';
+import 'package:marksource/ui/editor/line_numbers.dart';
 import 'package:marksource/ui/editor/live_editor.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
 import 'package:marksource/ui/editor/markdown_writer.dart';
@@ -111,12 +112,13 @@ class _CapturePageState extends State<CapturePage> {
     final commands = markdownSlashCommands(context, actions);
     final bubble = markdownSelectionActions(context, actions);
 
-    final editor = _source
+    final source = _source
         ? EditorAssist(
             controller: _body,
             focus: _bodyFocus,
             commands: commands,
             actions: bubble,
+            mathPreview: true,
             child: TextField(
               key: const Key('capture-body'),
               controller: _body,
@@ -125,6 +127,7 @@ class _CapturePageState extends State<CapturePage> {
               minLines: 10,
               maxLines: null,
               style: TextStyles.reading,
+              strutStyle: StrutStyle.disabled, // code lines tighter
               cursorColor: Palette.accent,
               decoration: InputDecoration(
                 hintText: 'Markdown source. Type / to insert.',
@@ -138,6 +141,18 @@ class _CapturePageState extends State<CapturePage> {
               ),
             ),
           )
+        : null;
+    final editor = source != null
+        ? (state.lineNumbers
+              ? ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _body,
+                  builder: (context, value, _) => NumberedField(
+                    controller: _body,
+                    width: lineGutterWidth(lineCount(value.text)),
+                    child: source,
+                  ),
+                )
+              : source)
         : LiveMarkdownEditor(
             key: _live,
             state: state,

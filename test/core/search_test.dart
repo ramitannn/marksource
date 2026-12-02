@@ -49,4 +49,19 @@ void main() {
       expect(n.keywords.any((k) => k.contains('intuit')), isTrue);
     }
   });
+
+  test('search follows edits after it has cached a note', () {
+    final v = Vault();
+    final n = v.capture('Café au lait');
+    expect(v.search('cafe'), hasLength(1), reason: 'accents folded');
+    v.editNote(n.id, body: 'Green tea');
+    expect(v.search('cafe'), isEmpty, reason: 'old text forgotten');
+    expect(v.search('green'), hasLength(1));
+    v.addKeywords(n.id, ['morning']);
+    expect(v.search('#morn'), hasLength(1));
+    v.removeKeyword(n.id, 'morning');
+    expect(v.search('#morn'), isEmpty);
+    v.deleteNotes([n.id]);
+    expect(v.search('green'), isEmpty);
+  });
 }

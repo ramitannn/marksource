@@ -7,11 +7,13 @@ import 'package:flutter/foundation.dart';
 
 import 'package:marksource/core/ai_export.dart';
 import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/capture_drops.dart';
 import 'package:marksource/core/inline_tags.dart';
 import 'package:marksource/core/markdown_export.dart' show MarkdownExport;
 import 'package:marksource/core/note_links.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/platform/files.dart';
+import 'package:marksource/platform/markdown_worker.dart';
 import 'package:marksource/platform/store.dart';
 
 /// [notes] is the permanent notes list (the name predates the split from
@@ -234,6 +236,20 @@ class AppState extends ChangeNotifier {
   Timer? _saveTimer;
   Timer? _aiSaveTimer;
 
+  /// Set while vault.json on disk was changed outside the app into
+  /// something it cannot read: saves stop (with this as the save banner)
+  /// so the app never writes over that file. Fixing or restoring the file
+  /// reloads the slipbox, which clears it.
+  String? holdSaves;
+
+  /// Forgets a save still waiting, without writing it. Used when the
+  /// slipbox is reloaded because vault.json changed outside the app: the
+  /// file on disk wins, and this state is about to be thrown away.
+  void dropPendingSaves() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+  }
+
   /// Writes any change still waiting for its save. Runs on its own right
   /// after each action; call it before anything that must see the files
   /// up to date (switching slipboxes, closing).
@@ -255,6 +271,10 @@ class AppState extends ChangeNotifier {
   void _save() {
     final s = store;
     if (s == null) return;
+    if (holdSaves case final reason?) {
+      saveError = reason;
+      return;
+    }
     try {
       s.save(vault);
       saveError = null;
@@ -269,11 +289,31 @@ class AppState extends ChangeNotifier {
   /// is saved; only the copy is behind.
   String? exportWarning;
 
+  /// Builds the Markdown copy on a background isolate ([MarkdownWorker])
+  /// instead of on the UI thread. On in the app (set by `main` and
+  /// `VaultRoot`); off in tests, which read `Notes/` straight after an
+  /// action.
+  bool backgroundExport = false;
+  MarkdownWorker? _worker;
+  bool _disposed = false;
+
+  /// Completes when the background Markdown copy has caught up (at once
+  /// when it runs in the foreground).
+  Future<void> get exportIdle => _worker?.idle ?? Future.value();
+
   /// Brings `Notes/` in step with the vault (one .md per note, in the
   /// app's folders). Runs after every save and once at startup.
   void exportMarkdown() {
     final s = store;
     if (s == null) return;
+    if (backgroundExport) {
+      final worker = _worker ??= MarkdownWorker(
+        s.dir.path,
+        onResult: _exported,
+      );
+      worker.export(s.savedText ?? jsonEncode(vault.toJson()));
+      return;
+    }
     try {
       final skipped = s.exportMarkdown(vault);
       exportWarning = skipped.isEmpty
@@ -287,6 +327,19 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  void _exported(List<String> skipped, String? error) {
+    if (_disposed) return;
+    final warning =
+        error ??
+        (skipped.isEmpty
+            ? null
+            : 'Not written to the Markdown copy, because a file you made has '
+                  'the same name: ${skipped.join(', ')}');
+    if (warning == exportWarning) return;
+    exportWarning = warning;
+    notifyListeners();
+  }
+
   /// One-off message shown in a dismissible banner (for example, the
   /// chosen vault folder was missing at startup).
   String? notice;
@@ -294,6 +347,58 @@ class AppState extends ChangeNotifier {
   void showNotice(String message) {
     notice = message;
     notifyListeners();
+  }
+
+  /// Applies the notes and tidy-ups waiting in the slipbox's `Capture/`
+  /// folder (Claude Code's /marksource-add writes them), each through the
+  /// Vault, then moves the file to `Capture/done/`, or `Capture/failed/`
+  /// with the reason. What happened shows in the notice banner. Returns how
+  /// many were applied.
+  int importDrops() {
+    final s = store;
+    if (s == null || holdSaves != null) return 0;
+    var added = 0;
+    var organised = 0;
+    final failed = <String>[];
+    for (final file in s.pendingDrops()) {
+      final String text;
+      try {
+        text = file.readAsStringSync();
+      } on Exception {
+        continue; // still being written; the next look gets it
+      }
+      final name = file.uri.pathSegments.last;
+      String? reason;
+      try {
+        final drop = CaptureDrop.parse(text);
+        drop.applyTo(vault);
+        if (drop.action == DropAction.add) {
+          added++;
+        } else {
+          organised++;
+        }
+      } on VaultRuleError catch (e) {
+        reason = e.message;
+      } on FormatException catch (e) {
+        reason = e.message;
+      }
+      if (reason != null) failed.add('$name ($reason)');
+      s.finishDrop(file, reason: reason);
+    }
+    if (added + organised + failed.length == 0) return 0;
+    String count(int n, String one, String many) => n == 1 ? one : '$n $many';
+    final done = [
+      if (added > 0) 'added ${count(added, 'a note', 'notes')} to your inbox',
+      if (organised > 0) 'organised ${count(organised, 'a note', 'notes')}',
+    ];
+    showNotice(
+      [
+        if (done.isNotEmpty) 'From Capture: ${done.join(' and ')}.',
+        if (failed.isNotEmpty)
+          'Not applied (kept in Capture/failed): ${failed.join('; ')}.',
+      ].join(' '),
+    );
+    return added + organised;
   }
 
   void dismissNotice() {
@@ -1106,6 +1211,46 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Line numbers in a gutter beside the text while writing (Live and
+  /// Source), so a line can be found and referred to.
+  bool lineNumbers = true;
+
+  void setLineNumbers(bool on) {
+    lineNumbers = on;
+    notifyListeners();
+  }
+
+  /// A box around display formulas and worked solutions (`$$`).
+  bool boxFormulas = true;
+
+  void setBoxFormulas(bool on) {
+    boxFormulas = on;
+    notifyListeners();
+  }
+
+  /// How wide note text runs in the reading view: 'readable' (about 70
+  /// characters a line), 'wide' or 'full' (the whole pane).
+  String textWidth = 'full';
+
+  static const textWidths = [
+    ('readable', 'Readable'),
+    ('wide', 'Wide'),
+    ('full', 'Full width'),
+  ];
+
+  /// The reading view's text width limit for [textWidth].
+  double get textMaxWidth => switch (textWidth) {
+    'readable' => 640,
+    'wide' => 960,
+    _ => double.infinity,
+  };
+
+  void setTextWidth(String width) {
+    if (!textWidths.any((w) => w.$1 == width)) return;
+    textWidth = width;
+    notifyListeners();
+  }
+
   /// Shortcuts the user changed: action name (`HotkeyAction` in
   /// ui/hotkeys.dart) -> encoded key, '' for none. Missing means default.
   Map<String, String> hotkeys = {};
@@ -1187,6 +1332,9 @@ class AppState extends ChangeNotifier {
     'codeFont': codeFont,
     'zoom': zoom,
     'showRibbon': showRibbon,
+    'lineNumbers': lineNumbers,
+    'boxFormulas': boxFormulas,
+    'textWidth': textWidth,
     'dateFormat': dateFormat,
     'hotkeys': hotkeys,
     'favourites': _favourites,
@@ -1254,6 +1402,12 @@ class AppState extends ChangeNotifier {
     final z = number('zoom');
     if (z != null) zoom = nearestZoom(z);
     showRibbon = flag('showRibbon') ?? showRibbon;
+    lineNumbers = flag('lineNumbers') ?? lineNumbers;
+    boxFormulas = flag('boxFormulas') ?? boxFormulas;
+    if (json['textWidth'] case final String w
+        when textWidths.any((t) => t.$1 == w)) {
+      textWidth = w;
+    }
     if (json['dateFormat'] case final String d when d.length <= 32) {
       dateFormat = d;
     }
@@ -1301,6 +1455,9 @@ class AppState extends ChangeNotifier {
     'codeFont',
     'zoom',
     'showRibbon',
+    'lineNumbers',
+    'boxFormulas',
+    'textWidth',
     'dateFormat',
     'hotkeys',
   };
@@ -1354,6 +1511,9 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     flushSaves();
+    _disposed = true;
+    // Finishes the export it has been given, then stops.
+    _worker?.close();
     _sub.cancel();
     _aiSub.cancel();
     super.dispose();

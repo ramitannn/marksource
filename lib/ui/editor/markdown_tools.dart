@@ -59,7 +59,7 @@ void prefixLines(TextEditingController c, String prefix) {
 /// The cursor lands after the trailing blank line, ready for new text.
 /// Spaces just before the cursor go ("tangent. /figure" leaves no
 /// trailing space on the sentence).
-void insertBlock(TextEditingController c, String block) {
+void insertBlock(TextEditingController c, String block, {int? caret}) {
   final v = c.value;
   final text = v.text;
   final end = v.selection.isValid ? v.selection.end : text.length;
@@ -81,9 +81,41 @@ void insertBlock(TextEditingController c, String block) {
   final insert = '$lead$block$trail';
   c.value = TextEditingValue(
     text: text.replaceRange(start, end, insert),
-    selection: TextSelection.collapsed(offset: start + insert.length),
+    // [caret] places the cursor inside the block (a code block's empty
+    // line); otherwise it goes after it.
+    selection: TextSelection.collapsed(
+      offset: caret == null
+          ? start + insert.length
+          : start + lead.length + caret,
+    ),
   );
 }
+
+/// An empty fenced code block, the cursor on its empty line. Typing a
+/// language after the opening ``` labels it (```python).
+void insertCodeBlock(TextEditingController c) =>
+    insertBlock(c, '```\n\n```', caret: 4);
+
+/// Working steps lined up on `=` (LaTeX `aligned`): one line per step, `&`
+/// marks where lines align and a double backslash ends a line. The cursor
+/// goes where the first expression starts.
+const solutionTemplate =
+    r'$$'
+    '\n'
+    r'\begin{aligned}'
+    '\n'
+    r' &= \\'
+    '\n'
+    r' &= \\'
+    '\n'
+    r' &= '
+    '\n'
+    r'\end{aligned}'
+    '\n'
+    r'$$';
+
+void insertSolution(TextEditingController c) =>
+    insertBlock(c, solutionTemplate, caret: solutionTemplate.indexOf(' &='));
 
 /// The text a toolbar button acts on: a plain editor's controller, or the
 /// paragraph being edited in the live editor.
@@ -347,6 +379,52 @@ bool insideMath(String text, int offset) {
   return open != null;
 }
 
+/// The formula the cursor at [offset] is in, for the floating preview:
+/// its LaTeX and whether it is a `$$` display formula. A formula still
+/// being typed (no closing `$` yet) counts, up to the end of its paragraph
+/// (an inline one, its line). Null outside any formula, and for text the
+/// reading view would not draw as math either (`$ 5 $`, prices).
+({String tex, bool display})? formulaAt(String text, int offset) {
+  final at = offset.clamp(0, text.length);
+  final paraStart = at == 0 ? 0 : text.lastIndexOf('\n\n', at - 1) + 1;
+  final next = text.indexOf('\n\n', at);
+  final paraEnd = next == -1 ? text.length : next;
+  final para = text.substring(paraStart, paraEnd);
+  final caret = at - paraStart;
+  String? open;
+  var openEnd = 0;
+  for (final m in RegExp(r'(?<!\\)\$\$?').allMatches(para)) {
+    final t = m[0]!;
+    if (open == null) {
+      open = t;
+      openEnd = m.end;
+      continue;
+    }
+    if (open != t && t != r'$$') continue;
+    // A closed formula: is the cursor inside it?
+    if (caret >= openEnd && caret <= m.start) {
+      return _formula(para.substring(openEnd, m.start), open == r'$$');
+    }
+    open = null;
+  }
+  if (open != null && caret >= openEnd) {
+    var rest = para.substring(openEnd);
+    if (open == r'$') {
+      final lineEnd = rest.indexOf('\n');
+      if (lineEnd != -1) rest = rest.substring(0, lineEnd);
+    }
+    return _formula(rest, open == r'$$');
+  }
+  return null;
+}
+
+({String tex, bool display})? _formula(String tex, bool display) {
+  if (tex.trim().isEmpty) return null;
+  // Inline math needs no space just inside the dollars, as in the reader.
+  if (!display && (tex.startsWith(RegExp(r'\s')))) return null;
+  return (tex: tex.trim(), display: display);
+}
+
 /// A command offered when `/` is typed: [name] is what you type after the
 /// slash; [aliases] match too.
 /// Where a slash command is offered: in plain text, only inside a formula
@@ -449,6 +527,14 @@ List<SlashCommand> markdownSlashCommands(
     run: () => a.apply(insertDisplayMath),
   ),
   SlashCommand(
+    name: 'solution',
+    label: 'Solution steps',
+    detail: 'Working lined up on =',
+    aliases: const ['steps', 'working', 'derivation', 'aligned', 'align'],
+    leading: _commandIcon(Icons.format_align_left),
+    run: () => a.apply(insertSolution),
+  ),
+  SlashCommand(
     name: 'heading',
     label: 'Heading',
     aliases: const ['h2', 'title'],
@@ -471,8 +557,17 @@ List<SlashCommand> markdownSlashCommands(
   SlashCommand(
     name: 'code',
     label: 'Code',
+    detail: 'Inline  `x`',
     leading: _commandIcon(Icons.code),
     run: () => a.apply((c) => wrapSelection(c, '`')),
+  ),
+  SlashCommand(
+    name: 'codeblock',
+    label: 'Code block',
+    detail: 'Tab indents, Enter keeps indentation',
+    aliases: const ['snippet', 'program', 'fence', 'pre'],
+    leading: _commandIcon(Icons.data_object),
+    run: () => a.apply(insertCodeBlock),
   ),
   SlashCommand(
     name: 'table',
@@ -510,6 +605,14 @@ List<SlashCommand> markdownSlashCommands(
     where: SlashWhere.table,
     leading: _commandIcon(Icons.delete_outline),
     run: () => a.tableEdit(deleteTableColumn),
+  ),
+  SlashCommand(
+    name: 'deletetable',
+    label: 'Delete table',
+    detail: 'The whole table',
+    where: SlashWhere.table,
+    leading: _commandIcon(Icons.delete_forever_outlined),
+    run: () => a.tableEdit(deleteTable),
   ),
   // Inside a formula only: outside one, "/" offers the inserts above and
   // Formula, so the list stays short. The "..." menu's Math symbols

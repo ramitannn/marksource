@@ -240,5 +240,149 @@ The vault is at `$f`.
 
 If the request names an entry ("open chain rule"), find its path in the
 index and open it directly.
+
+For the user's own notes use /marksource-fetch (gather a topic),
+/marksource-explain (explain a note) or /marksource-add (add to the
+slipbox).
 ''';
+}
+
+/// Every Claude Code skill the app installs, by name (also the slash
+/// command): /marksource (AI slipbox lookup), /marksource-add,
+/// /marksource-explain and /marksource-fetch. [slipboxFolder] is the
+/// slipbox (its `Notes/` Markdown copy and `Capture/` drop folder);
+/// [aiFolder] its AI slipbox.
+Map<String, String> buildClaudeSkills(String slipboxFolder, String aiFolder) {
+  final s = slipboxFolder.replaceAll(r'\', '/');
+  final f = aiFolder.replaceAll(r'\', '/');
+  const notesFormat = '''
+Notes are kept as Markdown in `{s}/Notes/`: one .md per note, in the
+user's folders (subfolders of Notes/). Each starts with front matter (id,
+type: fleeting, literature, reference or permanent, created, keywords,
+and citation for a reference), then `# title`, the body, and `## Links`:
+lines like `[[path|title]]: reason`. These files are a copy the app
+rewrites: never edit them.''';
+  final notes = notesFormat.replaceAll('{s}', s);
+  return {
+    'marksource': buildClaudeSkill(aiFolder),
+    'marksource-add':
+        '''---
+name: marksource-add
+description: Add to the user's Marksource slipbox when they call /marksource-add - new notes (as fleeting notes in their inbox), AI slipbox entries (as suggestions), or tidying existing notes (folders, keywords).
+argument-hint: "[what to add]"
+disable-model-invocation: true
+---
+
+# Add to the Marksource slipbox
+
+If the user gave no request with the command, ask what they want to add
+and wait for the answer. Do nothing else first.
+
+$notes
+
+Decide which of these the request is, then do it:
+
+1. **A note for the user** (an idea, a summary, a worked example, a
+   reminder): write one new file per idea into `$s/Capture/`, in the
+   format in `$s/Capture/README.md`. Marksource turns it into a fleeting
+   note in the user's Inbox (within a second if it is open, else at its
+   next start). It is a draft: the user promotes it to a permanent note in
+   their own words. Say so.
+2. **Knowledge for Claude to recall later** (a rule, a fact about the
+   user, a project detail): write a suggestion into `$f/inbox/` following
+   `$f/inbox/README.md`. The user accepts or discards it in the app.
+3. **Tidying existing notes**: find each note's id in the front matter of
+   its file under Notes/, then write an organise file into `$s/Capture/`
+   (action: organise) to move it to a folder and/or add keywords.
+
+Rules:
+- Never write literature or permanent notes, never change the text of an
+  existing note, and never edit vault.json, Notes/ or `$f/entries/`. If the
+  user wants a note's text changed, say they edit it in Marksource, and
+  offer a new fleeting note instead.
+- Check for duplicates first: search Notes/ (Grep) for the topic. If a note
+  already covers it, say which and ask before adding.
+- One idea per note, short, plain Markdown; maths as \$...\$ inline and
+  \$\$...\$\$ on its own line.
+- Keywords answer "when would I want to find this again?", not what the
+  topic is: few, lower case.
+- Folders: reuse the user's existing folders (subfolders of Notes/); make a
+  new one only when asked.
+- File names: short, kebab-case, .md; never overwrite a file.
+
+Finish by listing what you added and where it will appear (Inbox, AI
+slipbox suggestions, or which notes moved).
+''',
+    'marksource-explain':
+        '''---
+name: marksource-explain
+description: Explain notes in the user's Marksource slipbox or entries in their AI slipbox when they call /marksource-explain - what a note says, how it connects, or what the slipbox holds.
+argument-hint: "[note, topic or folder]"
+disable-model-invocation: true
+---
+
+# Explain from the Marksource slipbox
+
+Read only: never write or change anything.
+
+$notes
+
+The AI slipbox is at `$f`: read `$f/INDEX.md` first, then only the entries
+in `$f/entries/` you need.
+
+1. If the user named nothing, say what can be explained: how many notes of
+   each type there are (count `type:` in the front matter), the top-level
+   folders, and the AI slipbox's index sections. Then ask what to explain.
+2. Find what they mean by title (file names are titles), keywords or text
+   (Grep across Notes/). If several match, list them and ask.
+3. Explain it plainly: what it claims and why, any maths step by step, and
+   where it sits: what it links to and the reason given, what links to it
+   (Grep other notes for its title inside [[...]]), and for a literature
+   note the reference it cites.
+4. Keep what the note says apart from what you add: mark your own additions
+   ("Beyond the note: ..."). If a note looks wrong, say so and why.
+5. Name the files you used.
+''',
+    'marksource-fetch':
+        '''---
+name: marksource-fetch
+description: Gather what the user's Marksource slipbox and AI slipbox hold about a topic when they call /marksource-fetch, searching with keywords drawn from the request.
+argument-hint: "[topic or question]"
+disable-model-invocation: true
+---
+
+# Fetch a topic from the Marksource slipbox
+
+Read only: never write or change anything.
+
+If the user gave no topic with the command, ask what to fetch and wait for
+the answer. Do nothing else first.
+
+$notes
+
+The AI slipbox is at `$f` (`INDEX.md`, then `entries/`).
+
+1. **Search terms.** From the request, list 5 to 15 terms: its key words
+   and phrases as written; other forms of them (integral, integrals,
+   integration); synonyms and the field's own vocabulary (volume of
+   revolution: disk method, washer, shell method); abbreviations both ways;
+   for maths, the LaTeX too (\\int, \\sqrt). Show the list on one line.
+2. **AI slipbox index.** Grep each term (case-insensitive) in
+   `$f/INDEX.md`.
+3. **Notes.** Grep each term (case-insensitive, files only) across
+   `$s/Notes/`.
+4. **Rank** the files by how many different terms they match; a match in
+   the `# title` line or `keywords:` counts double. Open only the top 5 to
+   8 (and matching AI entries).
+5. **Follow links** one step (`## Links` in notes, `## Related` in AI
+   entries) only when the link's reason shows it is on the topic.
+6. **Report**: a short summary of what the slipbox says on the topic; then
+   the sources (title, type, path), each with one line on what it gave;
+   then the gaps: parts of the request nothing covers, and terms that found
+   nothing. Offer /marksource-add for a gap.
+
+Never present your own knowledge as if it came from the notes: mark it.
+AI slipbox entries marked (stale) may be out of date: say so.
+''',
+  };
 }

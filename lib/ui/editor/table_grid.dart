@@ -23,6 +23,7 @@ class TableGrid extends StatefulWidget {
     required this.onRaw,
     this.onLeaveUp,
     this.onLeaveDown,
+    this.onDelete,
     this.commands = const [],
     this.actions = const [],
   });
@@ -41,6 +42,10 @@ class TableGrid extends StatefulWidget {
   final VoidCallback onRaw;
   final VoidCallback? onLeaveUp;
   final VoidCallback? onLeaveDown;
+
+  /// "Delete table": removes the whole table (the owner asks first when it
+  /// holds anything).
+  final VoidCallback? onDelete;
 
   /// The slash menu and bubble inside cells (inline ones only).
   final List<SlashCommand> commands;
@@ -429,6 +434,22 @@ class TableGridState extends State<TableGrid> {
                 _columns < 2 ? null : deleteColumn,
               ),
               button('raw', Icons.code, 'Markdown', widget.onRaw),
+              if (widget.onDelete case final delete?)
+                TextButton.icon(
+                  key: const Key('table-delete-table'),
+                  onPressed: delete,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Palette.danger,
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(fontSize: 12.5),
+                  ),
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text(
+                    'Delete table',
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: Text(

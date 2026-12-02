@@ -98,17 +98,28 @@ class InlineMathBuilder extends MarkdownElementBuilder {
 
   final bool quiet;
 
+  /// Returned as text holding the formula as a [WidgetSpan], not as a bare
+  /// widget: the Markdown builder merges text widgets into one paragraph,
+  /// but places any other widget as a separate box in a Wrap, which pushed
+  /// the words after a formula onto a new line whenever they did not fit
+  /// beside it.
   @override
   Widget? visitElementAfterWithContext(
     BuildContext context,
     md.Element element,
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
-  ) => mathView(
-    element.textContent,
-    display: false,
-    fontSize: (parentStyle?.fontSize ?? 17) * inlineMathScale,
-    quiet: quiet,
+  ) => Text.rich(
+    WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: mathView(
+        element.textContent,
+        display: false,
+        fontSize: (parentStyle?.fontSize ?? 17) * inlineMathScale,
+        quiet: quiet,
+      ),
+    ),
   );
 }
 
@@ -126,9 +137,8 @@ class BlockMathBuilder extends MarkdownElementBuilder {
     md.Element element,
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Center(
+  ) {
+    final math = Center(
       // Long formulas scroll sideways instead of overflowing.
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -139,8 +149,32 @@ class BlockMathBuilder extends MarkdownElementBuilder {
           quiet: quiet,
         ),
       ),
-    ),
-  );
+    );
+    if (!MathLook.boxed) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: math,
+      );
+    }
+    // One look for every formula and worked solution: a quiet panel.
+    return Container(
+      key: const Key('formula-box'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: Palette.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Palette.border),
+      ),
+      child: math,
+    );
+  }
+}
+
+/// How display formulas (`$$`) look, set app-wide from Settings > Display
+/// (`AppState.boxFormulas`) by `ZettelApp`, like the theme.
+abstract final class MathLook {
+  /// A box around every display formula and solution.
+  static bool boxed = true;
 }
 
 /// Math symbols, grouped as the symbol picker shows them. `|` marks where

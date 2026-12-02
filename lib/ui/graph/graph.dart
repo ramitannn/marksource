@@ -1,9 +1,12 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' show PointMode;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/graph/graph_sim.dart';
 import 'package:marksource/ui/look/colors.dart';
 import 'package:marksource/ui/look/format.dart';
 import 'package:marksource/ui/look/theme.dart';
@@ -126,6 +129,11 @@ class ForceGraph extends StatefulWidget {
   final String emptyText;
   final String hint;
 
+  /// Large graphs lay out on a worker isolate. Tests that drive a large
+  /// graph frame by frame turn this off, since a worker answers in real
+  /// time, outside the test's clock.
+  static bool layoutOnWorker = true;
+
   @override
   State<ForceGraph> createState() => _ForceGraphState();
 }
@@ -191,36 +199,46 @@ class NoteGraph extends StatelessWidget {
   }
 }
 
+/// A node as drawn: its item, where it is (copied from the [GraphSim]
+/// after each step) and its index in the simulation's arrays.
 class _Node {
-  _Node(this.item, this.pos);
+  _Node(this.item, Offset at) : x = at.dx, y = at.dy;
 
   GraphItem item;
-  Offset pos;
-  Offset vel = Offset.zero;
-  Offset force = Offset.zero;
+  double x, y;
+  int index = 0;
   int degree = 0;
+
+  Offset get pos => Offset(x, y);
+  set pos(Offset p) {
+    x = p.dx;
+    y = p.dy;
+  }
 }
 
+/// An edge holds its two nodes, so the painter does not look them up by id.
 class _Edge {
   const _Edge(this.a, this.b);
 
-  final String a;
-  final String b;
+  final _Node a;
+  final _Node b;
 }
 
 class _ForceGraphState extends State<ForceGraph>
     with SingleTickerProviderStateMixin {
-  // Simulation constants, tuned for up to a few hundred notes.
-  static const _repulsion = 9000.0;
-  static const _spring = 0.04;
-  static const _restLength = 110.0;
-  static const _gravity = 0.012;
-  static const _damping = 0.82;
-  static const _cooling = 0.985;
-  static const _minAlpha = 0.01;
+  /// The layout (graph_sim.dart): run here for graphs up to
+  /// [GraphSim.largeGraph] nodes, on a worker isolate ([_worker]) above, so
+  /// a large graph settling never holds up hovering, panning or the rest of
+  /// the app.
+  GraphSim? _sim;
+  GraphSimWorker? _worker;
+
+  /// Temperature to raise the worker's layout to with its next step.
+  double _reheatTo = 0;
 
   late final Ticker _ticker = createTicker((_) => _step());
   final Map<String, _Node> _nodes = {};
+  List<_Node> _list = const [];
 
   /// Laid-out labels, reused across frames: text layout is the costliest
   /// part of a frame. Keyed by note id plus everything that changes the
@@ -258,6 +276,7 @@ class _ForceGraphState extends State<ForceGraph>
   @override
   void dispose() {
     _ticker.dispose();
+    _worker?.dispose();
     for (final tp in _labels.values) {
       tp.dispose();
     }
@@ -273,7 +292,7 @@ class _ForceGraphState extends State<ForceGraph>
         '${widget.centreId}|${widget.links.length}|${ids.join(',')}';
     if (signature == _signature) {
       // Same shape: only labels or colours may have changed.
-      for (final n in _nodes.values) {
+      for (final n in _list) {
         n.item = byId[n.item.id] ?? n.item;
       }
       return;
@@ -313,22 +332,52 @@ class _ForceGraphState extends State<ForceGraph>
         );
       }
     }
+    _list = _nodes.values.toList();
 
     _edges.clear();
     final seen = <String>{};
     for (final (a, b) in widget.links) {
       if (a == b) continue;
-      if (!_nodes.containsKey(a) || !_nodes.containsKey(b)) continue;
-      final key = ([a, b]..sort()).join('|');
+      final na = _nodes[a], nb = _nodes[b];
+      if (na == null || nb == null) continue;
+      final key = a.compareTo(b) < 0 ? '$a|$b' : '$b|$a';
       if (!seen.add(key)) continue;
-      _edges.add(_Edge(a, b));
-      _nodes[a]!.degree++;
-      _nodes[b]!.degree++;
+      _edges.add(_Edge(na, nb));
+      na.degree++;
+      nb.degree++;
     }
 
+    // Arrays for the simulation, in node order.
+    final n = _list.length;
+    final xs = Float64List(n), ys = Float64List(n);
+    for (var i = 0; i < n; i++) {
+      final node = _list[i]..index = i;
+      xs[i] = node.x;
+      ys[i] = node.y;
+    }
+    final ea = Int32List(_edges.length), eb = Int32List(_edges.length);
+    for (var e = 0; e < _edges.length; e++) {
+      ea[e] = _edges[e].a.index;
+      eb[e] = _edges[e].b.index;
+    }
+    final pinned = _nodes[widget.centreId]?.index ?? -1;
     _alpha = 1;
+    _reheatTo = 0;
+    if (n > GraphSim.largeGraph &&
+        ForceGraph.layoutOnWorker &&
+        !_reduceMotion &&
+        !(_worker?.failed ?? false)) {
+      _sim = null;
+      (_worker ??= GraphSimWorker(
+        onStep: _applyStep,
+      )).start(xs, ys, ea, eb, pinned: pinned);
+    } else {
+      _worker?.dispose();
+      _worker = null;
+      _sim = GraphSim(x: xs, y: ys, edgeA: ea, edgeB: eb, pinned: pinned);
+    }
     if (_reduceMotion) {
-      while (_alpha > _minAlpha) {
+      while (_alpha > GraphSim.minAlpha) {
         _simulate();
       }
     } else if (!_ticker.isActive) {
@@ -344,89 +393,70 @@ class _ForceGraphState extends State<ForceGraph>
     _nodes[id] = _Node(item, previous[id]?.pos ?? seed);
   }
 
+  /// One step here (small graphs), positions copied to the nodes.
   void _simulate() {
-    final list = _nodes.values.toList();
-    for (final n in list) {
-      n.force = -n.pos * _gravity;
+    final sim = _sim;
+    if (sim == null) return;
+    sim.dragging = _nodes[_dragging]?.index ?? -1;
+    sim.step();
+    for (final node in _list) {
+      node
+        ..x = sim.x[node.index]
+        ..y = sim.y[node.index];
     }
-    if (list.length <= _exactLimit) {
-      for (var i = 0; i < list.length; i++) {
-        for (var j = i + 1; j < list.length; j++) {
-          _repel(list[i], list[j]);
-        }
-      }
-    } else {
-      _repelNearby(list);
-    }
-    for (final e in _edges) {
-      final a = _nodes[e.a]!, b = _nodes[e.b]!;
-      final delta = b.pos - a.pos;
-      final d = math.max(delta.distance, 0.01);
-      final f = delta / d * ((d - _restLength) * _spring);
-      a.force += f;
-      b.force -= f;
-    }
-    for (final n in list) {
-      if (n.item.id == widget.centreId || n.item.id == _dragging) continue;
-      n.vel = (n.vel + n.force * _alpha) * _damping;
-      n.pos += n.vel;
-    }
-    _alpha *= _cooling;
+    _alpha = sim.alpha;
   }
 
-  // Up to this many nodes every pair repels (exact). Above it, only nodes
-  // in neighbouring grid cells do: repulsion falls with distance squared,
-  // so the far pairs barely matter, and this turns O(n^2) into about O(n).
-  static const _exactLimit = 150;
-  static const _cell = 320.0;
-
-  static void _repel(_Node a, _Node b) {
-    final delta = a.pos - b.pos;
-    final d2 = math.max(delta.distanceSquared, 25.0);
-    final f = delta / math.sqrt(d2) * (_repulsion / d2);
-    a.force += f;
-    b.force -= f;
-  }
-
-  static void _repelNearby(List<_Node> list) {
-    final grid = <(int, int), List<_Node>>{};
-    for (final n in list) {
-      final key = ((n.pos.dx / _cell).floor(), (n.pos.dy / _cell).floor());
-      (grid[key] ??= []).add(n);
+  /// A step done by the worker: its positions, drawn on the next frame.
+  void _applyStep(Float64List xy, double alpha) {
+    if (!mounted || xy.length != _list.length * 2) return;
+    final held = _nodes[_dragging];
+    for (final node in _list) {
+      if (identical(node, held)) continue; // the pointer has it
+      node
+        ..x = xy[node.index * 2]
+        ..y = xy[node.index * 2 + 1];
     }
-    // Each cell against itself and four forward neighbours, so every
-    // pair of nearby nodes is visited once.
-    const forward = [(1, 0), (-1, 1), (0, 1), (1, 1)];
-    for (final MapEntry(key: (cx, cy), value: cell) in grid.entries) {
-      for (var i = 0; i < cell.length; i++) {
-        for (var j = i + 1; j < cell.length; j++) {
-          _repel(cell[i], cell[j]);
-        }
-      }
-      for (final (dx, dy) in forward) {
-        final other = grid[(cx + dx, cy + dy)];
-        if (other == null) continue;
-        for (final a in cell) {
-          for (final b in other) {
-            _repel(a, b);
-          }
-        }
-      }
-    }
+    _alpha = alpha;
+    setState(() {});
   }
 
   void _step() {
+    final worker = _worker;
+    if (worker != null && !worker.failed) {
+      if (!worker.busy) {
+        final held = _nodes[_dragging];
+        worker.request(
+          dragging: held?.index ?? -1,
+          dx: held?.x ?? 0,
+          dy: held?.y ?? 0,
+          reheat: _reheatTo,
+        );
+        _reheatTo = 0;
+      }
+      if (_alpha < GraphSim.minAlpha && _dragging == null && !worker.busy) {
+        _ticker.stop();
+      }
+      return;
+    }
+    if (worker != null && worker.failed && _sim == null) {
+      // The worker could not start: simulate here instead.
+      _signature = '';
+      _rebuildGraph();
+      return;
+    }
     _simulate();
-    if (_alpha < _minAlpha && _dragging == null) _ticker.stop();
+    if (_alpha < GraphSim.minAlpha && _dragging == null) _ticker.stop();
     setState(() {});
   }
 
   void _reheat() {
     _alpha = math.max(_alpha, 0.3);
+    _sim?.reheat();
+    _reheatTo = 0.3;
     if (!_reduceMotion && !_ticker.isActive) _ticker.start();
   }
 
-  Offset _toScreen(Offset world) => _origin + _pan + world * _scale;
   Offset _toWorld(Offset screen) => (screen - _origin - _pan) / _scale;
 
   static double radiusOf(_Node n, bool centre) => centre
@@ -436,10 +466,14 @@ class _ForceGraphState extends State<ForceGraph>
       : 5 + 1.6 * math.sqrt(n.degree.toDouble());
 
   String? _hit(Offset screen) {
+    // In world units, without an Offset per node.
+    final wx = (screen.dx - _origin.dx - _pan.dx) / _scale;
+    final wy = (screen.dy - _origin.dy - _pan.dy) / _scale;
     String? best;
     var bestDist = double.infinity;
-    for (final n in _nodes.values) {
-      final d = (_toScreen(n.pos) - screen).distance;
+    for (final n in _list) {
+      final dx = n.x - wx, dy = n.y - wy;
+      final d = math.sqrt(dx * dx + dy * dy) * _scale;
       final reach = radiusOf(n, n.item.id == widget.centreId) * _scale + 8;
       if (d < reach && d < bestDist) {
         best = n.item.id;
@@ -450,11 +484,11 @@ class _ForceGraphState extends State<ForceGraph>
   }
 
   void _fitScale(Size size) {
-    if (_userView || _dragging != null || _nodes.isEmpty) return;
+    if (_userView || _dragging != null || _list.isEmpty) return;
     var maxX = 1.0, maxY = 1.0;
-    for (final n in _nodes.values) {
-      maxX = math.max(maxX, n.pos.dx.abs());
-      maxY = math.max(maxY, n.pos.dy.abs());
+    for (final n in _list) {
+      maxX = math.max(maxX, n.x.abs());
+      maxY = math.max(maxY, n.y.abs());
     }
     const margin = 70.0; // room for labels
     final target = math
@@ -513,7 +547,13 @@ class _ForceGraphState extends State<ForceGraph>
             if (n == null) return;
             setState(() {
               n.pos = _toWorld(d.localPosition);
-              n.vel = Offset.zero;
+              final sim = _sim;
+              if (sim != null) {
+                sim.x[n.index] = n.x;
+                sim.y[n.index] = n.y;
+                sim.vx[n.index] = 0;
+                sim.vy[n.index] = 0;
+              }
             });
             _reheat();
           },
@@ -525,13 +565,12 @@ class _ForceGraphState extends State<ForceGraph>
             key: widget.paintKey,
             size: size,
             painter: _GraphPainter(
-              nodes: _nodes.values.toList(),
+              nodes: _list,
               edges: _edges,
-              lookup: _nodes,
               centreId: widget.centreId,
               selectedId: widget.selectedId,
               hovered: _hovered,
-              toScreen: _toScreen,
+              origin: _origin + _pan,
               scale: _scale,
               allLabels: !widget.interactive || _scale >= 0.75,
               labels: _labels,
@@ -606,11 +645,10 @@ class _GraphPainter extends CustomPainter {
   _GraphPainter({
     required this.nodes,
     required this.edges,
-    required this.lookup,
     required this.centreId,
     required this.selectedId,
     required this.hovered,
-    required this.toScreen,
+    required this.origin,
     required this.scale,
     required this.allLabels,
     required this.labels,
@@ -618,60 +656,178 @@ class _GraphPainter extends CustomPainter {
 
   final List<_Node> nodes;
   final List<_Edge> edges;
-  final Map<String, _Node> lookup;
   final String? centreId;
   final String? selectedId;
   final String? hovered;
-  final Offset Function(Offset) toScreen;
+
+  /// Screen position of the world origin (centre plus pan).
+  final Offset origin;
   final double scale;
   final bool allLabels;
   final Map<String, TextPainter> labels;
 
+  /// How far past the edge of the view a node still counts as visible: its
+  /// dot or label may reach in.
+  static const _margin = 120.0;
+
   @override
   void paint(Canvas canvas, Size size) {
+    final ox = origin.dx, oy = origin.dy, s = scale;
+    const left = -_margin, top = -_margin;
+    final right = size.width + _margin, bottom = size.height + _margin;
+
     // When a node is hovered, everything not touching it recedes.
     final focus = <String>{};
-    if (hovered != null) {
+    final dimming = hovered != null;
+    if (dimming) {
       focus.add(hovered!);
       for (final e in edges) {
-        if (e.a == hovered) focus.add(e.b);
-        if (e.b == hovered) focus.add(e.a);
+        if (e.a.item.id == hovered) focus.add(e.b.item.id);
+        if (e.b.item.id == hovered) focus.add(e.a.item.id);
       }
     }
-    bool dimmed(String id) => hovered != null && !focus.contains(id);
 
+    // Edges in two batched draw calls (plain, then the hovered note's),
+    // skipping any whose box misses the view.
+    final plain = Float32List(edges.length * 4);
+    final active = <double>[];
+    var count = 0;
     for (final e in edges) {
-      final a = lookup[e.a]!, b = lookup[e.b]!;
-      final active = hovered != null && (e.a == hovered || e.b == hovered);
-      final paint = Paint()
-        ..strokeWidth = active ? 1.6 : 1
-        ..color = active
-            ? Palette.accent.withValues(alpha: 0.75)
-            : Palette.border.withValues(alpha: hovered != null ? 0.4 : 1);
-      canvas.drawLine(toScreen(a.pos), toScreen(b.pos), paint);
+      final ax = ox + e.a.x * s, ay = oy + e.a.y * s;
+      final bx = ox + e.b.x * s, by = oy + e.b.y * s;
+      if ((ax < left && bx < left) ||
+          (ax > right && bx > right) ||
+          (ay < top && by < top) ||
+          (ay > bottom && by > bottom)) {
+        continue;
+      }
+      if (dimming && (e.a.item.id == hovered || e.b.item.id == hovered)) {
+        active.addAll([ax, ay, bx, by]);
+      } else {
+        plain
+          ..[count++] = ax
+          ..[count++] = ay
+          ..[count++] = bx
+          ..[count++] = by;
+      }
+    }
+    if (count > 0) {
+      canvas.drawRawPoints(
+        PointMode.lines,
+        Float32List.sublistView(plain, 0, count),
+        Paint()
+          ..strokeWidth = 1
+          // Light enough to read as a web between the dots.
+          ..color = Palette.muted.withValues(alpha: dimming ? 0.12 : 0.32),
+      );
+    }
+    if (active.isNotEmpty) {
+      canvas.drawRawPoints(
+        PointMode.lines,
+        Float32List.fromList(active),
+        Paint()
+          ..strokeWidth = 1.6
+          ..color = Palette.accent.withValues(alpha: 0.75),
+      );
     }
 
+    // Dots batched by colour and size: one round-capped point draw per
+    // group instead of one circle per note. Sizes are rounded to half a
+    // pixel so the groups stay few. Hollow notes get a paper-coloured
+    // centre in a second pass.
+    // Pass 1: which nodes are on screen, and each one's group: colour (with
+    // fade) and diameter in half pixels, packed into one int so no object is
+    // made per node. Pass 2 fills one fixed-size float buffer per group.
+    final visible = <_Node>[];
+    final keys = <int>[];
+    final counts = <int, int>{};
+    final holeCounts = <int, int>{};
+    // Dots shrink with the zoom (to a floor), so a zoomed-out graph of
+    // thousands reads as texture rather than one grey blob.
+    final rScale = (s * 1.6).clamp(0.3, 1.0);
     for (final n in nodes) {
+      final px = ox + n.x * s, py = oy + n.y * s;
+      if (px < left || px > right || py < top || py > bottom) continue;
+      final id = n.item.id;
+      final r = _ForceGraphState.radiusOf(n, id == centreId) * rScale;
+      final half = (r * 4).round(); // diameter in half pixels
+      final fade = dimming && !focus.contains(id) ? 0.3 : 1.0;
+      final fill =
+          n.item.color ?? (id == hovered ? Palette.text : Palette.muted);
+      final key = fill.withValues(alpha: fade).toARGB32() * 256 + half;
+      visible.add(n);
+      keys.add(key);
+      counts[key] = (counts[key] ?? 0) + 1;
+      // Too small to show a hole: a tiny ring reads as a dark speck.
+      if (n.item.hollow && half >= 16) {
+        holeCounts[half - 8] = (holeCounts[half - 8] ?? 0) + 1;
+      }
+    }
+    final buffers = {
+      for (final MapEntry(:key, :value) in counts.entries)
+        key: Float32List(value * 2),
+    };
+    final holeBuffers = {
+      for (final MapEntry(:key, :value) in holeCounts.entries)
+        key: Float32List(value * 2),
+    };
+    final fill = <int, int>{};
+    final holeFill = <int, int>{};
+    for (var i = 0; i < visible.length; i++) {
+      final n = visible[i];
+      final px = ox + n.x * s, py = oy + n.y * s;
+      final key = keys[i];
+      final at = fill[key] ?? 0;
+      buffers[key]!
+        ..[at] = px
+        ..[at + 1] = py;
+      fill[key] = at + 2;
+      final half = key % 256;
+      if (n.item.hollow && half >= 16) {
+        final h = half - 8;
+        final hat = holeFill[h] ?? 0;
+        holeBuffers[h]!
+          ..[hat] = px
+          ..[hat + 1] = py;
+        holeFill[h] = hat + 2;
+      }
+    }
+    for (final MapEntry(:key, value: points) in buffers.entries) {
+      canvas.drawRawPoints(
+        PointMode.points,
+        points,
+        Paint()
+          ..color = Color(key ~/ 256)
+          ..strokeWidth = (key % 256) / 2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    final paper = Palette.paper;
+    for (final MapEntry(:key, value: points) in holeBuffers.entries) {
+      canvas.drawRawPoints(
+        PointMode.points,
+        points,
+        Paint()
+          ..color = paper
+          ..strokeWidth = key / 2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Rings and labels for visible nodes only. A ring marks the open note;
+    // a fainter one the hovered note.
+    // Labels drawn this frame; the rest of the cache is released below.
+    final used = <String>{};
+    for (final n in visible) {
       final id = n.item.id;
       final isCentre = id == centreId;
       final marked = isCentre || id == selectedId;
-      final r = _ForceGraphState.radiusOf(n, isCentre) * scale.clamp(0.6, 1.0);
-      final p = toScreen(n.pos);
-      final fade = dimmed(id) ? 0.3 : 1.0;
-      final own = n.item.color;
-
-      final fill = own ?? (id == hovered ? Palette.text : Palette.muted);
-      canvas.drawCircle(p, r, Paint()..color = fill.withValues(alpha: fade));
-      // Fleeting notes are drawn hollow: unprocessed, not yet part of the web.
-      if (n.item.hollow) {
-        canvas.drawCircle(
-          p,
-          r - 2,
-          Paint()..color = Palette.paper.withValues(alpha: fade),
-        );
-      }
-      // A ring marks the open note; a fainter one the hovered note.
-      if (marked || id == hovered) {
+      final hot = id == hovered;
+      if (!marked && !hot && !allLabels && !focus.contains(id)) continue;
+      final r = _ForceGraphState.radiusOf(n, isCentre) * rScale;
+      final p = Offset(ox + n.x * s, oy + n.y * s);
+      final fade = dimming && !focus.contains(id) ? 0.3 : 1.0;
+      if (marked || hot) {
         canvas.drawCircle(
           p,
           r + 3,
@@ -683,13 +839,32 @@ class _GraphPainter extends CustomPainter {
             ),
         );
       }
-
-      if (!allLabels && !marked && !focus.contains(id)) continue;
       final label = n.item.label;
-      final bright = marked || id == hovered;
+      final bright = marked || hot;
       final key = '$id|$label|$bright|$marked|$fade|${Palette.version}';
       final tp = labels[key] ??= _layoutLabel(label, bright, marked, fade);
+      used.add(key);
       tp.paint(canvas, p + Offset(-tp.width / 2, r + 5));
+    }
+    _trimLabels(used);
+  }
+
+  /// Keeps the label cache close to what the view shows. Each laid-out
+  /// label holds a paragraph in memory, so thousands of them cost real RAM.
+  /// Labels drawn this frame ([used]) always stay; others stay while there
+  /// is slack (panning back and forth reuses them) and go once the cache is
+  /// over twice what is shown, plus a little. Zoomed out, with no labels
+  /// shown, the cache empties. A fixed cap used to clear everything, which
+  /// at 5,000 notes laid every label out again on every frame.
+  void _trimLabels(Set<String> used) {
+    final limit = used.length * 2 + 200;
+    if (labels.length <= limit) return;
+    final stale = [
+      for (final k in labels.keys)
+        if (!used.contains(k)) k,
+    ];
+    for (final k in stale) {
+      labels.remove(k)?.dispose();
     }
   }
 
@@ -699,14 +874,6 @@ class _GraphPainter extends CustomPainter {
     bool marked,
     double fade,
   ) {
-    // A stale entry per look change is fine; cap the cache so it cannot grow
-    // without bound over a long session.
-    if (labels.length > 4000) {
-      for (final tp in labels.values) {
-        tp.dispose();
-      }
-      labels.clear();
-    }
     return TextPainter(
       text: TextSpan(
         text: label.length > 28 ? '${label.substring(0, 27)}...' : label,

@@ -3,6 +3,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/inline_tags.dart';
 import 'package:marksource/core/md_table.dart';
 import 'package:marksource/ui/editor/editor_assist.dart';
+import 'package:marksource/ui/editor/line_numbers.dart';
 import 'package:marksource/ui/editor/markdown.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
 import 'package:marksource/ui/editor/table_grid.dart';
@@ -40,6 +41,11 @@ List<String> splitBlocks(String md) {
 /// (a fresh paragraph not typed into yet) leave no trace.
 String joinBlocks(List<String> blocks) =>
     blocks.where((b) => b.trim().isNotEmpty).join('\n\n');
+
+/// A blank line the writer asked for (Enter on an empty line). Markdown
+/// collapses empty lines, so the space is kept as a non-breaking space:
+/// it renders as an empty line here, in Obsidian and in Typora.
+const blankLine = '&nbsp;';
 
 final _imageRe = RegExp(r'^\s*!\[([^\]]*)\]\((\S+?)(?:\s+"(.*)")?\)\s*$');
 
@@ -116,6 +122,10 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
   int? _active;
   bool _syncing = false;
 
+  /// The active paragraph is a kept blank line ([blankLine]), shown as an
+  /// empty field; it stays a blank line until something is typed in it.
+  bool _blank = false;
+
   /// The active paragraph is a table but is edited as Markdown text
   /// ("Markdown" under the grid); reset when the paragraph changes.
   bool _tableRaw = false;
@@ -191,10 +201,27 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
     final i = _active;
     if (i == null || _syncing) return;
     final text = _block.text;
+    final cursor = _block.selection.baseOffset;
+    // Enter on an empty line (or a kept blank line) leaves a blank line
+    // there and carries on in a fresh paragraph below, so the writer can
+    // add space; before, the empty paragraph was dropped and Enter seemed
+    // to do nothing.
+    if ((text == '\n' && cursor == 1) || (_blank && text == '\n')) {
+      setState(() {
+        _blocks[i] = blankLine;
+        _blocks.insert(i + 1, '');
+      });
+      _push();
+      _activate(i + 1);
+      return;
+    }
+    if (_blank) {
+      if (text.isEmpty) return; // still the blank line
+      _blank = false; // typed into: an ordinary paragraph now
+    }
     if (text == _blocks[i]) return;
     _blocks[i] = text;
-    // Enter on an empty line ends the paragraph and starts the next one.
-    final cursor = _block.selection.baseOffset;
+    // Enter twice at the end ends the paragraph and starts the next one.
     if (text.endsWith('\n\n') && cursor == text.length) {
       _splitActiveAt(cursor);
       return;
@@ -249,6 +276,15 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
   /// Starts editing paragraph [i] with the cursor at [at] (end if null).
   void _activate(int i, [int? at]) {
     final previous = _active;
+    // Every paragraph's field shares one focus node, and moving to another
+    // paragraph builds a new field. A node that stays focused across that
+    // never tells the new field it gained focus, so the field never opens
+    // its connection to the keyboard and typing goes nowhere (Enter twice
+    // left the new paragraph dead). Letting go first makes the request
+    // below a real focus change.
+    if (previous != null && previous != i && _focus.hasFocus) {
+      _focus.unfocus();
+    }
     setState(() {
       // Leaving an empty paragraph removes it.
       if (previous != null &&
@@ -263,9 +299,13 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       // A fresh grid per paragraph: one table's cells never carry over.
       _grid = GlobalKey<TableGridState>();
       _syncing = true;
+      _blank = _blocks[i].trim() == blankLine;
+      final shown = _blank ? '' : _blocks[i];
       _block.value = TextEditingValue(
-        text: _blocks[i],
-        selection: TextSelection.collapsed(offset: at ?? _blocks[i].length),
+        text: shown,
+        selection: TextSelection.collapsed(
+          offset: (at ?? shown.length).clamp(0, shown.length),
+        ),
       );
       _syncing = false;
     });
@@ -346,10 +386,65 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
         sel.baseOffset == 0 &&
         text.isEmpty &&
         i > 0) {
-      _activate(i - 1); // the empty paragraph is removed on the way
+      if (_blank) {
+        // Backspace on a kept blank line removes it.
+        setState(() {
+          _blocks.removeAt(i);
+          _active = null;
+          _blank = false;
+        });
+        _push();
+      }
+      _activate(i - 1); // an empty paragraph is removed on the way
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// Removes the table paragraph [i], asking first unless it is blank
+  /// (empty cells and the default "Column n" headers).
+  Future<void> _deleteTable(int i) async {
+    if (!tableIsBlank(_blocks[i])) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const Key('delete-table-dialog'),
+          backgroundColor: Palette.paper,
+          title: Text('Delete this table?', style: TextStyles.pageTitle),
+          content: Text(
+            'The table and everything in its cells go. Cancel keeps it.',
+            style: TextStyles.body,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              style: TextButton.styleFrom(foregroundColor: Palette.muted),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('delete-table-ok'),
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(backgroundColor: Palette.danger),
+              child: const Text('Delete table'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    if (i >= _blocks.length) return;
+    setState(() {
+      _blocks.removeAt(i);
+      _active = null;
+      _tableRaw = false;
+    });
+    _push();
+    // Carry on where the table was: the paragraph before it, else after.
+    if (_blocks.isEmpty) {
+      _activateEnd();
+    } else {
+      _activate(i > 0 ? i - 1 : 0, i > 0 ? null : 0);
+    }
   }
 
   Future<void> _editFigure(int i) async {
@@ -373,17 +468,34 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
 
   @override
   Widget build(BuildContext context) {
+    // Line numbers: each paragraph's first line as in the Markdown (Source
+    // view and the .md file); the paragraph being typed in numbers every
+    // line.
+    final numbered = widget.state.lineNumbers;
+    final starts = blockStartLines(_blocks);
+    final gutter = lineGutterWidth(
+      _blocks.isEmpty ? 1 : starts.last + lineCount(_blocks.last) - 1,
+    );
     final children = <Widget>[];
     for (var i = 0; i < _blocks.length; i++) {
+      final Widget block;
+      if (i == _active && !_gridMode) {
+        block = numbered
+            ? NumberedField(
+                controller: _block,
+                first: starts[i],
+                width: gutter,
+                child: _editing(),
+              )
+            : _editing();
+      } else {
+        final inner = i == _active ? _tableGrid(i) : _rendered(i);
+        block = numbered
+            ? NumberedBlock(number: starts[i], width: gutter, child: inner)
+            : inner;
+      }
       children.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: i != _active
-              ? _rendered(i)
-              : _gridMode
-              ? _tableGrid(i)
-              : _editing(),
-        ),
+        Padding(padding: const EdgeInsets.only(bottom: 14), child: block),
       );
     }
 
@@ -393,10 +505,14 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       if (_blocks.isEmpty)
         IgnorePointer(
           child: SelectionContainer.disabled(
-            child: Text(
-              widget.hint,
-              key: const Key('live-hint'),
-              style: TextStyles.reading.copyWith(color: Palette.faint),
+            child: Padding(
+              // Level with where the text goes when line numbers show.
+              padding: EdgeInsets.only(left: numbered ? gutter : 0),
+              child: Text(
+                widget.hint,
+                key: const Key('live-hint'),
+                style: TextStyles.reading.copyWith(color: Palette.faint),
+              ),
             ),
           ),
         ),
@@ -482,6 +598,7 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       onLeaveUp: i > 0 ? () => _activate(i - 1) : null,
       onLeaveDown: () =>
           i < _blocks.length - 1 ? _activate(i + 1, 0) : _activateEnd(),
+      onDelete: () => _deleteTable(i),
       commands: [
         for (final c in widget.commands)
           if (c.where == SlashWhere.math || inline.contains(c.name)) c,
@@ -492,34 +609,10 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
 
   /// The paragraph being edited, plus a live preview under it while it
   /// holds a formula (`$`), so math can be checked as it is typed.
-  Widget _editing() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _editingField(),
-      ValueListenableBuilder<TextEditingValue>(
-        valueListenable: _block,
-        builder: (context, value, _) {
-          if (!value.text.contains(r'$')) return const SizedBox.shrink();
-          return Container(
-            key: const Key('live-math-preview'),
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            decoration: BoxDecoration(
-              color: Palette.surface,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: Palette.border),
-            ),
-            child: MarkdownView(
-              value.text,
-              resolvePath: widget.state.resolvePath,
-              selectable: false,
-              quietMath: true,
-            ),
-          );
-        },
-      ),
-    ],
-  );
+  /// The paragraph being typed in. A formula under the cursor floats as a
+  /// preview beside its line (`EditorAssist.mathPreview`) instead of the
+  /// whole paragraph being drawn again underneath.
+  Widget _editing() => _editingField();
 
   Widget _editingField() {
     final field = TextField(
@@ -528,6 +621,9 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       focusNode: _focus,
       maxLines: null,
       style: TextStyles.reading,
+      // No minimum line height from the reading style: code lines are
+      // tighter than prose (each line takes its own spans' height).
+      strutStyle: StrutStyle.disabled,
       cursorColor: Palette.accent,
       decoration: InputDecoration(
         // The only paragraph, still empty: the hint stays as its
@@ -554,6 +650,7 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
               focus: _focus,
               commands: widget.commands,
               actions: widget.selectionActions,
+              mathPreview: true,
               child: field,
             ),
     );
@@ -745,6 +842,9 @@ class MarkdownSyntaxController extends TextEditingController {
     fontSize: 15,
   );
 
+  /// A line of a code block: monospaced at the code box's line height.
+  static TextStyle get _code => _mono.copyWith(height: 1.45);
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -767,15 +867,20 @@ class MarkdownSyntaxController extends TextEditingController {
     var fence = false;
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
-      if (line.trimLeft().startsWith('```')) {
-        fence = !fence;
-        spans.add(TextSpan(text: line, style: _mono.merge(_dim)));
-      } else if (fence) {
-        spans.add(TextSpan(text: line, style: _mono));
-      } else {
-        spans.addAll(_line(line));
+      final last = i == lines.length - 1;
+      // Code (fence lines and the lines between) sits tight, as in the code
+      // box, not at the reading text's roomy prose line height. The line
+      // break goes inside the same span: a line is as tall as its tallest
+      // span, so a prose-styled break would spread code lines apart again.
+      final isFence = line.trimLeft().startsWith('```');
+      if (isFence || fence) {
+        final style = isFence ? _code.merge(_dim) : _code;
+        if (isFence) fence = !fence;
+        spans.add(TextSpan(text: last ? line : '$line\n', style: style));
+        continue;
       }
-      if (i < lines.length - 1) spans.add(const TextSpan(text: '\n'));
+      spans.addAll(_line(line));
+      if (!last) spans.add(const TextSpan(text: '\n'));
     }
     return TextSpan(style: base, children: spans);
   }

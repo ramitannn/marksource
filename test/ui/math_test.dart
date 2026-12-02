@@ -93,18 +93,52 @@ void main() {
       r'Area: $\int_0^1 x^2\,dx$',
     );
     await tester.pumpAndSettle();
-    // Live preview under the paragraph shows the formula as math.
-    expect(find.byKey(const Key('live-math-preview')), findsOneWidget);
+    // The cursor sits after the closing $: no preview.
+    expect(find.byKey(const Key('math-preview')), findsNothing);
+    // Inside the formula, just that formula floats as math by the line.
+    final controller = input.controller!;
+    controller.selection = TextSelection.collapsed(
+      offset: controller.text.indexOf('x^2'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('math-preview')), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byKey(const Key('live-math-preview')),
+        of: find.byKey(const Key('math-preview')),
         matching: find.byType(Math),
       ),
       findsOneWidget,
     );
+    controller.selection = const TextSelection.collapsed(offset: 2);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('math-preview')), findsNothing);
 
     await tester.tap(find.byKey(const Key('capture-save')));
     await tester.pumpAndSettle();
     expect(vault.inbox().single.body, r'Area: $\int_0^1 x^2\,dx$');
+  });
+
+  test('formulaAt: the formula around the cursor, nothing outside one', () {
+    const t = r'Let $R$ be bounded by $y=\sqrt{x+2}$ and $x=7$.';
+    expect(formulaAt(t, t.indexOf('sqrt')), (
+      tex: r'y=\sqrt{x+2}',
+      display: false,
+    ));
+    expect(formulaAt(t, t.indexOf('R') + 1), (tex: 'R', display: false));
+    expect(formulaAt(t, t.indexOf('bounded')), isNull);
+    expect(formulaAt(t, t.length), isNull);
+    // Still being typed: no closing dollar yet, up to the end of the line.
+    expect(formulaAt(r'Area $\int_0^1', 14), (
+      tex: r'\int_0^1',
+      display: false,
+    ));
+    // A display block over several lines, cursor on a middle line.
+    const block = 'Text\n\n\$\$\na &= b \\\n &= c\n\$\$\n\nAfter';
+    final f = formulaAt(block, block.indexOf('&= c'));
+    expect(f?.display, isTrue);
+    expect(f?.tex, contains('&= c'));
+    expect(formulaAt(block, block.indexOf('After')), isNull);
+    // Prices are not maths.
+    expect(formulaAt(r'It costs $ 5 now', 10), isNull);
   });
 }

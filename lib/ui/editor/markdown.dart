@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/material.dart' as fm;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:marksource/core/note_links.dart';
+import 'package:marksource/ui/editor/code_block.dart';
 import 'package:marksource/ui/editor/math.dart';
 import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -173,11 +174,15 @@ class MarkdownView extends StatelessWidget {
       data: isolateImages(data),
       styleSheet: _sheet,
       onTapLink: _tapLink,
+      // A single Enter is a new line, as typed (Obsidian's default), not
+      // the space standard Markdown turns it into.
+      softLineBreak: true,
       blockSyntaxes: [BlockMathSyntax()],
       inlineSyntaxes: [InlineMathSyntax()],
       builders: {
         'math': InlineMathBuilder(quiet: quietMath),
         'mathblock': BlockMathBuilder(quiet: quietMath),
+        'pre': CodeBlockBuilder(),
       },
       imageBuilder: (uri, title, alt) => NoteImage(
         uri: uri,

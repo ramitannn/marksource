@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:marksource/core/ai_export.dart';
 import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/capture_drops.dart' show captureReadme;
 import 'package:marksource/core/markdown_export.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/platform/markdown_mirror.dart';
@@ -22,6 +23,62 @@ class VaultStore {
   File get _tempFile => File(_join(dir.path, 'vault.json.tmp'));
   File get backupFile => File(_join(dir.path, 'vault.json.bak'));
   Directory get filesDir => Directory(_join(dir.path, 'files'));
+
+  /// `Capture/`: notes and tidy-ups dropped in as Markdown files (Claude
+  /// Code's /marksource-add writes here); see core/capture_drops.dart.
+  Directory get captureDir => Directory(_join(dir.path, 'Capture'));
+
+  /// Makes [captureDir] with a README explaining the format, if missing.
+  void ensureCaptureDir() {
+    captureDir.createSync(recursive: true);
+    final readme = File(_join(captureDir.path, 'README.md'));
+    if (!readme.existsSync()) readme.writeAsStringSync(captureReadme);
+  }
+
+  /// The `.md` files waiting in [captureDir], oldest first.
+  List<File> pendingDrops() {
+    try {
+      if (!captureDir.existsSync()) return const [];
+      final files =
+          captureDir
+              .listSync()
+              .whereType<File>()
+              .where((f) => f.path.toLowerCase().endsWith('.md'))
+              .where((f) => !f.path.toLowerCase().endsWith('readme.md'))
+              .toList()
+            ..sort(
+              (a, b) => a.statSync().modified.compareTo(b.statSync().modified),
+            );
+      return files;
+    } on FileSystemException {
+      return const [];
+    }
+  }
+
+  /// Moves a handled drop into `done/` (or `failed/`, with [reason] written
+  /// beside it), so it is never applied twice. A name already taken gets a
+  /// number.
+  void finishDrop(File file, {String? reason}) {
+    final sub = Directory(
+      _join(captureDir.path, reason == null ? 'done' : 'failed'),
+    );
+    try {
+      sub.createSync(recursive: true);
+      final name = file.uri.pathSegments.last;
+      final stem = name.replaceAll(RegExp(r'\.md$', caseSensitive: false), '');
+      var target = File(_join(sub.path, name));
+      for (var n = 2; target.existsSync(); n++) {
+        target = File(_join(sub.path, '$stem $n.md'));
+      }
+      file.renameSync(target.path);
+      if (reason != null) {
+        File(target.path.replaceAll(RegExp(r'\.md$'), '.reason.txt'))
+            .writeAsStringSync('$reason\n');
+      }
+    } on FileSystemException {
+      // Left where it is; the next look tries again.
+    }
+  }
 
   /// Folder name, shown as the vault's name.
   String get name =>
@@ -111,7 +168,9 @@ class VaultStore {
     if (!vaultFile.existsSync()) return Vault();
     final Object? json;
     try {
-      json = jsonDecode(vaultFile.readAsStringSync());
+      final text = vaultFile.readAsStringSync();
+      _known = text;
+      json = jsonDecode(text);
     } on FormatException catch (e) {
       throw VaultFormatError('vault.json is not valid JSON (${e.message})');
     }
@@ -127,6 +186,30 @@ class VaultStore {
     _tempFile.writeAsStringSync(text, flush: true);
     if (vaultFile.existsSync()) vaultFile.copySync(backupFile.path);
     _tempFile.renameSync(vaultFile.path);
+    _known = text;
+  }
+
+  /// vault.json as this store last read or wrote it.
+  String? _known;
+
+  /// The text of vault.json as last read or saved, for the background
+  /// Markdown copy (null before the first save of a new slipbox).
+  String? get savedText => _known;
+
+  /// True when vault.json on disk differs from what this store last read
+  /// or wrote: something outside the app (a script, a sync tool, a restore
+  /// from backup) changed it. The app's own saves never count. A missing
+  /// file, or one that cannot be read right now (mid-write elsewhere), is
+  /// not a change; the next file event checks again.
+  bool changedOnDisk() {
+    try {
+      if (!vaultFile.existsSync()) return false;
+      return vaultFile.readAsStringSync() != _known;
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false; // half-written, not yet valid UTF-8
+    }
   }
 
   // Markdown copy

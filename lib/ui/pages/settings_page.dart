@@ -13,6 +13,7 @@ import 'package:marksource/ui/look/brand.dart';
 import 'package:marksource/ui/look/colors.dart';
 import 'package:marksource/ui/look/format.dart';
 import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/pages/licences_dialog.dart';
 import 'package:marksource/ui/pages/ai_vault_page.dart';
 import 'package:marksource/version.dart';
 import 'package:material_ui/material_ui.dart';
@@ -478,10 +479,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final state = widget.state;
     final store = state.store;
     final tokens = state.aiIndexTokens;
-    final skillFile = claudeSkillFile();
+    final skillFiles = claudeSkillFiles();
     final entries = state.ai.entries.length;
     return [
-      if (store != null) _claudeCodeItem(store, skillFile),
+      if (store != null) _claudeCodeItem(store, skillFiles),
       _Item(
         _Category.ai,
         'AI folder',
@@ -504,35 +505,45 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Claude Code: whether /$skillName exists and points at this slipbox,
   /// with the one action that fixes it. Claude Code reads skills when a
   /// session starts, so a change needs a restart there.
-  _Item _claudeCodeItem(VaultStore store, File? file) {
-    final expected = buildClaudeSkill(store.aiDir.path);
-    final status = file == null
+  _Item _claudeCodeItem(VaultStore store, Map<String, File>? files) {
+    final expected = buildClaudeSkills(store.dir.path, store.aiDir.path);
+    final status = files == null
         ? SkillStatus.foreign
-        : skillStatus(file, expected, legacy: legacySkillFile());
+        : skillsStatus(files, expected, legacy: legacySkillFile());
+    // The one file in the way when the status is foreign.
+    final blocked = files?.values.where(
+      (f) => skillStatus(f, '') == SkillStatus.foreign,
+    );
     final (text, action) = switch (status) {
       SkillStatus.missing => (
-        'Not connected. Install adds /$skillName to Claude Code; then '
-            'restart Claude Code and type /$skillName and a question.',
+        'Not connected. Install adds four commands to Claude Code: '
+            '/$skillName (look up the AI slipbox), /marksource-fetch (gather '
+            'a topic from your notes), /marksource-explain (explain a note) '
+            'and /marksource-add (add notes to your inbox). Restart Claude '
+            'Code after.',
         'Install',
       ),
       SkillStatus.current => (
-        'Connected to this slipbox. In Claude Code, type /$skillName and a '
-            'question (restart Claude Code if it does not offer it yet).',
+        'Connected to this slipbox: /$skillName, /marksource-fetch, '
+            '/marksource-explain and /marksource-add (restart Claude Code if '
+            'it does not offer them yet).',
         'Reinstall',
       ),
       SkillStatus.stale => (
-        'Connected to another slipbox, an older version, or still named '
-            '/$legacySkillName. Update installs /$skillName for this slipbox '
-            '(and removes /$legacySkillName); restart Claude Code after.',
+        'Connected to another slipbox, an older version, or missing some of '
+            '/$skillName, /marksource-fetch, /marksource-explain and '
+            '/marksource-add. Update installs all four for this slipbox (and '
+            'removes /$legacySkillName); restart Claude Code after.',
         'Update',
       ),
       SkillStatus.foreign => (
-        file == null
-            ? 'No home folder found, so the skill cannot be installed. Copy '
-                  'its text instead.'
-            : '${file.path} exists and was not made by $appName, so it is left '
-                  'alone. Copy the text to set it up yourself.',
-        null,
+        files == null
+            ? 'No home folder found, so the skills cannot be installed. Copy '
+                  'their text instead.'
+            : '${blocked?.firstOrNull?.path ?? 'A skill file'} exists and was '
+                  'not made by $appName, so it is left alone. Update installs '
+                  'the others; copy the text to set that one up yourself.',
+        files == null ? null : 'Update',
       ),
     };
     return _Item(
@@ -552,10 +563,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 color: Palette.accent,
               ),
             ),
-          if (action != null && file != null)
+          if (action != null && files != null)
             OutlinedButton(
               key: const Key('setting-install-skill'),
-              onPressed: () => _installSkill(file),
+              onPressed: () => _installSkill(files),
               style: _button,
               child: Text(action),
             ),
@@ -563,7 +574,14 @@ class _SettingsPageState extends State<SettingsPage> {
             key: const Key('setting-copy-skill'),
             tooltip: 'Copy the skill text',
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: expected));
+              Clipboard.setData(
+                ClipboardData(
+                  text: [
+                    for (final MapEntry(:key, :value) in expected.entries)
+                      '# ~/.claude/skills/$key/SKILL.md\n\n$value',
+                  ].join('\n\n'),
+                ),
+              );
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Skill text copied.')),
               );
@@ -596,7 +614,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Future<void> _installSkill(File file) async {
+  Future<void> _installSkill(Map<String, File> files) async {
     final store = widget.state.store;
     if (store == null) return;
     final ok = await showDialog<bool>(
@@ -604,16 +622,21 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context) => AlertDialog(
         backgroundColor: Palette.paper,
         title: Text(
-          'Install the Claude Code skill?',
+          'Install the Claude Code skills?',
           style: TextStyles.pageTitle,
         ),
         content: SizedBox(
           width: 460,
           child: Text(
-            'This writes ${file.path}, pointing /$skillName at '
-            '${store.aiDir.path}. Nothing else in your Claude settings '
-            'changes. Restart Claude Code afterwards: it reads skills only '
-            'when a session starts.',
+            'This writes four skills to '
+            '${files[skillName]?.parent.parent.path ?? 'your Claude skills folder'} '
+            '(/$skillName, /marksource-fetch, /marksource-explain, '
+            '/marksource-add), pointing them at ${store.dir.path}. '
+            '/marksource-add only adds fleeting notes to your inbox (through '
+            'the Capture folder), AI slipbox suggestions, and folders or '
+            "keywords on existing notes; it never changes a note's text. "
+            'Nothing else in your Claude settings changes. Restart Claude '
+            'Code afterwards: it reads skills only when a session starts.',
             style: TextStyles.body,
           ),
         ),
@@ -632,9 +655,9 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (ok != true || !mounted) return;
-    final error = installClaudeSkill(
-      file,
-      buildClaudeSkill(store.aiDir.path),
+    final error = installClaudeSkills(
+      files,
+      buildClaudeSkills(store.dir.path, store.aiDir.path),
       legacy: legacySkillFile(),
     );
     setState(() {}); // the status line follows
@@ -642,8 +665,8 @@ class _SettingsPageState extends State<SettingsPage> {
       SnackBar(
         content: Text(
           error ??
-              'Installed. Restart Claude Code, then type /$skillName and '
-                  'your question.',
+              'Installed. Restart Claude Code, then try /marksource-fetch '
+                  'and a topic.',
         ),
       ),
     );
@@ -896,6 +919,19 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       _Item(
         _Category.display,
+        'Text width',
+        'How far note text runs across the reading view. Readable keeps '
+            'lines to about 70 characters; Full width uses the whole pane.',
+        _ChoiceMenu<String>(
+          id: 'setting-text-width',
+          value: state.textWidth,
+          choices: AppState.textWidths,
+          onPick: state.setTextWidth,
+        ),
+        group: 'Fonts',
+      ),
+      _Item(
+        _Category.display,
         'Zoom',
         'Makes the whole interface larger or smaller. '
             '${Hotkeys.label(HotkeyAction.zoomIn)} and '
@@ -924,6 +960,30 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: state.setShowRibbon,
         ),
         group: 'Interface',
+      ),
+      _Item(
+        _Category.display,
+        'Show line numbers',
+        'Numbers beside each line while you write a note, in Live and '
+            'Source, matching the lines of the Markdown file.',
+        Switch(
+          key: const Key('setting-line-numbers'),
+          value: state.lineNumbers,
+          onChanged: state.setLineNumbers,
+        ),
+        group: 'Interface',
+      ),
+      _Item(
+        _Category.display,
+        'Box around formulas',
+        'Formulas on their own line and worked solutions sit in a box, so '
+            'they look the same in every note.',
+        Switch(
+          key: const Key('setting-box-formulas'),
+          value: state.boxFormulas,
+          onChanged: state.setBoxFormulas,
+        ),
+        group: 'Fonts',
       ),
       _Item(
         _Category.display,
@@ -1114,11 +1174,7 @@ class _SettingsPageState extends State<SettingsPage> {
             'math, PDF reading, file pickers and the window frame.',
         OutlinedButton(
           key: const Key('about-licences'),
-          onPressed: () => showLicensePage(
-            context: context,
-            applicationName: appName,
-            applicationVersion: appVersion,
-          ),
+          onPressed: () => showLicences(context),
           style: _button,
           child: const Text('View licences'),
         ),

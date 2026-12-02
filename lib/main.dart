@@ -11,6 +11,7 @@ import 'package:marksource/ui/app/app_shortcuts.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/app/shell.dart';
 import 'package:marksource/ui/app/vault_root.dart';
+import 'package:marksource/ui/editor/math.dart' show MathLook;
 import 'package:marksource/ui/look/brand.dart';
 import 'package:marksource/ui/look/format.dart' show Dates;
 import 'package:marksource/ui/look/theme.dart';
@@ -99,6 +100,7 @@ void main(List<String> args) {
       ...?(config ?? (demo ? AppConfig.system() : null))?.preferences,
     })
     ..notice = notice
+    ..backgroundExport = true
     ..exportMarkdown()
     ..exportAi();
   runApp(
@@ -107,6 +109,7 @@ void main(List<String> args) {
       config: config,
       customTitleBar: _hideNativeTitleBar(),
       tray: Platform.isWindows,
+      watchDisk: true,
     ),
   );
 }
@@ -177,6 +180,7 @@ class _ZettelAppState extends State<ZettelApp> {
       state.codeFont,
       state.dateFormat,
       state.zoom,
+      state.boxFormulas,
       jsonEncode(state.hotkeys),
     ].join('|');
     if (look == _look) return false;
@@ -191,6 +195,7 @@ class _ZettelAppState extends State<ZettelApp> {
     Fonts.text = state.textFont.isEmpty ? Fonts.defaultText : state.textFont;
     Fonts.code = state.codeFont.isEmpty ? Fonts.defaultCode : state.codeFont;
     Hotkeys.apply(state.hotkeys);
+    MathLook.boxed = state.boxFormulas;
     Dates.format = Dates.isValid(state.dateFormat)
         ? state.dateFormat
         : Dates.defaultFormat;

@@ -105,6 +105,31 @@ class VaultFormatError implements Exception {
 /// The single "brain": owns all notes and links and enforces every rule.
 /// Callers read through the unmodifiable getters and change state only via
 /// the action methods.
+/// A note's text as search compares it, with what it was folded from.
+class _SearchText {
+  _SearchText({
+    required this.rawTitle,
+    required this.rawBody,
+    required this.rawCitation,
+    required this.rawKeywords,
+    required this.title,
+    required this.body,
+    required this.keywords,
+    required this.keywordText,
+    required this.cite,
+  });
+
+  final String rawTitle;
+  final String rawBody;
+  final Citation? rawCitation;
+  final String rawKeywords;
+  final String title;
+  final String body;
+  final List<String> keywords;
+  final String keywordText;
+  final String cite;
+}
+
 class Vault {
   static const reasonCites = 'cites';
   static const reasonDerivedFrom = 'derived from';
@@ -660,6 +685,15 @@ class Vault {
   /// Lower case with accents removed, so "Hôpital" matches "hopital".
   static String foldForSearch(String s) {
     final lower = s.toLowerCase();
+    // Most text has nothing to fold: plain ASCII comes back as it is.
+    var plain = true;
+    for (final u in lower.codeUnits) {
+      if (u > 0x7F) {
+        plain = false;
+        break;
+      }
+    }
+    if (plain) return lower;
     final out = StringBuffer();
     for (final ch in lower.runes) {
       out.write(_accentFold[ch] ?? String.fromCharCode(ch));
@@ -700,17 +734,19 @@ class Vault {
         .toList();
     if (words.isEmpty) return [];
 
+    // One pattern per word, not one per field of every note.
+    final starts = {
+      for (final w in words)
+        if (!w.startsWith('#')) w: RegExp(r'(^|[^a-z0-9])' + RegExp.escape(w)),
+    };
     final scored = <(Note, int)>[];
     for (final n in _notes) {
-      final title = foldForSearch(n.title);
-      final keywords = n._keywords.map(foldForSearch).toList();
-      final c = n.citation;
-      final cite = c == null
-          ? ''
-          : foldForSearch(
-              '${c.author} ${c.title} ${c.citationKey} ${c.locator ?? ''}',
-            );
-      final body = foldForSearch(n.body);
+      final f = _searchText(n);
+      final title = f.title;
+      final keywords = f.keywords;
+      final keywordText = f.keywordText;
+      final cite = f.cite;
+      final body = f.body;
       var score = 0;
       var all = true;
       for (final w in words) {
@@ -724,11 +760,12 @@ class Vault {
           score += hit.any((kw) => kw.startsWith(k)) ? 6 : 4;
           continue;
         }
+        final re = starts[w]!;
         final s =
-            _fieldScore(title, w, 10) +
-            _fieldScore(keywords.join(' '), w, 6) +
-            _fieldScore(cite, w, 5) +
-            _fieldScore(body, w, 2);
+            _fieldScore(title, w, re, 10) +
+            _fieldScore(keywordText, w, re, 6) +
+            _fieldScore(cite, w, re, 5) +
+            _fieldScore(body, w, re, 2);
         if (s == 0) {
           all = false;
           break;
@@ -774,12 +811,48 @@ class Vault {
 
   /// [weight] if [word] is in [field], plus half again if it starts a word
   /// there; 0 if absent.
-  static int _fieldScore(String field, String word, int weight) {
+  static int _fieldScore(String field, String word, RegExp start, int weight) {
     final at = field.indexOf(word);
     if (at < 0) return 0;
-    final startsWord = RegExp(r'(^|[^a-z0-9])' + RegExp.escape(word))
-        .hasMatch(field);
-    return startsWord ? weight + weight ~/ 2 : weight;
+    return start.hasMatch(field) ? weight + weight ~/ 2 : weight;
+  }
+
+  /// Each note's text folded for search (lower case, accents off), kept
+  /// between searches and refreshed when the note's text changes: folding
+  /// 5,000 notes on every keystroke was most of a search.
+  final Map<String, _SearchText> _folded = {};
+
+  _SearchText _searchText(Note n) {
+    final keywordsRaw = n._keywords.join('\n');
+    final cached = _folded[n.id];
+    if (cached != null &&
+        identical(cached.rawTitle, n.title) &&
+        identical(cached.rawBody, n.body) &&
+        identical(cached.rawCitation, n.citation) &&
+        cached.rawKeywords == keywordsRaw) {
+      return cached;
+    }
+    // Drop entries of deleted notes now and then.
+    if (_folded.length > _notes.length * 2 + 64) {
+      _folded.removeWhere((id, _) => !_byId.containsKey(id));
+    }
+    final c = n.citation;
+    final keywords = n._keywords.map(foldForSearch).toList();
+    return _folded[n.id] = _SearchText(
+      rawTitle: n.title,
+      rawBody: n.body,
+      rawCitation: c,
+      rawKeywords: keywordsRaw,
+      title: foldForSearch(n.title),
+      body: foldForSearch(n.body),
+      keywords: keywords,
+      keywordText: keywords.join(' '),
+      cite: c == null
+          ? ''
+          : foldForSearch(
+              '${c.author} ${c.title} ${c.citationKey} ${c.locator ?? ''}',
+            ),
+    );
   }
 
   List<Link> outgoing(String id) =>

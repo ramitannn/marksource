@@ -25,6 +25,17 @@ void main() {
     expect(store.load().notes.single.body, 'first');
   });
 
+  test('changedOnDisk sees outside writes, never its own saves', () {
+    expect(store.changedOnDisk(), isFalse, reason: 'no file yet');
+    final v = Vault()..capture('one');
+    store.save(v);
+    expect(store.changedOnDisk(), isFalse);
+    VaultStore(store.dir).save(Vault()..capture('two'));
+    expect(store.changedOnDisk(), isTrue);
+    store.load();
+    expect(store.changedOnDisk(), isFalse, reason: 'read again');
+  });
+
   test('second save keeps the previous version as a backup', () {
     final v = Vault()..capture('one');
     store.save(v);

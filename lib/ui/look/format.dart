@@ -94,6 +94,7 @@ String plainTex(String tex) {
 /// math into a readable short form. Underscores are left alone because they
 /// appear in ordinary words.
 String plainMarkdown(String line) => line
+    .replaceAll('&nbsp;', ' ') // a blank line kept in the text
     .replaceFirst(_blockMarker, '')
     .replaceAll(_mdImage, '')
     .replaceAllMapped(_mdLink, (m) => m[1]!)

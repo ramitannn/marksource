@@ -7,10 +7,19 @@ const skillName = 'marksource';
 /// name is replaced on the next install, so the two never sit side by side.
 const legacySkillName = 'zettel-vault';
 
-/// Whether [text] is a SKILL.md this app wrote, under either name.
+/// Every skill the app installs: /marksource (AI slipbox lookup) and its
+/// companions /marksource-add, /marksource-explain, /marksource-fetch
+/// (texts from `buildClaudeSkills`).
+const skillNames = [
+  skillName,
+  'marksource-add',
+  'marksource-explain',
+  'marksource-fetch',
+];
+
+/// Whether [text] is a SKILL.md this app wrote, under any of its names.
 bool _ours(String text) =>
-    text.contains('name: $skillName\n') ||
-    text.contains('name: $legacySkillName\n');
+    [...skillNames, legacySkillName].any((n) => text.contains('name: $n\n'));
 
 File? _skillFile(String name) {
   final home = Platform.isWindows
@@ -27,6 +36,63 @@ File? claudeSkillFile() => _skillFile(skillName);
 
 /// The pre-rebrand copy, `~/.claude/skills/zettel-vault/SKILL.md`.
 File? legacySkillFile() => _skillFile(legacySkillName);
+
+/// `~/.claude/skills/<name>/SKILL.md` for each of [skillNames]; null when
+/// there is no home folder.
+Map<String, File>? claudeSkillFiles() {
+  final files = <String, File>{};
+  for (final name in skillNames) {
+    final f = _skillFile(name);
+    if (f == null) return null;
+    files[name] = f;
+  }
+  return files;
+}
+
+/// One status for the whole set: [SkillStatus.foreign] when any file is
+/// not ours (that one is left alone), current only when all are, missing
+/// only when none is installed (and no old-name copy exists).
+SkillStatus skillsStatus(
+  Map<String, File> files,
+  Map<String, String> expected, {
+  File? legacy,
+}) {
+  final all = [
+    for (final name in skillNames)
+      if (files[name] case final f?)
+        skillStatus(
+          f,
+          expected[name] ?? '',
+          legacy: name == skillName ? legacy : null,
+        ),
+  ];
+  if (all.contains(SkillStatus.foreign)) return SkillStatus.foreign;
+  if (all.every((s) => s == SkillStatus.current)) return SkillStatus.current;
+  if (all.every((s) => s == SkillStatus.missing)) return SkillStatus.missing;
+  return SkillStatus.stale;
+}
+
+/// Installs every skill in [texts] (name -> SKILL.md text) to [files],
+/// leaving alone any file this app did not write. Returns the problems, one
+/// per line, or null when all were written.
+String? installClaudeSkills(
+  Map<String, File> files,
+  Map<String, String> texts, {
+  File? legacy,
+}) {
+  final problems = <String>[];
+  for (final MapEntry(key: name, value: text) in texts.entries) {
+    final file = files[name];
+    if (file == null) continue;
+    final error = installClaudeSkill(
+      file,
+      text,
+      legacy: name == skillName ? legacy : null,
+    );
+    if (error != null) problems.add(error);
+  }
+  return problems.isEmpty ? null : problems.join('\n');
+}
 
 /// Whether the skill in [file] is what this slipbox would install.
 enum SkillStatus {

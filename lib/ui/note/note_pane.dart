@@ -188,8 +188,9 @@ class NotePane extends StatelessWidget {
           Align(
             alignment: Alignment.topLeft,
             child: ConstrainedBox(
-              // About 70 characters per line at the reading size.
-              constraints: const BoxConstraints(maxWidth: 640),
+              // Settings > Display > Text width: about 70 characters a
+              // line (Readable), wider, or the whole pane.
+              constraints: BoxConstraints(maxWidth: state.textMaxWidth),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

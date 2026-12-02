@@ -2,6 +2,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/editor/editor_assist.dart';
+import 'package:marksource/ui/editor/line_numbers.dart';
 import 'package:marksource/ui/editor/live_editor.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
 import 'package:marksource/ui/look/theme.dart';
@@ -289,11 +290,12 @@ class MarkdownWriterState extends State<MarkdownWriter> {
       );
     }
     // Like Capture's Source: borderless, growing with the text.
-    return EditorAssist(
+    final assisted = EditorAssist(
       controller: widget.controller,
       focus: _sourceFocus,
       commands: _commands(context, a),
       actions: _bubble(context, a),
+      mathPreview: true,
       child: TextField(
         key: widget.sourceKey,
         controller: widget.controller,
@@ -302,6 +304,7 @@ class MarkdownWriterState extends State<MarkdownWriter> {
         minLines: 10,
         maxLines: null,
         style: TextStyles.reading,
+        strutStyle: StrutStyle.disabled, // code lines tighter than prose
         cursorColor: Palette.accent,
         decoration: InputDecoration(
           hintText: widget.sourceHint,
@@ -313,6 +316,15 @@ class MarkdownWriterState extends State<MarkdownWriter> {
           contentPadding: const EdgeInsets.only(top: 4, bottom: 40),
           isDense: true,
         ),
+      ),
+    );
+    if (!widget.state.lineNumbers) return assisted;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: widget.controller,
+      builder: (context, value, _) => NumberedField(
+        controller: widget.controller,
+        width: lineGutterWidth(lineCount(value.text)),
+        child: assisted,
       ),
     );
   }
