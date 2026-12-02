@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:zettel_app/core/markdown_export.dart';
+import 'package:marksource/core/markdown_export.dart';
 
 /// Keeps `<vault>/Notes` in step with the vault as Markdown files.
 ///

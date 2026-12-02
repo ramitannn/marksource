@@ -1,9 +1,8 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/ai/ai_look.dart';
+import 'package:marksource/ui/graph/graph.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/ai_look.dart';
-import 'package:zettel_app/ui/note/graph.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 const _tagPrefix = 'tag:';
 

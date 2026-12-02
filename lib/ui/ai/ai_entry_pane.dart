@@ -1,19 +1,18 @@
 import 'dart:io' show FileSystemException;
 
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/ai_export.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/vault.dart' show VaultRuleError;
+import 'package:marksource/platform/claude_skill.dart' show skillName;
+import 'package:marksource/ui/ai/ai_look.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/editor/markdown_writer.dart';
+import 'package:marksource/ui/look/colors.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/widgets/folder_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/platform/claude_skill.dart' show skillName;
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/ai_export.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/core/vault.dart' show VaultRuleError;
-import 'package:zettel_app/ui/ai_look.dart';
-import 'package:zettel_app/ui/colors.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/note/markdown_writer.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/widgets/folder_dialogs.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Edits one AI vault entry ([entry] null: a new one). Entries are short,
 /// so this is a plain form; Save (Ctrl+S) writes it and counts as a check.

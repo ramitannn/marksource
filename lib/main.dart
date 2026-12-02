@@ -2,37 +2,56 @@ import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, Platform;
 import 'dart:math' as math;
 
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/sample_vault.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/platform/app_config.dart';
+import 'package:marksource/platform/store.dart';
+import 'package:marksource/ui/app/app_shortcuts.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/app/shell.dart';
+import 'package:marksource/ui/app/vault_root.dart';
+import 'package:marksource/ui/look/brand.dart';
+import 'package:marksource/ui/look/format.dart' show Dates;
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart'
     show SizeToNative, TitleBarStyle, WindowManager;
 
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/sample_vault.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/platform/app_config.dart';
-import 'package:zettel_app/platform/store.dart';
-import 'package:zettel_app/ui/brand.dart';
-import 'package:zettel_app/ui/app_shortcuts.dart';
-import 'package:zettel_app/ui/format.dart' show Dates;
-import 'package:zettel_app/ui/hotkeys.dart';
-import 'package:zettel_app/ui/shell.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/vault_root.dart';
-
-/// `--demo` opens a separate vault, `Documents/Slipboxes/Demo`, filled with a
+/// `--demo` opens a separate vault, `Documents/_marksource/Demo`, filled with a
 /// Calculus 1 sample on first run. The real vault is never touched; delete
 /// the demo folder to start the demo over.
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
   final demo = args.contains('--demo');
-  // The vault folder chosen in Settings, else Documents/Slipboxes/Slipbox.
+  // The vault folder chosen in Settings, else Documents/_marksource/Slipbox.
   // A chosen folder that has gone missing (an unplugged drive) is not
   // silently replaced by a new empty vault there: the default opens with a
   // notice.
   final config = demo ? null : AppConfig.system();
   String? notice;
-  // The default used to be Documents/Zettel: move it once, and point the
-  // config at the new place.
+  // 1.1 keeps slipboxes in Documents/_marksource; they used to be in
+  // Documents/Slipboxes. Move the folder once, with one rename, and point
+  // the remembered paths at it. Done in demo mode too (the demo lives in
+  // there), so the real config is used here whatever the mode.
+  final oldBoxes = VaultStore.legacySlipboxesDir();
+  final boxes = VaultStore.moveOnce(oldBoxes, VaultStore.slipboxesDir());
+  if (boxes.error != null) {
+    notice =
+        'Your slipboxes could not be moved from ${oldBoxes.path} to '
+        '${VaultStore.slipboxesDir().path} (${boxes.error}), so they stay '
+        'where they are for now. Close anything using that folder and '
+        'restart to move them.';
+  } else if (boxes.moved) {
+    try {
+      AppConfig.system()?.replacePrefix(oldBoxes.path, boxes.dir.path);
+    } on Object {
+      // The folders moved but the list did not follow: each slipbox is
+      // still there to open with Open folder as slipbox.
+    }
+  }
+  // Before that, the default was Documents/Zettel: move it once, and point
+  // the config at the new place.
   final legacy = VaultStore.legacyDefaultDir(demo: demo);
   final moved = VaultStore.moveLegacyDefault(
     legacy,
@@ -180,7 +199,7 @@ class _ZettelAppState extends State<ZettelApp> {
     return true;
   }
 
-  /// A theme change rebuilds every widget: colours are read at build time,
+  /// A theme change rebuilds every widget: colors are read at build time,
   /// and const widgets would otherwise keep the old ones. State (open
   /// notes, typed text, scroll) is kept.
   void _onState() {

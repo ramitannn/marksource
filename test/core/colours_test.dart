@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/vault.dart';
 
 void main() {
   test('note colour wins over keyword colour; clearing falls back', () {

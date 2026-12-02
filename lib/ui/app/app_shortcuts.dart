@@ -1,8 +1,8 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/app/guide.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/pages/add_source_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/guide.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
-import 'package:zettel_app/ui/pages/add_source_dialog.dart';
 
 /// App-wide keyboard shortcuts. Placed above the navigator (through
 /// `MaterialApp.builder`) on purpose: when a text field gives up focus,

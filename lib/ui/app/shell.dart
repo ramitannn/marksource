@@ -1,29 +1,29 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/ai/ai_entry_pane.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/app/quick_capture.dart';
+import 'package:marksource/ui/app/ribbon.dart';
+import 'package:marksource/ui/app/sidebar.dart';
+import 'package:marksource/ui/app/title_bar.dart';
+import 'package:marksource/ui/graph/ai_graph.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/note/note_pane.dart';
+import 'package:marksource/ui/note/pdf_reader.dart';
+import 'package:marksource/ui/pages/add_source_dialog.dart';
+import 'package:marksource/ui/pages/ai_vault_page.dart';
+import 'package:marksource/ui/pages/capture_page.dart';
+import 'package:marksource/ui/pages/folders_page.dart';
+import 'package:marksource/ui/pages/graph_page.dart';
+import 'package:marksource/ui/pages/list_page.dart';
+import 'package:marksource/ui/pages/placeholder_page.dart';
+import 'package:marksource/ui/pages/search_page.dart';
+import 'package:marksource/ui/pages/settings_page.dart';
+import 'package:marksource/ui/widgets/resize_handle.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/note/ai_entry_pane.dart';
-import 'package:zettel_app/ui/note/ai_graph.dart';
-import 'package:zettel_app/ui/note/note_pane.dart';
-import 'package:zettel_app/ui/pages/add_source_dialog.dart';
-import 'package:zettel_app/ui/pages/capture_page.dart';
-import 'package:zettel_app/ui/pages/ai_vault_page.dart';
-import 'package:zettel_app/ui/pages/folders_page.dart';
-import 'package:zettel_app/ui/pages/graph_page.dart';
-import 'package:zettel_app/ui/pages/list_page.dart';
-import 'package:zettel_app/ui/pages/placeholder_page.dart';
-import 'package:zettel_app/ui/pages/search_page.dart';
-import 'package:zettel_app/ui/quick_capture.dart';
-import 'package:zettel_app/ui/pages/settings_page.dart';
-import 'package:zettel_app/ui/pdf_reader.dart';
-import 'package:zettel_app/ui/ribbon.dart';
-import 'package:zettel_app/ui/sidebar.dart';
-import 'package:zettel_app/ui/title_bar.dart';
-import 'package:zettel_app/ui/widgets/resize_handle.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Desktop layout: sidebar | section page | reading pane.
 class Shell extends StatelessWidget {

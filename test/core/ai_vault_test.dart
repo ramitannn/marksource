@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/ai_export.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/platform/store.dart';
+import 'package:marksource/core/ai_export.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/platform/store.dart';
 
 void main() {
   test('entries need a title, a one-line hook and attachment summaries', () {

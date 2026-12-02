@@ -97,6 +97,30 @@ class AppConfig {
     _write(json);
   }
 
+  /// Points every path inside [from] (the open folder, the slipbox list) at
+  /// the same place inside [to], after the whole folder moved.
+  void replacePrefix(String from, String to) {
+    String? moved(String p) {
+      final a = p.replaceAll(r'\', '/').toLowerCase();
+      final b = from.replaceAll(r'\', '/').toLowerCase();
+      if (a == b) return to;
+      if (!a.startsWith(b.endsWith('/') ? b : '$b/')) return null;
+      final rest = p.substring(from.length).replaceFirst(RegExp(r'^[\\/]'), '');
+      return '$to${Platform.pathSeparator}$rest';
+    }
+
+    final json = _read();
+    final open = json['vaultPath'];
+    if (open is String) json['vaultPath'] = moved(open) ?? open;
+    final list = json['slipboxes'];
+    if (list is List) {
+      json['slipboxes'] = [
+        for (final p in list.whereType<String>()) moved(p) ?? p,
+      ];
+    }
+    _write(json);
+  }
+
   /// Takes [path] off [slipboxes]. Its folder is left alone.
   void forgetSlipbox(String path) {
     _write(

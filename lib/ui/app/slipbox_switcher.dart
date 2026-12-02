@@ -1,8 +1,7 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// The open slipbox at the top of the sidebar, and the way to the others:
 /// click for the list of slipboxes (switch to one, or take it off the

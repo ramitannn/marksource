@@ -1,8 +1,8 @@
 /// Building blocks shared by the section pages.
 library;
 
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 class PageHeader extends StatelessWidget {
   const PageHeader({

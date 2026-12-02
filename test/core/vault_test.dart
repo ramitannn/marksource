@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/vault.dart';
 
 void main() {
   group('source PDFs', () {

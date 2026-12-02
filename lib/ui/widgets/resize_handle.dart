@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/ui/theme.dart';
 
 /// Invisible drag strip laid over the seam between two panes. Shows an accent
 /// line while hovered or dragged. [axis] is the drag direction:

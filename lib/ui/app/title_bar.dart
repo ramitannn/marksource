@@ -1,13 +1,12 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/look/brand.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart'
     show DragToMoveArea, MaximizeButtonArea, WindowCaptionButton, WindowManager;
 import 'package:window_manager/window_manager.dart' as wm;
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/brand.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 /// The app's own title bar, used when the native one is hidden (Windows).
 /// Centred title like an editor's ("● note - vault - Marksource", the dot for

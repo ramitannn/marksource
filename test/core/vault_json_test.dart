@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/vault.dart';
 
 /// Round-trips through real JSON text, as the store does.
 Vault _roundTrip(Vault v) =>

@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/platform/app_config.dart';
-import 'package:zettel_app/platform/store.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/platform/app_config.dart';
+import 'package:marksource/platform/store.dart';
 
 void main() {
   late Directory tmp;
@@ -98,6 +98,55 @@ void main() {
     expect(config.vaultPath, r'C:\Users\me\Documents\Slipboxes\Slipbox');
     expect(config.slipboxes, [
       r'C:\Users\me\Documents\Slipboxes\Slipbox',
+      r'D:\Other',
+    ]);
+  });
+
+  test('the old Slipboxes folder moves once, with every slipbox in it', () {
+    final sep = Platform.pathSeparator;
+    final old = Directory('${tmp.path}${sep}Slipboxes');
+    final to = Directory('${tmp.path}${sep}_marksource');
+    VaultStore(Directory('${old.path}${sep}Work')).save(Vault()..capture('w'));
+    VaultStore(Directory('${old.path}${sep}Home')).save(Vault()..capture('h'));
+    // An empty folder in the way (made by hand) does not stop the move.
+    to.createSync();
+
+    final first = VaultStore.moveOnce(old, to);
+    expect(first.moved, isTrue);
+    expect(old.existsSync(), isFalse);
+    expect(
+      VaultStore(Directory('${to.path}${sep}Work')).load().notes.single.body,
+      'w',
+    );
+
+    // Done once: a later Slipboxes folder is left alone next to a full one.
+    VaultStore(Directory('${old.path}${sep}New')).save(Vault());
+    final again = VaultStore.moveOnce(old, to);
+    expect(again.moved, isFalse);
+    expect(old.existsSync(), isTrue);
+  });
+
+  test('paths inside a moved folder are rewritten in the config', () {
+    final sep = Platform.pathSeparator;
+    final config = AppConfig(File('${tmp.path}${sep}config.json'));
+    config
+      ..vaultPath = r'C:\Users\me\Documents\Slipboxes\The Milky Way'
+      ..rememberSlipbox(r'C:\Users\me\Documents\Slipboxes\The Milky Way')
+      ..rememberSlipbox(r'C:\Users\me\Documents\SlipboxesOld\X')
+      ..rememberSlipbox(r'D:\Other');
+    config.replacePrefix(
+      r'c:\users\me\documents\slipboxes',
+      r'C:\Users\me\Documents\_marksource',
+    );
+    expect(
+      config.vaultPath,
+      r'C:\Users\me\Documents\_marksource'
+      '${sep}The Milky Way',
+    );
+    expect(config.slipboxes, [
+      r'C:\Users\me\Documents\_marksource'
+          '${sep}The Milky Way',
+      r'C:\Users\me\Documents\SlipboxesOld\X',
       r'D:\Other',
     ]);
   });

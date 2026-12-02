@@ -1,10 +1,10 @@
 // Core data model and method rules. Pure Dart: no Flutter imports, so this
 // file can be exercised headless with `dart run bin/try_vault.dart`.
 
-import 'package:zettel_app/core/note_links.dart';
-
 import 'dart:async';
 import 'dart:collection';
+
+import 'package:marksource/core/note_links.dart';
 
 enum NoteType { fleeting, literature, reference, permanent }
 

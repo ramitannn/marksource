@@ -1,12 +1,11 @@
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
+import 'package:marksource/ui/editor/markdown.dart';
+import 'package:marksource/ui/editor/markdown_tools.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
-import 'package:zettel_app/ui/note/markdown.dart';
-import 'package:zettel_app/ui/note/markdown_tools.dart';
 
 Future<void> _view(WidgetTester tester, String md) async {
   await tester.pumpWidget(

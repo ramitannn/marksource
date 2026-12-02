@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/sample_vault.dart';
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/sample_vault.dart';
+import 'package:marksource/core/vault.dart';
 
 void main() {
   test('calculus sample builds under the method rules and round-trips', () {

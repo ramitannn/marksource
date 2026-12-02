@@ -2,10 +2,10 @@
 /// the vault's mark.
 library;
 
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/ui/look/colors.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/ui/colors.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// Default colour per kind, so the list and the graph read at a glance.
 const aiKindColors = {

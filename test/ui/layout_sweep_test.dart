@@ -1,12 +1,11 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/sample_vault.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/core/sample_vault.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
 
 /// Every screen, at the smallest window the app allows and a common one,
 /// with and without an open note, with the panes at their narrowest. Any

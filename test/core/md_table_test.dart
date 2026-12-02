@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/md_table.dart';
+import 'package:marksource/core/md_table.dart';
 
 const _t = 'Intro\n\n| A | B |\n| --- | :-: |\n| 1 | 2 |\n\nAfter';
 

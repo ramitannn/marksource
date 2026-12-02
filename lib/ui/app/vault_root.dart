@@ -1,14 +1,13 @@
 import 'dart:io';
 
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
+import 'package:marksource/platform/app_config.dart';
+import 'package:marksource/platform/files.dart';
+import 'package:marksource/platform/store.dart';
+import 'package:marksource/ui/app/tray.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
-import 'package:zettel_app/platform/app_config.dart';
-import 'package:zettel_app/platform/files.dart';
-import 'package:zettel_app/platform/store.dart';
-import 'package:zettel_app/ui/tray.dart';
 
 /// Holds the open slipbox and swaps in another (the sidebar's slipbox
 /// switcher, or Settings > Slipbox > Change folder) without
@@ -33,7 +32,7 @@ class VaultRoot extends StatefulWidget {
   final bool customTitleBar;
   final FileActions files;
 
-  /// Where new slipboxes go; `Documents/Slipboxes` when null.
+  /// Where new slipboxes go; `Documents/_marksource` when null.
   final String? defaultParent;
 
   /// Shows the notification-area icon (Windows; off in tests).

@@ -1,12 +1,11 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/app/slipbox_switcher.dart';
+import 'package:marksource/ui/look/colors.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/colors.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/slipbox_switcher.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 class Sidebar extends StatelessWidget {
   const Sidebar({super.key, required this.state});

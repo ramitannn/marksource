@@ -1,14 +1,13 @@
 import 'package:flutter/services.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/inline_tags.dart';
+import 'package:marksource/core/md_table.dart';
+import 'package:marksource/ui/editor/editor_assist.dart';
+import 'package:marksource/ui/editor/markdown.dart';
+import 'package:marksource/ui/editor/markdown_tools.dart';
+import 'package:marksource/ui/editor/table_grid.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/inline_tags.dart';
-import 'package:zettel_app/core/md_table.dart';
-import 'package:zettel_app/ui/note/editor_assist.dart';
-import 'package:zettel_app/ui/note/markdown.dart';
-import 'package:zettel_app/ui/note/markdown_tools.dart';
-import 'package:zettel_app/ui/note/table_grid.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// Splits Markdown into paragraphs (blocks) at blank lines. A line holding
 /// only an image is always a block of its own (a figure). Blank lines

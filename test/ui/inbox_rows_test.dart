@@ -1,12 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// A vault whose first note was captured [daysAgo] days ago.
 Vault _withOld(int daysAgo) {

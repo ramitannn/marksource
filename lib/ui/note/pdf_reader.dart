@@ -1,12 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// In-app PDF reader (pdfrx), shown over the content area. Scroll to read,
 /// Ctrl+scroll or the buttons to zoom, Esc or the close button to return.

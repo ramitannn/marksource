@@ -1,13 +1,13 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/inline_tags.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/editor/live_editor.dart';
+import 'package:marksource/ui/editor/markdown_writer.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/note/link_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/inline_tags.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/note/link_picker.dart';
-import 'package:zettel_app/ui/note/live_editor.dart';
-import 'package:zettel_app/ui/note/markdown_writer.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Adds reasoned links from [note] to existing notes.
 class AddLinksDialog extends StatefulWidget {

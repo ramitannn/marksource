@@ -1,12 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
+import 'package:marksource/ui/app/guide.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
-import 'package:zettel_app/ui/guide.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 Future<AppState> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1500, 1000);

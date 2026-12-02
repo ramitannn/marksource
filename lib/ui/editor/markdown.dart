@@ -8,11 +8,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart' as fm;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:marksource/core/note_links.dart';
+import 'package:marksource/ui/editor/math.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/core/note_links.dart';
-import 'package:zettel_app/ui/note/math.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 TextStyle get _mono => TextStyle(
   fontFamily: TextStyles.mono,

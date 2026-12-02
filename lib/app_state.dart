@@ -5,14 +5,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-import 'package:zettel_app/core/ai_export.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/core/inline_tags.dart';
-import 'package:zettel_app/core/markdown_export.dart' show MarkdownExport;
-import 'package:zettel_app/core/note_links.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/platform/files.dart';
-import 'package:zettel_app/platform/store.dart';
+import 'package:marksource/core/ai_export.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/inline_tags.dart';
+import 'package:marksource/core/markdown_export.dart' show MarkdownExport;
+import 'package:marksource/core/note_links.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/platform/files.dart';
+import 'package:marksource/platform/store.dart';
 
 /// [notes] is the permanent notes list (the name predates the split from
 /// [literature]; it is kept because saved settings refer to it).

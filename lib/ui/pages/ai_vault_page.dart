@@ -1,11 +1,11 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/vault.dart' show VaultRuleError;
+import 'package:marksource/ui/ai/ai_look.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/widgets/folder_dialogs.dart';
+import 'package:marksource/ui/widgets/page_parts.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/core/vault.dart' show VaultRuleError;
-import 'package:zettel_app/ui/ai_look.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/widgets/folder_dialogs.dart';
-import 'package:zettel_app/ui/widgets/page_parts.dart';
 
 /// Above this the index costs more than it should on every use.
 const indexTokenBudget = 2000;

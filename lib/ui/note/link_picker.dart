@@ -1,8 +1,8 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// One link being drafted: a target note plus the reason it connects.
 class LinkDraft {

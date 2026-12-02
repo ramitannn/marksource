@@ -1,14 +1,13 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
+import 'package:marksource/ui/editor/markdown.dart';
+import 'package:marksource/ui/note/note_editor.dart';
+import 'package:marksource/ui/note/promote_view.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
-import 'package:zettel_app/ui/note/markdown.dart';
-import 'package:zettel_app/ui/note/note_editor.dart';
-import 'package:zettel_app/ui/note/promote_view.dart';
 
 const _cite = Citation(
   author: 'Sonke Ahrens',

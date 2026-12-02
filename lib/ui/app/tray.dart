@@ -1,13 +1,12 @@
 import 'dart:convert' show base64Encode;
 import 'dart:io' show Platform;
 
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/look/brand.dart';
+import 'package:marksource/ui/look/format.dart';
 import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:window_manager/window_manager.dart' show WindowManager;
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/brand.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 /// The icon in the Windows notification area (system tray). Click it for
 /// Quick capture; double-click to bring the window up; right-click for the

@@ -1,8 +1,8 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/pages/list_page.dart';
+import 'package:marksource/ui/widgets/page_parts.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/pages/list_page.dart';
-import 'package:zettel_app/ui/widgets/page_parts.dart';
 
 /// Full-text search, or keyword search when the query starts with `#`.
 /// The query lives in [AppState] so a keyword chip elsewhere can fill it in.

@@ -3,16 +3,15 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/markdown_export.dart';
+import 'package:marksource/core/note_links.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/look/colors.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/widgets/folder_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/markdown_export.dart';
-import 'package:zettel_app/core/note_links.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/colors.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/widgets/folder_dialogs.dart';
 
 /// Absolute path of [relative] (forward slashes) inside the vault folder;
 /// null when there is no vault on disk (tests).

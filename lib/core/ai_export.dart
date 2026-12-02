@@ -8,8 +8,8 @@
 //
 // Pure Dart; platform/markdown_mirror.dart writes it.
 
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/core/markdown_export.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/markdown_export.dart';
 
 const aiRoot = 'AI';
 

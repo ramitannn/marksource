@@ -1,5 +1,5 @@
 // ignore_for_file: avoid_print
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/vault.dart';
 
 void main() {
   final vault = Vault();

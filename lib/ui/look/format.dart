@@ -1,8 +1,8 @@
 /// Display helpers: note labels, type icons and names, dates.
 library;
 
+import 'package:marksource/core/vault.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/core/vault.dart';
 
 extension NoteLabel on Note {
   /// Title if set, otherwise the first non-blank line of the body with

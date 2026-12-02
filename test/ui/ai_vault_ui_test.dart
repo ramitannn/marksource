@@ -1,16 +1,15 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/ai_export.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
+import 'package:marksource/platform/claude_skill.dart';
+import 'package:marksource/platform/files.dart';
+import 'package:marksource/platform/store.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/ai_export.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
-import 'package:zettel_app/platform/claude_skill.dart';
-import 'package:zettel_app/platform/files.dart';
-import 'package:zettel_app/platform/store.dart';
 
 class _Files implements FileActions {
   String? next;
@@ -242,10 +241,14 @@ void main() {
     final vault = Vault()..capture('keep me');
     store.save(vault);
     final now = DateTime(2026, 11, 30, 9, 5);
-    final first = backupFolder(store.dir, store.name, now);
+    final backups = Directory(
+      '${tmp.path}${Platform.pathSeparator}_marksourcebackups',
+    );
+    final first = backupFolder(store.name, now, backups: backups);
+    expect(first.parent.path, backups.path);
     expect(first.path, endsWith('Box 2026-11-30 0905'));
     expect(VaultStore.copyVault(store.dir, first), isNull);
-    final second = backupFolder(store.dir, store.name, now);
+    final second = backupFolder(store.name, now, backups: backups);
     expect(second.path, endsWith('Box 2026-11-30 0905-2'));
     expect(VaultStore(first).load().notes.single.body, 'keep me');
   });

@@ -3,11 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:marksource/core/md_table.dart';
+import 'package:marksource/ui/editor/markdown_tools.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/core/md_table.dart';
-import 'package:zettel_app/ui/note/markdown_tools.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// Wraps a text field with two floating helpers, so the editor needs no
 /// permanent toolbar:

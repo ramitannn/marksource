@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/vault.dart';
 
 void main() {
   test('names are cleaned and checked against Windows rules', () {

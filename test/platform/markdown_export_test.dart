@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/markdown_export.dart';
-import 'package:zettel_app/core/sample_vault.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/platform/app_config.dart';
-import 'package:zettel_app/platform/store.dart';
+import 'package:marksource/core/markdown_export.dart';
+import 'package:marksource/core/sample_vault.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/platform/app_config.dart';
+import 'package:marksource/platform/store.dart';
 
 String _sep(String rel) => rel.replaceAll('/', Platform.pathSeparator);
 

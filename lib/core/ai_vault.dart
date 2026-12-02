@@ -12,7 +12,7 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:zettel_app/core/vault.dart' show Vault, VaultRuleError;
+import 'package:marksource/core/vault.dart' show Vault, VaultRuleError;
 
 /// What kind of knowledge an entry is. Mirrors how an assistant sorts what
 /// it should remember.

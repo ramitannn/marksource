@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
-import 'package:zettel_app/ui/tray.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/app/tray.dart';
 
 class _Hub implements SlipboxHub {
   _Hub(this.paths, this.current);

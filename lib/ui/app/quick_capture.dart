@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// Quick capture: a small box over whatever screen is open. Enter saves to
 /// the inbox and clears the box for the next thought; Esc closes. For

@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:zettel_app/core/ai_export.dart';
-import 'package:zettel_app/core/ai_vault.dart';
-import 'package:zettel_app/core/markdown_export.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/platform/markdown_mirror.dart';
+import 'package:marksource/core/ai_export.dart';
+import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/core/markdown_export.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/platform/markdown_mirror.dart';
 
 /// A vault on disk: one folder holding `vault.json` plus a `files/` folder
 /// for imported PDFs and images.
@@ -39,19 +39,31 @@ class VaultStore {
     return Directory(_join(home, 'Documents'));
   }
 
-  /// `Documents/Slipboxes`, where new slipboxes go.
+  /// `Documents/_marksource`, where every slipbox goes by default.
   static Directory slipboxesDir() =>
-      Directory(_join(documentsDir().path, 'Slipboxes'));
+      Directory(_join(documentsDir().path, slipboxesFolder));
 
-  /// The slipbox opened when none was chosen: `Documents/Slipboxes/Slipbox`
+  /// `Documents/_marksourcebackups`, beside [slipboxesDir], where Back up
+  /// puts its copies.
+  static Directory backupsDir() =>
+      Directory(_join(documentsDir().path, backupsFolder));
+
+  static const slipboxesFolder = '_marksource';
+  static const backupsFolder = '_marksourcebackups';
+
+  /// The slipbox opened when none was chosen: `Documents/_marksource/Slipbox`
   /// (`Demo` for `--demo`), beside the ones made with New slipbox.
   static Directory defaultDir({bool demo = false}) =>
       Directory(_join(slipboxesDir().path, demo ? 'Demo' : 'Slipbox'));
 
-  /// Where [defaultDir] was before the rename: `Documents/Zettel` (and
+  /// Where [defaultDir] was in 1.0: `Documents/Zettel` (and
   /// `Documents/Zettel Demo`).
   static Directory legacyDefaultDir({bool demo = false}) =>
       Directory(_join(documentsDir().path, demo ? 'Zettel Demo' : 'Zettel'));
+
+  /// Where [slipboxesDir] was before 1.1: `Documents/Slipboxes`.
+  static Directory legacySlipboxesDir() =>
+      Directory(_join(documentsDir().path, 'Slipboxes'));
 
   /// Moves the slipbox in [from] (the old default) to [to], once: only when
   /// [from] holds a slipbox and nothing is at [to] yet. Returns the folder
@@ -63,7 +75,27 @@ class VaultStore {
     Directory to,
   ) {
     final hasOld = File(_join(from.path, 'vault.json')).existsSync();
-    if (!hasOld || to.existsSync()) return (dir: to, moved: false, error: null);
+    if (!hasOld) return (dir: to, moved: false, error: null);
+    return moveOnce(from, to);
+  }
+
+  /// Renames [from] to [to] when [from] exists and [to] does not (or is an
+  /// empty folder). One rename on the same drive, so nothing is copied and
+  /// nothing can be half moved. Returns [from] with the reason when the
+  /// rename fails (a file in it open elsewhere).
+  static ({Directory dir, bool moved, String? error}) moveOnce(
+    Directory from,
+    Directory to,
+  ) {
+    if (!from.existsSync()) return (dir: to, moved: false, error: null);
+    if (to.existsSync()) {
+      if (to.listSync().isNotEmpty) return (dir: to, moved: false, error: null);
+      try {
+        to.deleteSync();
+      } on FileSystemException {
+        return (dir: to, moved: false, error: null);
+      }
+    }
     try {
       to.parent.createSync(recursive: true);
       from.renameSync(to.path);
@@ -293,16 +325,17 @@ bool isAbsolutePath(String p) =>
     p.startsWith(r'\\') ||
     RegExp(r'^[A-Za-z]:[\\/]').hasMatch(p);
 
-/// A backup folder for the slipbox in [dir], named
-/// `Marksource backups/[name] yyyy-mm-dd hhmm` beside it, with -2, -3... when
-/// that exists already.
-Directory backupFolder(Directory dir, String name, DateTime now) {
+/// A backup folder for the slipbox called [name]:
+/// `[backups]/[name] yyyy-mm-dd hhmm` ([VaultStore.backupsDir] unless given),
+/// with -2, -3... when that exists already.
+Directory backupFolder(String name, DateTime now, {Directory? backups}) {
   String two(int n) => n.toString().padLeft(2, '0');
   final sep = Platform.pathSeparator;
   final stamp =
       '${now.year}-${two(now.month)}-${two(now.day)} '
       '${two(now.hour)}${two(now.minute)}';
-  final base = '${dir.parent.path}${sep}Marksource backups$sep$name $stamp';
+  final root = (backups ?? VaultStore.backupsDir()).path;
+  final base = '$root$sep$name $stamp';
   var candidate = Directory(base);
   for (var i = 2; candidate.existsSync(); i++) {
     candidate = Directory('$base-$i');

@@ -1,15 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/main.dart';
+import 'package:marksource/platform/app_config.dart';
+import 'package:marksource/platform/files.dart';
+import 'package:marksource/platform/store.dart';
+import 'package:marksource/ui/app/vault_root.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/main.dart';
-import 'package:zettel_app/platform/app_config.dart';
-import 'package:zettel_app/platform/files.dart';
-import 'package:zettel_app/platform/store.dart';
-import 'package:zettel_app/ui/vault_root.dart';
 
 class _Files implements FileActions {
   String? nextFolder;

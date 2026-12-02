@@ -1,10 +1,10 @@
 /// Note and keyword colours: a fixed set of swatches and the picker menu.
 library;
 
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/look/color_wheel.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/color_wheel.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// Preset colours, chosen to read on the grey-dark surfaces and to stay
 /// distinct from each other in the graph. A fixed set needs no picker

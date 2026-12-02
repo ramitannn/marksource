@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/markdown_export.dart';
-import 'package:zettel_app/core/note_links.dart';
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/markdown_export.dart';
+import 'package:marksource/core/note_links.dart';
+import 'package:marksource/core/vault.dart';
 
 const _cite = Citation(
   author: 'A',

@@ -1,21 +1,21 @@
 import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/services.dart';
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/ai_export.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/platform/claude_skill.dart';
+import 'package:marksource/platform/store.dart';
+import 'package:marksource/ui/app/guide.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/app/slipbox_switcher.dart';
+import 'package:marksource/ui/look/brand.dart';
+import 'package:marksource/ui/look/colors.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/pages/ai_vault_page.dart';
+import 'package:marksource/version.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/ai_export.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/platform/claude_skill.dart';
-import 'package:zettel_app/platform/store.dart';
-import 'package:zettel_app/version.dart';
-import 'package:zettel_app/ui/brand.dart';
-import 'package:zettel_app/ui/colors.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/guide.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
-import 'package:zettel_app/ui/pages/ai_vault_page.dart';
-import 'package:zettel_app/ui/slipbox_switcher.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 enum _Category {
   general('General', Icons.tune),
@@ -575,12 +575,12 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// Copies the open slipbox to a dated backup folder beside it.
+  /// Copies the open slipbox to a dated folder in Documents/_marksourcebackups.
   void _backUp() {
     final state = widget.state;
     final store = state.store;
     if (store == null) return;
-    final to = backupFolder(store.dir, store.name, DateTime.now());
+    final to = backupFolder(store.name, DateTime.now());
     state.flushSaves();
     final error = VaultStore.copyVault(store.dir, to);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1025,8 +1025,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _Category.files,
           'Back up',
           'Copies this slipbox (notes, files, Markdown and AI slipbox) to a '
-              'dated folder in "$appName backups" beside it. Nothing here '
-              'changes.',
+              'dated folder in Documents\\${VaultStore.backupsFolder}. Nothing '
+              'here changes.',
           OutlinedButton.icon(
             key: const Key('setting-backup'),
             onPressed: _backUp,

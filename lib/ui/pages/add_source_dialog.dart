@@ -1,10 +1,10 @@
 import 'dart:io' show FileSystemException;
 
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// Opens the Add source dialog (also Ctrl+Shift+N, from any screen).
 Future<void> showAddSourceDialog(BuildContext context, AppState state) =>

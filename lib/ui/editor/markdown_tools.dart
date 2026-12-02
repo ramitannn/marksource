@@ -1,15 +1,15 @@
 import 'dart:io' show FileSystemException;
 
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/md_table.dart';
+import 'package:marksource/core/note_links.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/editor/math.dart';
+import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/note/note_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/core/md_table.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/note_links.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/format.dart';
-import 'package:zettel_app/ui/note/math.dart';
-import 'package:zettel_app/ui/note/note_dialogs.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 /// Wraps the selection in [left]/[right] (e.g. `**bold**`). With no
 /// selection, inserts the pair and puts the cursor between them.

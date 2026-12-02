@@ -1,5 +1,5 @@
+import 'package:marksource/ui/widgets/page_parts.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/ui/widgets/page_parts.dart';
 
 class PlaceholderPage extends StatelessWidget {
   const PlaceholderPage({

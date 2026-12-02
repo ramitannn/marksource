@@ -1,13 +1,12 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:zettel_app/ui/theme.dart';
-
-/// The app's name wherever the interface shows it. Code names (`ZettelApp`,
-/// `zettel_app`) and folders on disk (`Documents/Zettel`, `%APPDATA%\Zettel`)
-/// keep the old name so existing slipboxes and settings still open.
+/// The app's name wherever the interface shows it (the package is
+/// `marksource`). `ZettelApp` and `%APPDATA%\Zettel` keep the old name so
+/// existing settings still open.
 const appName = 'Marksource';
 
 /// The mark: an open slipbox seen from the front, cards standing in it, one

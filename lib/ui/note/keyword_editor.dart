@@ -1,8 +1,8 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/core/vault.dart';
+import 'package:marksource/ui/look/colors.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/core/vault.dart';
-import 'package:zettel_app/ui/colors.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// Keywords on a note: click one to find every note with it, x to remove,
 /// type to add (commas add several). Keywords are for retrieval, so the

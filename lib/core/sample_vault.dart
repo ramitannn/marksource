@@ -3,7 +3,7 @@
 // permanent notes are promoted with reasoned links, and the rest waits in
 // the inbox. Pure Dart, like vault.dart.
 
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/vault.dart';
 
 /// Fills an empty [v] with the sample. Returns [v] for chaining.
 Vault addCalculusSample(Vault v) {

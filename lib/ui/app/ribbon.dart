@@ -1,10 +1,9 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/app/guide.dart';
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/pages/add_source_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/guide.dart';
-import 'package:zettel_app/ui/pages/add_source_dialog.dart';
-import 'package:zettel_app/ui/theme.dart';
-import 'package:zettel_app/ui/hotkeys.dart';
 
 /// The vertical toolbar (Settings > Display > Show vertical toolbar): a
 /// narrow strip of actions on the left edge, like Obsidian's ribbon. Actions

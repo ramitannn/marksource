@@ -1,6 +1,6 @@
+import 'package:marksource/app_state.dart';
+import 'package:marksource/ui/pages/list_page.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zettel_app/app_state.dart';
-import 'package:zettel_app/ui/pages/list_page.dart';
 
 /// Every note in one folder tree, whatever its kind (fleeting, source,
 /// literature, permanent), like a file explorer: folders first, then the

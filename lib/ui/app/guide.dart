@@ -1,8 +1,7 @@
+import 'package:marksource/platform/claude_skill.dart' show skillName;
+import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:zettel_app/platform/claude_skill.dart' show skillName;
-import 'package:zettel_app/ui/hotkeys.dart';
-import 'package:zettel_app/ui/theme.dart';
 
 /// One topic of the guide: a title and short paragraphs. Shortcuts are
 /// written into the text so the guide reads on its own.

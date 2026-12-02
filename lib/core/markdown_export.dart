@@ -3,7 +3,7 @@
 // writes the result to disk. The export is one-way; vault.json stays the
 // source of truth.
 
-import 'package:zettel_app/core/vault.dart';
+import 'package:marksource/core/vault.dart';
 
 /// What the export should look like on disk, relative to the vault folder,
 /// with forward slashes.

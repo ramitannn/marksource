@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zettel_app/core/inline_tags.dart';
+import 'package:marksource/core/inline_tags.dart';
 
 void main() {
   test('#words are tags, in order, lower-cased, no repeats', () {
