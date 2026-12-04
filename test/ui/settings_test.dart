@@ -198,6 +198,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('guide')), findsNothing);
 
+    await tester.ensureVisible(find.text('Power saving'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Power saving'));
     await tester.pumpAndSettle();
     expect(state.gpuPreference, 'low');

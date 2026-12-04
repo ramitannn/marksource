@@ -7,14 +7,90 @@ const skillName = 'marksource';
 /// name is replaced on the next install, so the two never sit side by side.
 const legacySkillName = 'zettel-vault';
 
-/// Every skill the app installs: /marksource (AI slipbox lookup) and its
-/// companions /marksource-add, /marksource-explain, /marksource-fetch
-/// (texts from `buildClaudeSkills`).
+/// Every skill the app installs (texts from `buildClaudeSkills`). AI
+/// slipbox: /marksource (lookup) and /marksource-ai-add. Notes: add,
+/// connect, organize, explain and fetch.
 const skillNames = [
   skillName,
+  'marksource-ai-add',
   'marksource-add',
+  'marksource-connect',
+  'marksource-organize',
   'marksource-explain',
   'marksource-fetch',
+];
+
+/// What each command is for, in the user's terms, with a command to try.
+/// Shown in Settings > AI slipbox and in the guide; a test checks every
+/// name in [skillNames] has one.
+typedef SkillHelp = ({String name, String area, String does, String example});
+
+const List<SkillHelp> skillHelp = [
+  (
+    name: skillName,
+    area: 'AI slipbox',
+    does:
+        'Answers from your AI slipbox. Claude reads the short index, opens '
+        'only the entries that fit and names the ones it used. Claude may '
+        'also use it on its own when a question touches what you saved.',
+    example: '/marksource what did I save about keying?',
+  ),
+  (
+    name: 'marksource-ai-add',
+    area: 'AI slipbox',
+    does:
+        'Suggests new AI slipbox entries: facts to look up, rules for how '
+        'Claude should work, things about you or your projects. They wait '
+        'at the top of the AI slipbox; nothing changes until you accept.',
+    example: '/marksource-ai-add I prefer British spelling in every document',
+  ),
+  (
+    name: 'marksource-add',
+    area: 'Notes',
+    does:
+        'Adds new fleeting notes to your inbox: an idea, a summary, a worked '
+        'example, or a file (image, PDF, paper, slides, data) with a short '
+        'summary of it. Checks for duplicates first. You still promote each '
+        'note in your own words.',
+    example: '/marksource-add the key points of files/chapter-3.pdf',
+  ),
+  (
+    name: 'marksource-connect',
+    area: 'Notes and AI slipbox',
+    does:
+        'Finds notes, or AI slipbox entries, that belong together and '
+        'proposes each link with a one-line reason, up to 10 at a time. You '
+        'approve, reword or drop each one; only approved links are made. '
+        'With nothing named it starts with the least connected.',
+    example: '/marksource-connect Calculus/Limits',
+  ),
+  (
+    name: 'marksource-organize',
+    area: 'Notes and AI slipbox',
+    does:
+        'Tidies notes (folders, keywords, colours, fleeting drafts) and the '
+        'AI slipbox (folders, tags, sharper when-to-use lines, splitting long '
+        'entries). Shows a plan first and changes nothing until you approve. '
+        'Never rewrites literature or permanent notes.',
+    example: '/marksource-organize tidy the AI slipbox',
+  ),
+  (
+    name: 'marksource-explain',
+    area: 'Notes and AI slipbox',
+    does:
+        'Explains a note or AI entry in plain words: what it claims, any '
+        'maths step by step, what it links to and why. Read only. With '
+        'nothing named it gives an overview of the slipbox.',
+    example: '/marksource-explain the chain rule note',
+  ),
+  (
+    name: 'marksource-fetch',
+    area: 'Notes and AI slipbox',
+    does:
+        'Gathers what your notes and AI slipbox hold on a topic: a summary, '
+        'the notes it came from, and the gaps nothing covers yet. Read only.',
+    example: '/marksource-fetch integration by parts',
+  ),
 ];
 
 /// Whether [text] is a SKILL.md this app wrote, under any of its names.

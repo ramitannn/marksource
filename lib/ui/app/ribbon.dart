@@ -55,7 +55,7 @@ class Ribbon extends StatelessWidget {
             'guide',
             Icons.help_outline,
             'Guide${Hotkeys.hint(HotkeyAction.guide)}',
-            () => showGuide(context),
+            () => showGuide(context, state),
           ),
           action(
             'settings',

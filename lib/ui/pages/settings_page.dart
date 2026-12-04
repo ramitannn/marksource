@@ -7,6 +7,7 @@ import 'package:marksource/core/vault.dart';
 import 'package:marksource/platform/claude_skill.dart';
 import 'package:marksource/platform/store.dart';
 import 'package:marksource/ui/app/guide.dart';
+import 'package:marksource/ui/app/tour.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/app/slipbox_switcher.dart';
 import 'package:marksource/ui/look/brand.dart';
@@ -499,6 +500,25 @@ class _SettingsPageState extends State<SettingsPage> {
               )
             : const SizedBox.shrink(),
       ),
+      // One row per command: what it does, and one to try (copyable).
+      for (final h in skillHelp)
+        _Item(
+          _Category.ai,
+          '/${h.name}',
+          '${h.does}\nTry: ${h.example}',
+          IconButton(
+            key: Key('skill-copy-${h.name}'),
+            tooltip: 'Copy the example',
+            icon: Icon(Icons.copy_outlined, size: 18, color: Palette.muted),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: h.example));
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text('Copied: ${h.example}')));
+            },
+          ),
+          group: '${h.area} commands',
+        ),
     ];
   }
 
@@ -516,24 +536,20 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     final (text, action) = switch (status) {
       SkillStatus.missing => (
-        'Not connected. Install adds four commands to Claude Code: '
-            '/$skillName (look up the AI slipbox), /marksource-fetch (gather '
-            'a topic from your notes), /marksource-explain (explain a note) '
-            'and /marksource-add (add notes to your inbox). Restart Claude '
-            'Code after.',
+        'Not connected. Install adds the ${skillNames.length} commands '
+            'below to Claude Code; restart Claude Code after.',
         'Install',
       ),
       SkillStatus.current => (
-        'Connected to this slipbox: /$skillName, /marksource-fetch, '
-            '/marksource-explain and /marksource-add (restart Claude Code if '
-            'it does not offer them yet).',
+        'Connected to this slipbox: the ${skillNames.length} commands '
+            'below work in Claude Code (restart it if it does not offer them '
+            'yet).',
         'Reinstall',
       ),
       SkillStatus.stale => (
-        'Connected to another slipbox, an older version, or missing some of '
-            '/$skillName, /marksource-fetch, /marksource-explain and '
-            '/marksource-add. Update installs all four for this slipbox (and '
-            'removes /$legacySkillName); restart Claude Code after.',
+        'Connected to another slipbox, an older version, or missing some '
+            'commands. Update installs the ${skillNames.length} below for '
+            'this slipbox; restart Claude Code after.',
         'Update',
       ),
       SkillStatus.foreign => (
@@ -628,13 +644,14 @@ class _SettingsPageState extends State<SettingsPage> {
         content: SizedBox(
           width: 460,
           child: Text(
-            'This writes four skills to '
+            'This writes ${skillNames.length} skills to '
             '${files[skillName]?.parent.parent.path ?? 'your Claude skills folder'} '
-            '(/$skillName, /marksource-fetch, /marksource-explain, '
-            '/marksource-add), pointing them at ${store.dir.path}. '
-            '/marksource-add only adds fleeting notes to your inbox (through '
-            'the Capture folder), AI slipbox suggestions, and folders or '
-            "keywords on existing notes; it never changes a note's text. "
+            '($_skillList), pointing them at ${store.dir.path}. '
+            'They change your notes only through the Capture folder: new '
+            'fleeting notes, links you approved, folders, keywords and '
+            'colours, and the text of fleeting notes. Literature and '
+            'permanent notes are never rewritten. AI slipbox additions are '
+            'suggestions you accept in the app. '
             'Nothing else in your Claude settings changes. Restart Claude '
             'Code afterwards: it reads skills only when a session starts.',
             style: TextStyles.body,
@@ -770,9 +787,21 @@ class _SettingsPageState extends State<SettingsPage> {
             'permanent notes, in short steps.',
         OutlinedButton.icon(
           key: const Key('setting-guide'),
-          onPressed: () => showGuide(context),
+          onPressed: () => showGuide(context, widget.state),
           icon: const Icon(Icons.help_outline, size: 16),
           label: const Text('Open guide'),
+        ),
+      ),
+      _Item(
+        _Category.general,
+        'Tour',
+        'Shows you around the app: each stop points at the real button and '
+            'says what it does and what to click.',
+        OutlinedButton.icon(
+          key: const Key('setting-tour'),
+          onPressed: () => startTour(Overlay.of(context), widget.state),
+          icon: const Icon(Icons.ads_click, size: 16),
+          label: const Text('Show me around'),
         ),
       ),
       _Item(
@@ -1134,7 +1163,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'How the method works and how to use the app.',
         OutlinedButton.icon(
           key: const Key('about-guide'),
-          onPressed: () => showGuide(context),
+          onPressed: () => showGuide(context, widget.state),
           style: _button,
           icon: const Icon(Icons.help_outline, size: 18),
           label: const Text('Open guide'),
@@ -1945,3 +1974,6 @@ class _ThemeTile extends StatelessWidget {
     );
   }
 }
+
+/// Every installed command, for the Claude Code settings rows.
+final _skillList = skillNames.map((n) => '/$n').join(', ');

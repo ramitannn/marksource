@@ -81,6 +81,61 @@ void main() {
       );
       expect(vault.notes, isEmpty, reason: 'checked before creating');
     });
+
+    test('link needs a reason, refuses app wording and duplicates', () {
+      final vault = Vault();
+      final a = vault.capture('Limits');
+      final b = vault.capture('Derivatives');
+      String drop(String reason) =>
+          '---\naction: link\nfrom: ${a.id}\nto: ${b.id}\nreason: $reason\n---\n';
+      expect(
+        () => CaptureDrop.parse(drop('')).applyTo(vault),
+        throwsA(isA<VaultRuleError>()),
+      );
+      expect(
+        () => CaptureDrop.parse(drop(Vault.reasonCites)).applyTo(vault),
+        throwsFormatException,
+      );
+      CaptureDrop.parse(drop('Defines the derivative')).applyTo(vault);
+      expect(vault.outgoing(a.id).single.reason, 'Defines the derivative');
+      expect(
+        () => CaptureDrop.parse(drop('Again')).applyTo(vault),
+        throwsFormatException,
+      );
+    });
+
+    test('edit rewrites fleeting notes only; organise sets colour', () {
+      final vault = Vault();
+      final f = vault.capture('draft');
+      CaptureDrop.parse(
+        '---\naction: edit\nnote: ${f.id}\n---\nBetter draft #exam\n',
+      ).applyTo(vault);
+      expect(vault.byId(f.id)!.body, 'Better draft #exam');
+      expect(vault.byId(f.id)!.keywords, contains('exam'));
+
+      final p = vault.promote(
+        f.id,
+        title: 'Idea',
+        body: 'In my words.',
+        linksTo: const {},
+      );
+      expect(
+        () => CaptureDrop.parse(
+          '---\naction: edit\nnote: ${p.id}\n---\nClaude words\n',
+        ).applyTo(vault),
+        throwsFormatException,
+      );
+      expect(vault.byId(p.id)!.body, 'In my words.');
+
+      CaptureDrop.parse(
+        '---\naction: organise\nnote: ${p.id}\ncolor: "#4f9dde"\n---\n',
+      ).applyTo(vault);
+      expect(vault.byId(p.id)!.color, 0x4f9dde);
+      expect(
+        () => CaptureDrop.parse('---\naction: organise\ncolor: red\n---\n'),
+        throwsFormatException,
+      );
+    });
   });
 
   group('importDrops', () {
@@ -119,7 +174,7 @@ void main() {
   });
 
   group('skills', () {
-    test('four skills, each named for its command and this slipbox', () {
+    test('every skill is named for its command and this slipbox', () {
       final skills = buildClaudeSkills('C:/Box', 'C:/Box/AI');
       expect(skills.keys, skillNames);
       for (final MapEntry(:key, :value) in skills.entries) {
@@ -129,12 +184,22 @@ void main() {
       expect(skills['marksource-add'], contains('disable-model-invocation'));
       expect(skills['marksource-fetch'], contains('C:/Box/Notes/'));
       expect(skills['marksource-explain'], contains('Read only'));
+      // Notes and AI slipbox are separate commands.
+      expect(skills['marksource-add'], isNot(contains('C:/Box/AI/inbox')));
+      expect(skills['marksource-ai-add'], contains('C:/Box/AI/inbox/'));
+      expect(skills['marksource-connect'], contains('action: link'));
+      expect(skills['marksource-organize'], contains('action: edit'));
+      for (final name in ['marksource-add', 'marksource-organize']) {
+        expect(skills[name], contains('gif (animates), webp, bmp, svg'));
+        expect(skills[name], contains('[File: name.ext](files/name.ext)'));
+      }
     });
 
     test('the writing guide reaches add, explain and fetch exactly', () {
       final skills = buildClaudeSkills('C:/Box', 'C:/Box/AI');
       for (final name in [
         'marksource-add',
+        'marksource-organize',
         'marksource-explain',
         'marksource-fetch',
       ]) {
@@ -147,7 +212,7 @@ void main() {
         expect(text, contains('C:/Box/files/'));
         expect(text, isNot(contains('{s}')));
       }
-      expect(skills['marksource-add'], contains('you cannot draw a'));
+      expect(skills['marksource-add'], contains('You cannot draw'));
     });
 
     test(
@@ -170,7 +235,7 @@ void main() {
       },
     );
 
-    test('install writes all four; one not ours is left alone', () {
+    test('install writes them all; one not ours is left alone', () {
       final tmp = Directory.systemTemp.createTempSync('zettel_skills');
       addTearDown(() => tmp.deleteSync(recursive: true));
       final files = {

@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/material.dart' as fm;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:marksource/core/note_links.dart';
@@ -243,11 +244,17 @@ class NoteImage extends StatelessWidget {
       // Sync check so a missing file shows the message straight away instead
       // of a blank gap until the async load fails.
       if (!file.existsSync()) return _missing();
-      image = Image.file(
-        file,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => _missing(),
-      );
+      image = file.path.toLowerCase().endsWith('.svg')
+          ? SvgPicture.file(
+              file,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => _missing(),
+            )
+          : Image.file(
+              file,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => _missing(),
+            );
     }
     final framed = ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _maxHeight),

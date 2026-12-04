@@ -15,8 +15,8 @@
 /// Body in Markdown. #tags in the text become keywords too.
 /// ```
 ///
-/// An organise file moves an existing note to a folder and/or adds
-/// keywords. It never changes a note's text, title or type.
+/// An organise file moves an existing note to a folder, adds keywords
+/// and/or sets its colour. It never changes a note's text, title or type.
 ///
 /// ```
 /// ---
@@ -24,6 +24,21 @@
 /// note: 1764670000000000
 /// folder: Calculus/Integrals
 /// keywords: [exam]
+/// color: "#4f9dde"
+/// ---
+/// ```
+///
+/// A link file links two notes with a reason (the owner approved it in
+/// /marksource-connect); an edit file replaces a fleeting note's text.
+/// Literature and permanent notes are never edited: they are the owner's
+/// own words.
+///
+/// ```
+/// ---
+/// action: link
+/// from: 1764670000000000
+/// to: 1764670000000001
+/// reason: Uses the limit definition to justify the derivative rule
 /// ---
 /// ```
 library;
@@ -31,7 +46,7 @@ library;
 import 'package:marksource/core/inline_tags.dart';
 import 'package:marksource/core/vault.dart';
 
-enum DropAction { add, organise }
+enum DropAction { add, organise, link, edit }
 
 /// `Capture/README.md`, written once so the folder explains itself.
 const captureReadme = '''# Capture
@@ -58,14 +73,34 @@ In the note's text:
   a file already there).
 
 Organise an existing note (its id is in the front matter of its file in
-Notes/). Only the folder and keywords change, never the text:
+Notes/). Only the folder, keywords and colour change, never the text:
 
     ---
     action: organise
     note: 1764670000000000
     folder: Calculus/Integrals
     keywords: [exam]
+    color: "#4f9dde"
     ---
+
+Link two notes. Every link needs a reason, in the owner's words or one
+they approved:
+
+    ---
+    action: link
+    from: 1764670000000000
+    to: 1764670000000001
+    reason: Uses the limit definition to justify the derivative rule
+    ---
+
+Replace a fleeting note's text (the body below is the whole new text).
+Only fleeting notes: they are still drafts.
+
+    ---
+    action: edit
+    note: 1764670000000000
+    ---
+    The new text.
 
 Literature and permanent notes are never made here: they are written in your
 own words, through the app.
@@ -78,6 +113,9 @@ class CaptureDrop {
     this.keywords = const [],
     this.folder,
     this.noteId,
+    this.toId,
+    this.reason,
+    this.color,
   });
 
   final DropAction action;
@@ -88,34 +126,42 @@ class CaptureDrop {
   /// For [DropAction.organise]: the note's id (as in its .md front matter).
   final String? noteId;
 
+  /// For [DropAction.link]: the target note and the reason.
+  final String? toId;
+  final String? reason;
+
+  /// For [DropAction.organise]: `0xRRGGBB`, from `#rrggbb`.
+  final int? color;
+
   /// Reads a drop file. Unknown fields are ignored; an unknown action is an
   /// error rather than a guess, since organise changes existing notes.
   static CaptureDrop parse(String text) {
-    final fields = <String, String>{};
-    var body = text.replaceAll('\r\n', '\n');
-    final fm = RegExp(r'^---\n([\s\S]*?)\n---\n?').firstMatch(body);
-    if (fm != null) {
-      for (final line in fm[1]!.split('\n')) {
-        final i = line.indexOf(':');
-        if (i <= 0) continue;
-        fields[line.substring(0, i).trim().toLowerCase()] = _unquote(
-          line.substring(i + 1),
-        );
-      }
-      body = body.substring(fm.end);
-    }
+    final (:fields, :body) = parseFrontMatter(text);
     final action = switch ((fields['action'] ?? 'add').toLowerCase()) {
       'add' || 'note' || 'new' => DropAction.add,
       'organise' || 'organize' || 'move' => DropAction.organise,
+      'link' || 'connect' => DropAction.link,
+      'edit' || 'rewrite' => DropAction.edit,
       final other => throw FormatException('Unknown action "$other"'),
     };
     final folder = fields['folder'];
+    final hex = (fields['color'] ?? fields['colour'] ?? '').replaceFirst(
+      '#',
+      '',
+    );
+    final color = hex.isEmpty ? null : int.tryParse(hex, radix: 16);
+    if (hex.isNotEmpty && (hex.length != 6 || color == null)) {
+      throw FormatException('Colour "$hex" is not #rrggbb');
+    }
     return CaptureDrop(
       action: action,
       body: body.trim(),
-      keywords: _list(fields['keywords'] ?? fields['tags']),
+      keywords: frontMatterList(fields['keywords'] ?? fields['tags']),
       folder: folder == null || folder.isEmpty ? null : folder,
-      noteId: fields['note'] ?? fields['id'],
+      noteId: fields['note'] ?? fields['id'] ?? fields['from'],
+      toId: fields['to'],
+      reason: fields['reason'],
+      color: color,
     );
   }
 
@@ -142,33 +188,86 @@ class CaptureDrop {
         }
         final note = vault.byId(id);
         if (note == null) throw FormatException('No note with id $id');
-        if (folder == null && keywords.isEmpty) {
+        if (folder == null && keywords.isEmpty && color == null) {
           throw const FormatException(
-            'Nothing to change: no folder or keywords',
+            'Nothing to change: no folder, keywords or colour',
           );
         }
         final target = folder == null ? null : Vault.normaliseFolder(folder!);
         if (target != null) vault.moveToFolder(id, target);
         if (keywords.isNotEmpty) vault.addKeywords(id, keywords);
+        if (color != null) vault.setNoteColor(id, color);
         return 'organised "${note.title.isEmpty ? id : note.title}"';
+      case DropAction.link:
+        final from = _note(vault, noteId, 'from');
+        final to = _note(vault, toId, 'to');
+        final why = reason?.trim() ?? '';
+        if (Vault.isInternalReason(why)) {
+          throw FormatException('"$why" is reserved for links the app makes');
+        }
+        if (vault.outgoing(from.id).any((l) => l.toId == to.id)) {
+          throw const FormatException('These notes are already linked');
+        }
+        vault.link(from.id, to.id, why); // refuses an empty reason
+        return 'linked two notes';
+      case DropAction.edit:
+        final note = _note(vault, noteId, 'note');
+        if (note.type != NoteType.fleeting) {
+          throw const FormatException(
+            'Only fleeting notes are edited from Capture: literature and '
+            'permanent notes are your own words',
+          );
+        }
+        vault.editNote(note.id, body: body); // refuses an empty body
+        final words = inlineTags(body);
+        if (words.isNotEmpty) vault.addKeywords(note.id, words);
+        return 'edited a fleeting note';
     }
   }
 
-  static List<String> _list(String? raw) => (raw ?? '')
-      .replaceAll(RegExp(r'^\[|\]$'), '')
-      .split(',')
-      .map(_unquote)
-      .map((t) => t.replaceFirst(RegExp('^#'), '').trim())
-      .where((t) => t.isNotEmpty)
-      .toList();
-
-  static String _unquote(String s) {
-    final t = s.trim();
-    if (t.length >= 2 &&
-        ((t.startsWith('"') && t.endsWith('"')) ||
-            (t.startsWith("'") && t.endsWith("'")))) {
-      return t.substring(1, t.length - 1);
+  static Note _note(Vault vault, String? id, String field) {
+    if (id == null || id.isEmpty) {
+      throw FormatException('This file needs $field: <note id>');
     }
-    return t;
+    return vault.byId(id) ?? (throw FormatException('No note with id $id'));
   }
+}
+
+/// A Markdown file's front matter (`key: value` lines between `---`, keys
+/// lower-cased, values unquoted) and the text after it. Shared by Capture
+/// drops and AI slipbox changes.
+({Map<String, String> fields, String body}) parseFrontMatter(String text) {
+  final fields = <String, String>{};
+  var body = text.replaceAll('\r\n', '\n');
+  final fm = RegExp(r'^---\n([\s\S]*?)\n---\n?').firstMatch(body);
+  if (fm != null) {
+    for (final line in fm[1]!.split('\n')) {
+      final i = line.indexOf(':');
+      if (i <= 0) continue;
+      fields[line.substring(0, i).trim().toLowerCase()] = _unquote(
+        line.substring(i + 1),
+      );
+    }
+    body = body.substring(fm.end);
+  }
+  return (fields: fields, body: body);
+}
+
+/// A front-matter list (`[a, "b c", #d]` or `a, b`) as clean items.
+List<String> frontMatterList(String? raw) => (raw ?? '')
+    .replaceAll(RegExp(r'^\[|\]$'), '')
+    .split(',')
+    .map(_unquote)
+    .map((t) => t.replaceFirst(RegExp('^#'), '').trim())
+    .where((t) => t.isNotEmpty)
+    .toList();
+
+String _unquote(String s) {
+  final t = s.trim();
+  if (t.length >= 2 &&
+      ((t.startsWith('"') && t.endsWith('"')) ||
+          (t.startsWith("'") && t.endsWith("'")))) {
+    return t.substring(1, t.length - 1);
+  }
+  return t;
 }

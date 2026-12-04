@@ -130,6 +130,7 @@ class _TopBar extends StatelessWidget {
           onPressed: state.toggleSidebar,
         ),
       IconButton(
+        key: const Key('nav-search'),
         tooltip: 'Search${Hotkeys.hint(HotkeyAction.search)}',
         icon: Icon(
           Icons.search,

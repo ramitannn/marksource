@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:marksource/core/ai_export.dart';
 import 'package:marksource/core/ai_vault.dart';
-import 'package:marksource/core/capture_drops.dart' show captureReadme;
+import 'package:marksource/core/capture_drops.dart'
+    show captureReadme, parseFrontMatter;
 import 'package:marksource/core/markdown_export.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/platform/markdown_mirror.dart';
@@ -48,11 +49,12 @@ class VaultStore {
   }
 
   /// The `.md` files waiting in [captureDir], oldest first.
-  List<File> pendingDrops() {
+  List<File> pendingDrops({Directory? from}) {
+    final dir = from ?? captureDir;
     try {
-      if (!captureDir.existsSync()) return const [];
+      if (!dir.existsSync()) return const [];
       final files =
-          captureDir
+          dir
               .listSync()
               .whereType<File>()
               .where((f) => f.path.toLowerCase().endsWith('.md'))
@@ -70,9 +72,9 @@ class VaultStore {
   /// Moves a handled drop into `done/` (or `failed/`, with [reason] written
   /// beside it), so it is never applied twice. A name already taken gets a
   /// number.
-  void finishDrop(File file, {String? reason}) {
+  void finishDrop(File file, {String? reason, Directory? into}) {
     final sub = Directory(
-      _join(captureDir.path, reason == null ? 'done' : 'failed'),
+      _join((into ?? captureDir).path, reason == null ? 'done' : 'failed'),
     );
     try {
       sub.createSync(recursive: true);
@@ -276,7 +278,11 @@ class VaultStore {
       final name = f.uri.pathSegments.last;
       if (!name.toLowerCase().endsWith('.md') || name == 'README.md') continue;
       try {
-        out.add(AiProposal.parse(name, f.readAsStringSync()));
+        final text = f.readAsStringSync();
+        // A change to an existing entry, not a suggestion: applied
+        // elsewhere (AppState.refreshProposals).
+        if (parseFrontMatter(text).fields['action'] != null) continue;
+        out.add(AiProposal.parse(name, text));
       } on FileSystemException {
         // Being written right now; picked up next time.
       }

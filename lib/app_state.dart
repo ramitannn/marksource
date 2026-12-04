@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import 'package:marksource/core/ai_changes.dart';
 import 'package:marksource/core/ai_export.dart';
 import 'package:marksource/core/ai_vault.dart';
 import 'package:marksource/core/capture_drops.dart';
@@ -171,16 +172,54 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Rereads `AI/inbox/` for suggestions.
+  /// Rereads `AI/inbox/`: applies changes to existing entries (files with
+  /// an `action:` line, see `core/ai_changes.dart`), then lists the
+  /// suggestions for new entries.
   void refreshProposals() {
     final s = store;
     if (s == null) return;
+    _applyAiChanges(s);
     try {
       proposals = s.readProposals();
     } on FileSystemException {
       proposals = [];
     }
     notifyListeners();
+  }
+
+  void _applyAiChanges(VaultStore s) {
+    final done = <String>[];
+    final failed = <String>[];
+    for (final file in s.pendingDrops(from: s.aiInbox)) {
+      final String text;
+      try {
+        text = file.readAsStringSync();
+      } on Exception {
+        continue; // still being written; the next look gets it
+      }
+      String? reason;
+      try {
+        final change = AiChange.parse(text);
+        if (change == null) continue; // a suggestion, listed below
+        done.add(change.applyTo(ai));
+      } on FormatException catch (e) {
+        reason = e.message;
+      } on AiVaultError catch (e) {
+        reason = e.message;
+      }
+      if (reason != null) {
+        failed.add('${file.uri.pathSegments.last} ($reason)');
+      }
+      s.finishDrop(file, reason: reason, into: s.aiInbox);
+    }
+    if (done.isEmpty && failed.isEmpty) return;
+    showNotice(
+      [
+        if (done.isNotEmpty) 'AI slipbox: ${done.join('; ')}.',
+        if (failed.isNotEmpty)
+          'Not applied (kept in AI/inbox/failed): ${failed.join('; ')}.',
+      ].join(' '),
+    );
   }
 
   /// Adds a suggestion as an entry ([edited] replaces its fields if given)
@@ -357,8 +396,7 @@ class AppState extends ChangeNotifier {
   int importDrops() {
     final s = store;
     if (s == null || holdSaves != null) return 0;
-    var added = 0;
-    var organised = 0;
+    final applied = <DropAction, int>{};
     final failed = <String>[];
     for (final file in s.pendingDrops()) {
       final String text;
@@ -372,11 +410,7 @@ class AppState extends ChangeNotifier {
       try {
         final drop = CaptureDrop.parse(text);
         drop.applyTo(vault);
-        if (drop.action == DropAction.add) {
-          added++;
-        } else {
-          organised++;
-        }
+        applied[drop.action] = (applied[drop.action] ?? 0) + 1;
       } on VaultRuleError catch (e) {
         reason = e.message;
       } on FormatException catch (e) {
@@ -385,11 +419,19 @@ class AppState extends ChangeNotifier {
       if (reason != null) failed.add('$name ($reason)');
       s.finishDrop(file, reason: reason);
     }
-    if (added + organised + failed.length == 0) return 0;
+    final total = applied.values.fold(0, (a, b) => a + b);
+    if (total + failed.length == 0) return 0;
     String count(int n, String one, String many) => n == 1 ? one : '$n $many';
     final done = [
-      if (added > 0) 'added ${count(added, 'a note', 'notes')} to your inbox',
-      if (organised > 0) 'organised ${count(organised, 'a note', 'notes')}',
+      for (final MapEntry(key: a, value: n) in applied.entries)
+        switch (a) {
+          DropAction.add =>
+            'added ${count(n, 'a note', 'notes')} to your inbox',
+          DropAction.organise => 'organised ${count(n, 'a note', 'notes')}',
+          DropAction.link => 'made ${count(n, 'a link', 'links')}',
+          DropAction.edit =>
+            'edited ${count(n, 'a fleeting note', 'fleeting notes')}',
+        },
     ];
     showNotice(
       [
@@ -398,7 +440,7 @@ class AppState extends ChangeNotifier {
           'Not applied (kept in Capture/failed): ${failed.join('; ')}.',
       ].join(' '),
     );
-    return added + organised;
+    return total;
   }
 
   void dismissNotice() {

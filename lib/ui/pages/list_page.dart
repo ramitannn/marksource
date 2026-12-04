@@ -307,84 +307,92 @@ class _NoteListState extends State<NoteList> {
     final items = _items();
     final tree = widget.folderTree;
     final unfile = tree != null && _dragging;
+    final list = ListView.builder(
+      padding: const EdgeInsets.only(bottom: 16),
+      itemCount: leading.length + items.length,
+      itemBuilder: (context, index) {
+        if (index < leading.length) return leading[index];
+        final item = items[index - leading.length];
+        if (item is _TypeItem) {
+          return _TypeRow(
+            key: Key('list-type-${item.type.name}'),
+            item: item,
+            onTap: () => state.toggleListFolder(tree!, item.foldKey),
+          );
+        }
+        if (item is _FolderItem) {
+          return _FolderRow(
+            key: Key('list-folder-${item.foldKey}'),
+            item: item,
+            onTap: () => state.toggleListFolder(tree!, item.foldKey),
+            onMenu: (at) => showFolderMenu(context, state, item.path, at),
+            onDrop: (ids) => state.moveNotesToFolder(ids, item.path),
+          );
+        }
+        final (n, depth) = switch (item) {
+          _NoteItem(:final note, :final depth) => (note, depth),
+          _ => throw StateError('unreachable'),
+        };
+        final row = _NoteRow(
+          key: Key('note-row-${n.id}'),
+          indent: depth * 18.0,
+          note: n,
+          color: state.vault.displayColor(n),
+          colorHint: _colorHint(n),
+          selected: state.isSelected(n.id),
+          open: state.openNoteId == n.id,
+          showAge: widget.showAge,
+          onTap: () => _tap(n.id),
+          onMenu: (at) {
+            _focus.requestFocus();
+            showNoteMenu(context, state, n.id, at);
+          },
+          onPromote: widget.showPromote ? () => state.startPromote(n.id) : null,
+          onDiscard: widget.onDiscard == null
+              ? null
+              : () {
+                  if (state.openNoteId == n.id) state.closeNote();
+                  widget.onDiscard!(n.id);
+                },
+        );
+        if (tree == null) return row;
+        // Drag a row (or the selection it is part of) onto a folder.
+        final ids = _dragIds(n.id);
+        // Keyed so it keeps its state (and reports the drag's end) if
+        // rows above it change mid-drag.
+        return Draggable<List<String>>(
+          key: ValueKey('drag-${n.id}'),
+          data: ids,
+          onDragStarted: () => setState(() => _dragging = true),
+          onDragEnd: (_) => setState(() => _dragging = false),
+          feedback: _DragChip(
+            label: ids.length == 1 ? n.label : '${ids.length} notes',
+            icon: n.type.icon,
+          ),
+          childWhenDragging: Opacity(opacity: 0.4, child: row),
+          child: row,
+        );
+      },
+    );
     return Focus(
       focusNode: _focus,
       onKeyEvent: _onKey,
-      child: ListView.builder(
-        padding: const EdgeInsets.only(bottom: 16),
-        itemCount: leading.length + (unfile ? 1 : 0) + items.length,
-        itemBuilder: (context, index) {
-          if (index < leading.length) return leading[index];
-          var i = index - leading.length;
-          if (unfile) {
-            if (i == 0) {
-              return _FolderDrop(
+      // The drop zone floats over the list, so nothing moves under the
+      // pointer when a drag starts.
+      child: Stack(
+        children: [
+          list,
+          if (unfile)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 8,
+              child: _FolderDrop(
                 key: const Key('list-unfile'),
                 onDrop: (ids) => state.moveNotesToFolder(ids, null),
-              );
-            }
-            i--;
-          }
-          final item = items[i];
-          if (item is _TypeItem) {
-            return _TypeRow(
-              key: Key('list-type-${item.type.name}'),
-              item: item,
-              onTap: () => state.toggleListFolder(tree!, item.foldKey),
-            );
-          }
-          if (item is _FolderItem) {
-            return _FolderRow(
-              key: Key('list-folder-${item.foldKey}'),
-              item: item,
-              onTap: () => state.toggleListFolder(tree!, item.foldKey),
-              onMenu: (at) => showFolderMenu(context, state, item.path, at),
-              onDrop: (ids) => state.moveNotesToFolder(ids, item.path),
-            );
-          }
-          final (n, depth) = switch (item) {
-            _NoteItem(:final note, :final depth) => (note, depth),
-            _ => throw StateError('unreachable'),
-          };
-          final row = _NoteRow(
-            key: Key('note-row-${n.id}'),
-            indent: depth * 18.0,
-            note: n,
-            color: state.vault.displayColor(n),
-            colorHint: _colorHint(n),
-            selected: state.isSelected(n.id),
-            open: state.openNoteId == n.id,
-            showAge: widget.showAge,
-            onTap: () => _tap(n.id),
-            onMenu: (at) {
-              _focus.requestFocus();
-              showNoteMenu(context, state, n.id, at);
-            },
-            onPromote: widget.showPromote
-                ? () => state.startPromote(n.id)
-                : null,
-            onDiscard: widget.onDiscard == null
-                ? null
-                : () {
-                    if (state.openNoteId == n.id) state.closeNote();
-                    widget.onDiscard!(n.id);
-                  },
-          );
-          if (tree == null) return row;
-          // Drag a row (or the selection it is part of) onto a folder.
-          final ids = _dragIds(n.id);
-          return Draggable<List<String>>(
-            data: ids,
-            onDragStarted: () => setState(() => _dragging = true),
-            onDragEnd: (_) => setState(() => _dragging = false),
-            feedback: _DragChip(
-              label: ids.length == 1 ? n.label : '${ids.length} notes',
-              icon: n.type.icon,
+              ),
             ),
-            childWhenDragging: Opacity(opacity: 0.4, child: row),
-            child: row,
-          );
-        },
+        ],
       ),
     );
   }
@@ -620,8 +628,11 @@ class _FolderDrop extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: hovering.isNotEmpty
-            ? Palette.accent.withValues(alpha: 0.14)
-            : Colors.transparent,
+            ? Color.alphaBlend(
+                Palette.accent.withValues(alpha: 0.14),
+                Palette.raised,
+              )
+            : Palette.raised,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: hovering.isNotEmpty ? Palette.accent : Palette.border,

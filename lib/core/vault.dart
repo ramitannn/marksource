@@ -161,11 +161,19 @@ class Vault {
     return micros.toString();
   }
 
-  void _changed() => _changes.add(null);
+  void _changed() {
+    _inbox = null;
+    _changes.add(null);
+  }
+
+  /// [inbox], kept until the next change: the sidebar, the list, the note
+  /// pane and the tray all ask for it on every frame.
+  List<Note>? _inbox;
 
   Note? byId(String id) => _byId[id];
 
   void _addNote(Note note) {
+    _inbox = null;
     _notes.add(note);
     _byId[note.id] = note;
   }
@@ -189,7 +197,9 @@ class Vault {
 
   /// Unprocessed fleeting notes, oldest first. A fleeting note leaves the
   /// inbox when it is promoted (gains a derived-from backlink) or discarded.
-  List<Note> inbox() {
+  List<Note> inbox() => _inbox ??= UnmodifiableListView(_buildInbox());
+
+  List<Note> _buildInbox() {
     final promoted = {
       for (final l in _links)
         if (l.reason == reasonDerivedFrom) l.toId,

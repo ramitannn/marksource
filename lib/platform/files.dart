@@ -47,7 +47,7 @@ class SystemFileActions implements FileActions {
 
   static const _image = XTypeGroup(
     label: 'Images',
-    extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
+    extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'],
     mimeTypes: ['image/*'],
     uniformTypeIdentifiers: ['public.image'],
   );

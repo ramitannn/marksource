@@ -62,6 +62,8 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
   Timer? _settle;
   StreamSubscription<FileSystemEvent>? _captureWatch;
   Timer? _captureSettle;
+  StreamSubscription<FileSystemEvent>? _aiWatch;
+  Timer? _aiSettle;
 
   @override
   void initState() {
@@ -86,6 +88,8 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
     _settle?.cancel();
     _captureWatch?.cancel();
     _captureSettle?.cancel();
+    _aiWatch?.cancel();
+    _aiSettle?.cancel();
     _tray?.dispose();
     super.dispose();
   }
@@ -111,6 +115,32 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
       // No watching; the slipbox works as before.
     }
     _watchCapture();
+    _watchAiInbox();
+  }
+
+  /// Watches `AI/inbox/`, where /marksource-ai-add writes suggestions, so
+  /// they appear without opening the AI slipbox page first.
+  void _watchAiInbox() {
+    _aiWatch?.cancel();
+    _aiSettle?.cancel();
+    final store = _state.store;
+    if (!widget.watchDisk || store == null) return;
+    try {
+      store.aiInbox.createSync(recursive: true);
+      _aiWatch = store.aiInbox.watch().listen((e) {
+        if (!e.path.toLowerCase().endsWith('.md')) return;
+        _aiSettle?.cancel();
+        _aiSettle = Timer(
+          const Duration(milliseconds: 400),
+          () => mounted ? _state.refreshProposals() : null,
+        );
+      }, onError: (Object _) {});
+    } on FileSystemException {
+      // No folder to watch; suggestions show when the page opens.
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _state.refreshProposals();
+    });
   }
 
   /// Watches `Capture/`, where /marksource-add drops notes and tidy-ups,

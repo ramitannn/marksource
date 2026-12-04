@@ -48,7 +48,7 @@ class AppShortcuts extends StatelessWidget {
         HotkeyAction.inbox: _guard(() => state.select(Section.inbox)),
         HotkeyAction.guide: _guard(() {
           final context = navigator.currentContext;
-          if (context != null) showGuide(context);
+          if (context != null) showGuide(context, state);
         }),
         // Zoom works anywhere, Settings included, to see the effect.
         HotkeyAction.zoomIn: () => state.stepZoom(1),

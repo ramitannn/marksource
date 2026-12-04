@@ -24,6 +24,9 @@ class AiVaultPage extends StatefulWidget {
 class _AiVaultPageState extends State<AiVaultPage> {
   late final _search = TextEditingController(text: widget.state.aiQuery);
 
+  /// While an entry is dragged: shows the "out of folders" drop zone.
+  bool _dragging = false;
+
   @override
   void initState() {
     super.initState();
@@ -84,51 +87,78 @@ class _AiVaultPageState extends State<AiVaultPage> {
         ])
         ..add(const Divider(height: 18, indent: 20, endIndent: 20));
     }
-    Widget entryRow(AiEntry e, {double indent = 0}) => Padding(
-      padding: EdgeInsets.only(left: indent),
-      child: _EntryRow(
-        key: Key('ai-entry-${e.id}'),
-        entry: e,
-        color: aiEntryColor(ai, e),
-        stale: e.isStale(now),
-        selected: state.openAiEntryId == e.id,
-        onTap: () => state.openAiEntry(e.id),
-      ),
-    );
+    Widget entryRow(AiEntry e, {int depth = 0, bool drag = false}) {
+      final row = Padding(
+        padding: EdgeInsets.only(left: 18.0 * depth),
+        child: _EntryRow(
+          key: Key('ai-entry-${e.id}'),
+          entry: e,
+          color: aiEntryColor(ai, e),
+          stale: e.isStale(now),
+          selected: state.openAiEntryId == e.id,
+          onTap: () => state.openAiEntry(e.id),
+        ),
+      );
+      if (!drag) return row;
+      // Drag an entry onto a folder, as in the note lists.
+      // Keyed: rows above it may change mid-drag, and an unkeyed one would
+      // lose its state and never report the drag's end.
+      return Draggable<_AiDrag>(
+        key: ValueKey('ai-drag-${e.id}'),
+        data: _AiDrag(e.id),
+        onDragStarted: () => setState(() => _dragging = true),
+        onDragEnd: (_) => setState(() => _dragging = false),
+        feedback: _DragChip(label: e.title, icon: aiKindIcon(e.kind)),
+        childWhenDragging: Opacity(opacity: 0.4, child: row),
+        child: row,
+      );
+    }
 
     if (state.aiQuery.trim().isNotEmpty) {
       // Searching: a flat list of matches, best first.
       rows.addAll([for (final e in results) entryRow(e)]);
     } else {
-      // By folder (empty folders too), entries without one last.
-      for (final folder in ai.folders) {
-        final inside = results.where((e) => e.folder == folder).toList();
-        final depth = folder.split('/').length - 1;
-        rows.add(
-          _FolderHeader(
-            key: Key('ai-folder-$folder'),
-            state: state,
-            folder: folder,
-            depth: depth,
-            count: ai.countIn(folder),
-          ),
-        );
-        rows.addAll([
-          for (final e in inside) entryRow(e, indent: 12.0 * (depth + 1)),
-        ]);
+      // A tree like the note lists: folders (empty ones too), each followed
+      // by its subfolders and entries unless folded, then entries in none.
+      final byFolder = <String?, List<AiEntry>>{};
+      for (final e in results) {
+        (byFolder[e.folder] ??= []).add(e);
       }
-      final loose = results.where((e) => e.folder == null).toList();
-      if (loose.isNotEmpty) {
-        if (ai.folders.isNotEmpty) {
+      final all = ai.folders;
+      void walk(String? parent, int depth) {
+        for (final f in all.where((f) => _parentOf(f) == parent)) {
+          final folded = state.isListFolderCollapsed(Section.ai, f);
           rows.add(
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Text('No folder', style: TextStyles.groupLabel),
+            _FolderHeader(
+              key: Key('ai-folder-$f'),
+              state: state,
+              folder: f,
+              depth: depth,
+              count: ai.countIn(f),
+              folded: folded,
+              onTap: () => state.toggleListFolder(Section.ai, f),
             ),
           );
+          if (folded) continue;
+          walk(f, depth + 1);
+          rows.addAll([
+            for (final e in byFolder[f] ?? const <AiEntry>[])
+              entryRow(e, depth: depth + 1, drag: true),
+          ]);
         }
-        rows.addAll([for (final e in loose) entryRow(e)]);
       }
+
+      walk(null, 0);
+      final loose = byFolder[null] ?? const <AiEntry>[];
+      if (loose.isNotEmpty && all.isNotEmpty) {
+        rows.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 12, 20, 4),
+            child: Text('No folder', style: TextStyles.groupLabel),
+          ),
+        );
+      }
+      rows.addAll([for (final e in loose) entryRow(e, drag: true)]);
     }
 
     return Column(
@@ -237,9 +267,25 @@ class _AiVaultPageState extends State<AiVaultPage> {
                             'projects. Attach images, PDFs or videos with a '
                             'short summary.',
                 )
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  children: rows,
+              : Stack(
+                  children: [
+                    ListView(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      children: rows,
+                    ),
+                    // Floats over the list so nothing moves under the
+                    // pointer when a drag starts.
+                    if (_dragging && ai.folders.isNotEmpty)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 8,
+                        child: _UnfileDrop(
+                          key: const Key('ai-unfile'),
+                          onDrop: (id) => ai.moveToFolder(id, null),
+                        ),
+                      ),
+                  ],
                 ),
         ),
       ],
@@ -431,7 +477,20 @@ void _wrapAi(void Function() change) {
   }
 }
 
-/// A folder in the AI vault list: name, entry count, and rename or delete.
+/// What an AI entry row carries while dragged (its own type, so note lists
+/// never take it).
+class _AiDrag {
+  const _AiDrag(this.id);
+  final String id;
+}
+
+String? _parentOf(String folder) {
+  final i = folder.lastIndexOf('/');
+  return i < 0 ? null : folder.substring(0, i);
+}
+
+/// A folder in the AI vault tree: click folds it, entries dropped on it move
+/// in, right-click or "..." for New subfolder, rename and delete.
 class _FolderHeader extends StatelessWidget {
   const _FolderHeader({
     super.key,
@@ -439,66 +498,200 @@ class _FolderHeader extends StatelessWidget {
     required this.folder,
     required this.depth,
     required this.count,
+    required this.folded,
+    required this.onTap,
   });
 
   final AppState state;
   final String folder;
   final int depth;
   final int count;
+  final bool folded;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final ai = state.ai;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16 + 12.0 * depth, 10, 8, 2),
+    return MenuAnchor(
+      builder: (context, controller, _) => DragTarget<_AiDrag>(
+        onAcceptWithDetails: (d) => ai.moveToFolder(d.data.id, folder),
+        builder: (context, hovering, _) {
+          final over = hovering.isNotEmpty;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            child: Material(
+              color: over
+                  ? Palette.accent.withValues(alpha: 0.14)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                hoverColor: Palette.hover,
+                onTap: onTap,
+                onSecondaryTapUp: (d) =>
+                    controller.open(position: d.localPosition),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(6 + 18.0 * depth, 4, 4, 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        folded ? Icons.chevron_right : Icons.expand_more,
+                        size: 18,
+                        color: Palette.faint,
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        folded
+                            ? Icons.folder_outlined
+                            : Icons.folder_open_outlined,
+                        size: 17,
+                        color: over ? Palette.accent : Palette.muted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          folderName(folder),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Palette.text,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text('$count', maxLines: 1, style: TextStyles.meta),
+                      IconButton(
+                        key: Key('ai-folder-more-$folder'),
+                        tooltip: 'Folder actions',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          Icons.more_horiz,
+                          size: 17,
+                          color: Palette.faint,
+                        ),
+                        onPressed: () => controller.isOpen
+                            ? controller.close()
+                            : controller.open(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+      menuChildren: [
+        MenuItemButton(
+          key: Key('ai-folder-new-$folder'),
+          leadingIcon: const Icon(Icons.create_new_folder_outlined, size: 16),
+          onPressed: () => askFolderName(
+            context,
+            title: 'New subfolder in ${folderName(folder)}',
+            action: 'Create',
+            apply: (name) => _wrapAi(() => ai.createFolder('$folder/$name')),
+          ),
+          child: const Text('New subfolder'),
+        ),
+        MenuItemButton(
+          key: Key('ai-folder-rename-$folder'),
+          leadingIcon: const Icon(Icons.edit_outlined, size: 16),
+          onPressed: () => askFolderName(
+            context,
+            title: 'Rename folder',
+            action: 'Rename',
+            initial: folder,
+            apply: (name) => _wrapAi(() => ai.renameFolder(folder, name)),
+          ),
+          child: const Text('Rename or move'),
+        ),
+        MenuItemButton(
+          key: Key('ai-folder-delete-$folder'),
+          leadingIcon: const Icon(Icons.delete_outline, size: 16),
+          onPressed: () => _wrapAi(() => ai.deleteFolder(folder)),
+          child: const Text('Delete folder (entries move up)'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Shown at the top of the tree while dragging: drop to take an entry out
+/// of its folder.
+class _UnfileDrop extends StatelessWidget {
+  const _UnfileDrop({super.key, required this.onDrop});
+
+  final ValueChanged<String> onDrop;
+
+  @override
+  Widget build(BuildContext context) => DragTarget<_AiDrag>(
+    onAcceptWithDetails: (d) => onDrop(d.data.id),
+    builder: (context, hovering, _) => Container(
+      margin: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: hovering.isNotEmpty
+            ? Color.alphaBlend(
+                Palette.accent.withValues(alpha: 0.14),
+                Palette.raised,
+              )
+            : Palette.raised,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: hovering.isNotEmpty ? Palette.accent : Palette.border,
+        ),
+      ),
       child: Row(
         children: [
-          Icon(Icons.folder_outlined, size: 16, color: Palette.muted),
+          Icon(Icons.drive_file_move_outline, size: 16, color: Palette.muted),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              folderName(folder),
+              'Drop here to take out of folders',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Palette.text,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyles.meta,
             ),
-          ),
-          Text('$count', style: TextStyles.meta),
-          MenuAnchor(
-            builder: (context, controller, _) => IconButton(
-              tooltip: 'Folder actions',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.more_horiz, size: 18),
-              onPressed: () =>
-                  controller.isOpen ? controller.close() : controller.open(),
-            ),
-            menuChildren: [
-              MenuItemButton(
-                key: Key('ai-folder-rename-$folder'),
-                leadingIcon: const Icon(Icons.edit_outlined, size: 16),
-                onPressed: () => askFolderName(
-                  context,
-                  title: 'Rename folder',
-                  action: 'Rename',
-                  initial: folder,
-                  apply: (name) => _wrapAi(() => ai.renameFolder(folder, name)),
-                ),
-                child: const Text('Rename or move'),
-              ),
-              MenuItemButton(
-                key: Key('ai-folder-delete-$folder'),
-                leadingIcon: const Icon(Icons.delete_outline, size: 16),
-                onPressed: () => _wrapAi(() => ai.deleteFolder(folder)),
-                child: const Text('Delete folder (entries move up)'),
-              ),
-            ],
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// What follows the pointer while dragging an entry.
+class _DragChip extends StatelessWidget {
+  const _DragChip({required this.label, required this.icon});
+
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Palette.raised,
+    elevation: 4,
+    borderRadius: BorderRadius.circular(6),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 260),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: Palette.accent),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Palette.text, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
