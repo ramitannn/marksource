@@ -224,8 +224,7 @@ class _Edge {
   final _Node b;
 }
 
-class _ForceGraphState extends State<ForceGraph>
-    with SingleTickerProviderStateMixin {
+class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
   /// The layout (graph_sim.dart): run here for graphs up to
   /// [GraphSim.largeGraph] nodes, on a worker isolate ([_worker]) above, so
   /// a large graph settling never holds up hovering, panning or the rest of
@@ -237,6 +236,14 @@ class _ForceGraphState extends State<ForceGraph>
   double _reheatTo = 0;
 
   late final Ticker _ticker = createTicker((_) => _step());
+
+  /// Eases [_scale] towards [_targetScale] after a wheel or trackpad
+  /// scroll, keeping [_zoomWorld] under [_zoomAt], as Obsidian's graph does.
+  late final Ticker _zoomTicker = createTicker(_zoomFrame);
+  double _targetScale = 1;
+  Offset _zoomAt = Offset.zero;
+  Offset _zoomWorld = Offset.zero;
+  Duration _zoomLast = Duration.zero;
   final Map<String, _Node> _nodes = {};
   List<_Node> _list = const [];
 
@@ -276,6 +283,7 @@ class _ForceGraphState extends State<ForceGraph>
   @override
   void dispose() {
     _ticker.dispose();
+    _zoomTicker.dispose();
     _worker?.dispose();
     for (final tp in _labels.values) {
       tp.dispose();
@@ -504,16 +512,64 @@ class _ForceGraphState extends State<ForceGraph>
     _pan = Offset.zero;
   }
 
+  static const _minScale = 0.1, _maxScale = 3.0;
+
+  /// Zoom by [factor] around [at]. Sets a target the view eases to, so a
+  /// burst of wheel notches reads as one smooth glide rather than jumps.
   void _zoom(Offset at, double factor) {
-    final world = _toWorld(at);
+    if (!_zoomTicker.isActive) _targetScale = _scale;
+    _targetScale = (_targetScale * factor).clamp(_minScale, _maxScale);
+    _zoomAt = at;
+    // The world point under the pointer as drawn now, so the glide pivots
+    // on what the user is looking at even mid-animation.
+    _zoomWorld = _toWorld(at);
+    _userView = true;
+    if (_reduceMotion) {
+      _applyZoom(_targetScale);
+      return;
+    }
+    if (!_zoomTicker.isActive) {
+      _zoomLast = Duration.zero;
+      _zoomTicker.start();
+    }
+  }
+
+  void _applyZoom(double scale) {
     setState(() {
-      _userView = true;
-      _scale = (_scale * factor).clamp(0.1, 3.0);
-      _pan = at - _origin - world * _scale;
+      _scale = scale;
+      _pan = _zoomAt - _origin - _zoomWorld * _scale;
     });
   }
 
-  void _fit() => setState(() => _userView = false);
+  void _zoomFrame(Duration elapsed) {
+    final dt = (elapsed - _zoomLast).inMicroseconds / 1e6;
+    _zoomLast = elapsed;
+    // Exponential ease, frame-rate independent: about 90% of the way in
+    // 0.2 s. Eased in log space so zooming in and out feel the same.
+    final k = 1 - math.exp(-dt / 0.085);
+    final now = math.log(_scale), goal = math.log(_targetScale);
+    if ((goal - now).abs() < 0.002) {
+      _zoomTicker.stop();
+      _applyZoom(_targetScale);
+      return;
+    }
+    _applyZoom(math.exp(now + (goal - now) * k));
+  }
+
+  void _fit() {
+    _zoomTicker.stop();
+    setState(() => _userView = false);
+  }
+
+  /// How visible labels are at the current zoom: none zoomed out, fading
+  /// in between [_labelFadeFrom] and [_labelFadeTo], full beyond.
+  static const _labelFadeFrom = 0.55, _labelFadeTo = 0.9;
+  double get _labelOpacity {
+    if (!widget.interactive) return 1;
+    final t = ((_scale - _labelFadeFrom) / (_labelFadeTo - _labelFadeFrom))
+        .clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t); // smoothstep
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -572,7 +628,7 @@ class _ForceGraphState extends State<ForceGraph>
               hovered: _hovered,
               origin: _origin + _pan,
               scale: _scale,
-              allLabels: !widget.interactive || _scale >= 0.75,
+              labelOpacity: _labelOpacity,
               labels: _labels,
             ),
           ),
@@ -581,7 +637,10 @@ class _ForceGraphState extends State<ForceGraph>
           canvas = Listener(
             onPointerSignal: (e) {
               if (e is PointerScrollEvent) {
-                _zoom(e.localPosition, e.scrollDelta.dy > 0 ? 0.9 : 1 / 0.9);
+                // A mouse notch is about 100 px (a 14% step); trackpads
+                // send many small deltas and zoom in proportion.
+                final dy = e.scrollDelta.dy.clamp(-300.0, 300.0);
+                _zoom(e.localPosition, math.exp(-dy * 0.0015));
               }
             },
             child: canvas,
@@ -650,7 +709,7 @@ class _GraphPainter extends CustomPainter {
     required this.hovered,
     required this.origin,
     required this.scale,
-    required this.allLabels,
+    required this.labelOpacity,
     required this.labels,
   });
 
@@ -663,7 +722,10 @@ class _GraphPainter extends CustomPainter {
   /// Screen position of the world origin (centre plus pan).
   final Offset origin;
   final double scale;
-  final bool allLabels;
+
+  /// Opacity of ordinary labels (0 hides them). Labels of the open,
+  /// selected, hovered and hovered-neighbour notes always show in full.
+  final double labelOpacity;
   final Map<String, TextPainter> labels;
 
   /// How far past the edge of the view a node still counts as visible: its
@@ -818,12 +880,16 @@ class _GraphPainter extends CustomPainter {
     // a fainter one the hovered note.
     // Labels drawn this frame; the rest of the cache is released below.
     final used = <String>{};
+    final fadeLabels = labelOpacity > 0.01;
+    final faded = <(TextPainter, Offset)>[];
+    final solid = <(TextPainter, Offset)>[];
     for (final n in visible) {
       final id = n.item.id;
       final isCentre = id == centreId;
       final marked = isCentre || id == selectedId;
       final hot = id == hovered;
-      if (!marked && !hot && !allLabels && !focus.contains(id)) continue;
+      final always = marked || hot || focus.contains(id);
+      if (!always && !fadeLabels) continue;
       final r = _ForceGraphState.radiusOf(n, isCentre) * rScale;
       final p = Offset(ox + n.x * s, oy + n.y * s);
       final fade = dimming && !focus.contains(id) ? 0.3 : 1.0;
@@ -844,7 +910,28 @@ class _GraphPainter extends CustomPainter {
       final key = '$id|$label|$bright|$marked|$fade|${Palette.version}';
       final tp = labels[key] ??= _layoutLabel(label, bright, marked, fade);
       used.add(key);
-      tp.paint(canvas, p + Offset(-tp.width / 2, r + 5));
+      final at = p + Offset(-tp.width / 2, r + 5);
+      if (always || labelOpacity >= 0.99) {
+        solid.add((tp, at));
+      } else {
+        faded.add((tp, at));
+      }
+    }
+    // Fading labels share one translucent layer, so the cached layouts are
+    // reused at any opacity and the layer exists only mid-fade.
+    if (faded.isNotEmpty) {
+      canvas.saveLayer(
+        Offset.zero & size,
+        Paint()..color = Color.fromRGBO(0, 0, 0, labelOpacity),
+      );
+      for (final (tp, at) in faded) {
+        tp.paint(canvas, at);
+      }
+      canvas.restore();
+    }
+    // Full-strength labels (open, hovered and their neighbours) on top.
+    for (final (tp, at) in solid) {
+      tp.paint(canvas, at);
     }
     _trimLabels(used);
   }
