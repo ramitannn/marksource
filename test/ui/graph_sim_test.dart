@@ -49,6 +49,89 @@ void main() {
     expect(linkedSum / s.edgeA.length, lessThan(orphanSum / 30));
   });
 
+  test('a hub with linked neighbours settles without swinging', () {
+    // The shape of a real slipbox whose graph bounced on opening: a hub
+    // whose neighbours also link to each other, so they get squeezed
+    // together. Unsoftened repulsion threw them back and forth (229 units in
+    // one step) and the fitted view pumped in and out with them.
+    final s = _sim(47);
+    final edges = [
+      for (var i = 1; i <= 13; i++) (i, 0),
+      for (final j in [5, 6, 8, 10, 12]) (14, j),
+      for (var i = 35; i <= 41; i++) (i, 33),
+      (42, 34),
+      (43, 27),
+      (43, 33),
+      (43, 34),
+      (44, 23),
+      (44, 33),
+      (45, 28),
+      (45, 33),
+      (45, 34),
+      (46, 32),
+      (46, 33),
+    ];
+    final sim = GraphSim(
+      x: s.x,
+      y: s.y,
+      edgeA: Int32List.fromList([for (final e in edges) e.$1]),
+      edgeB: Int32List.fromList([for (final e in edges) e.$2]),
+    );
+    double extent() {
+      var e = 0.0;
+      for (var i = 0; i < sim.length; i++) {
+        e = math.max(e, math.max(sim.x[i].abs(), sim.y[i].abs()));
+      }
+      return e;
+    }
+
+    final extents = <double>[];
+    while (!sim.cold) {
+      final x0 = Float64List.fromList(sim.x), y0 = Float64List.fromList(sim.y);
+      sim.step();
+      for (var i = 0; i < sim.length; i++) {
+        final moved = math.sqrt(
+          math.pow(sim.x[i] - x0[i], 2) + math.pow(sim.y[i] - y0[i], 2),
+        );
+        expect(moved, lessThanOrEqualTo(GraphSim.maxSpeed + 1e-9));
+      }
+      extents.add(extent());
+    }
+    // The extent the view fits to grows, then holds: it never jumps out
+    // and back.
+    final top = extents.reduce(math.max);
+    expect(top, lessThan(extents.first * 1.6));
+    expect(extents.last, greaterThan(top * 0.9));
+  });
+
+  test('a note with many links does not blow up a large graph', () {
+    final s = _sim(1500, linked: 1200, links: 1500);
+    final edges = [
+      for (var i = 1; i < 60; i++) (0, i),
+      for (var e = 0; e < s.edgeA.length; e++) (s.edgeA[e], s.edgeB[e]),
+    ];
+    final sim = GraphSim(
+      x: s.x,
+      y: s.y,
+      edgeA: Int32List.fromList([for (final e in edges) e.$1]),
+      edgeB: Int32List.fromList([for (final e in edges) e.$2]),
+    );
+    final start = sim.x.map((v) => v.abs()).reduce(math.max);
+    while (!sim.cold) {
+      sim.step();
+    }
+    final end = sim.x.map((v) => v.abs()).reduce(math.max);
+    expect(end.isFinite, isTrue);
+    expect(end, lessThan(start * 2));
+  });
+
+  test('settle runs a graph cold within its budget', () {
+    final s = _sim(60, linked: 30, links: 60);
+    final steps = s.settle(const Duration(seconds: 5));
+    expect(s.cold, isTrue);
+    expect(steps, greaterThan(0));
+  });
+
   test('a large graph (Barnes-Hut) cools in about half the steps', () {
     final s = _sim(1500, linked: 800, links: 1200);
     var steps = 0;

@@ -14,7 +14,7 @@ void main() {
   late VaultStore store;
 
   setUp(() {
-    tmp = Directory.systemTemp.createTempSync('zettel_export_test');
+    tmp = Directory.systemTemp.createTempSync('marksource_export_test');
     store = VaultStore(Directory('${tmp.path}${Platform.pathSeparator}V'));
   });
   tearDown(() => tmp.deleteSync(recursive: true));
@@ -174,9 +174,48 @@ void main() {
       ),
     );
     expect(config.vaultPath, isNull);
-    config.vaultPath = r'D:\Notes\Zettel';
-    expect(config.vaultPath, r'D:\Notes\Zettel');
+    config.vaultPath = r'D:\Notes\Marksource';
+    expect(config.vaultPath, r'D:\Notes\Marksource');
     config.file.writeAsStringSync('{ broken');
     expect(config.vaultPath, isNull);
+  });
+
+  test('the config from before the rename is copied over once', () {
+    final sep = Platform.pathSeparator;
+    final legacy = File('${tmp.path}${sep}Zettel${sep}config.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"vaultPath": "D:\\\\Old"}');
+    final config = AppConfig(
+      File('${tmp.path}${sep}Marksource${sep}config.json'),
+    )..adoptLegacy(legacy);
+    expect(config.vaultPath, r'D:\Old');
+    expect(legacy.existsSync(), isTrue, reason: 'kept for older versions');
+
+    // Once the new file exists, the old one is never read again.
+    config.vaultPath = r'D:\New';
+    config.adoptLegacy(legacy);
+    expect(config.vaultPath, r'D:\New');
+
+    // No old config: nothing is created.
+    final fresh = AppConfig(File('${tmp.path}${sep}Fresh${sep}config.json'))
+      ..adoptLegacy(File('${tmp.path}${sep}none.json'));
+    expect(fresh.file.existsSync(), isFalse);
+  });
+
+  test('an export manifest under the old name is still honoured', () {
+    final v = Vault();
+    final n = v.capture('x');
+    final perm = v.promote(n.id, title: 'Idea', body: 'Body', linksTo: {});
+    store.exportMarkdown(v);
+    final legacy = file('Notes/.zettel-export.json');
+    file('Notes/.marksource-export.json').renameSync(legacy.path);
+
+    // A fresh mirror reads the old manifest, so it still owns Idea.md and
+    // removes it when the note goes; then only the new manifest remains.
+    v.deleteNotes({perm.id});
+    expect(VaultStore(store.dir).exportMarkdown(v), isEmpty);
+    expect(file('Notes/Idea.md').existsSync(), isFalse);
+    expect(file('Notes/.marksource-export.json').existsSync(), isTrue);
+    expect(legacy.existsSync(), isFalse);
   });
 }

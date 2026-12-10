@@ -41,7 +41,7 @@ void main() {
     final old = vault.inbox().first;
     final fresh = vault.inbox().last;
     final state = AppState(vault)..select(Section.inbox);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('page-count-pill')), findsOneWidget);
@@ -83,7 +83,7 @@ void main() {
     final state = AppState(vault)
       ..select(Section.search)
       ..searchQuery = 'thought';
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('page-count-pill')), findsNothing);
     expect(find.text(shortDate(vault.notes.first.created)), findsWidgets);

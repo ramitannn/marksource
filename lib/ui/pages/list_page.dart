@@ -22,7 +22,11 @@ class ListPage extends StatelessWidget {
     this.action,
     this.inbox = false,
     this.folders,
+    this.top,
   });
+
+  /// Shown between the header and the list (the Inbox's note drafts).
+  final Widget? top;
 
   /// Shows the notes as a folder tree, folded state kept per this section
   /// (Sources, Literature), with a New folder button.
@@ -81,6 +85,7 @@ class ListPage extends StatelessWidget {
                   icon: const Icon(Icons.create_new_folder_outlined, size: 19),
                 ),
         ),
+        ?top,
         Expanded(
           child: notes.isEmpty && (folders == null || !_hasEmptyFolder)
               ? EmptyMessage(empty)
@@ -459,9 +464,9 @@ class _TypeRow extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
     child: Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(Radii.medium),
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         hoverColor: Palette.hover,
         onTap: onTap,
         child: Padding(
@@ -483,7 +488,7 @@ class _TypeRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyles.groupLabel.copyWith(
                     color: Palette.text,
-                    fontSize: 13,
+                    fontSize: TextSize.ui,
                   ),
                 ),
               ),
@@ -524,9 +529,9 @@ class _FolderRow extends StatelessWidget {
             color: over
                 ? Palette.accent.withValues(alpha: 0.14)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(Radii.medium),
             child: InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: onTap,
               onSecondaryTapUp: (d) => onMenu(d.globalPosition),
@@ -555,7 +560,7 @@ class _FolderRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Palette.text,
-                          fontSize: 13.5,
+                          fontSize: TextSize.ui,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -633,9 +638,9 @@ class _FolderDrop extends StatelessWidget {
                 Palette.raised,
               )
             : Palette.raised,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         border: Border.all(
-          color: hovering.isNotEmpty ? Palette.accent : Palette.border,
+          color: hovering.isNotEmpty ? Palette.accent : Palette.line,
         ),
       ),
       child: Row(
@@ -667,7 +672,7 @@ class _DragChip extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: Palette.raised,
     elevation: 4,
-    borderRadius: BorderRadius.circular(6),
+    borderRadius: BorderRadius.circular(Radii.medium),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 260),
       child: Padding(
@@ -682,7 +687,7 @@ class _DragChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Palette.text, fontSize: 13),
+                style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
               ),
             ),
           ],
@@ -810,7 +815,7 @@ class _NoteRowState extends State<_NoteRow> {
         padding: EdgeInsets.fromLTRB(8 + widget.indent, 2, 8, 2),
         child: Material(
           color: selected ? Palette.selected : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.medium),
           clipBehavior: Clip.antiAlias,
           child: Container(
             // The open note: a slim accent bar on the left edge.
@@ -823,7 +828,7 @@ class _NoteRowState extends State<_NoteRow> {
               ),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: widget.onTap,
               onSecondaryTapUp: (d) => widget.onMenu(d.globalPosition),
@@ -842,7 +847,7 @@ class _NoteRowState extends State<_NoteRow> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Palette.text,
-                            fontSize: 14,
+                            fontSize: TextSize.large,
                             fontWeight: FontWeight.w500,
                           ),
                         ),

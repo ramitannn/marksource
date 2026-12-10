@@ -159,7 +159,7 @@ class _NoteEditorState extends State<NoteEditor> {
               const SizedBox(height: 10),
               Text(
                 _error!,
-                style: TextStyle(color: Palette.danger, fontSize: 13),
+                style: TextStyle(color: Palette.danger, fontSize: TextSize.ui),
               ),
             ],
             const SizedBox(height: 14),
@@ -180,7 +180,7 @@ class _NoteEditorState extends State<NoteEditor> {
                         Hotkeys.label(HotkeyAction.save),
                         maxLines: 1,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: TextSize.tiny,
                           fontWeight: FontWeight.w400,
                           color: Palette.onAccent.withValues(alpha: 0.6),
                         ),

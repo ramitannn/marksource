@@ -10,7 +10,7 @@ void main() {
   late VaultStore store;
 
   setUp(() {
-    tmp = Directory.systemTemp.createTempSync('zettel_store_test');
+    tmp = Directory.systemTemp.createTempSync('marksource_store_test');
     store = VaultStore(Directory('${tmp.path}${Platform.pathSeparator}Zettel'));
   });
 

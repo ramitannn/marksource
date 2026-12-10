@@ -158,10 +158,10 @@ class _LinkPickerState extends State<LinkPicker> {
         for (final n in candidates)
           Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(Radii.medium),
             child: InkWell(
               key: Key('link-candidate-${n.id}'),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: () => _add(n),
               child: Padding(
@@ -216,7 +216,7 @@ class _DraftRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
         decoration: BoxDecoration(
           color: Palette.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(Radii.medium),
           border: Border(left: BorderSide(color: Palette.accent, width: 2)),
         ),
         child: Column(

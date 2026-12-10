@@ -72,13 +72,13 @@ class _QuickCaptureState extends State<QuickCapture> {
         color: Palette.paper,
         elevation: 12,
         shadowColor: Colors.black,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.large),
         child: Container(
           width: 560,
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Palette.border),
+            borderRadius: BorderRadius.circular(Radii.large),
+            border: Border.all(color: Palette.line),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

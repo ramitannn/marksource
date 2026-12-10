@@ -12,7 +12,7 @@ Future<AppState> _pump(WidgetTester tester) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final state = AppState(Vault())..openSettings();
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('settings-cat-hotkeys')));
   await tester.pumpAndSettle();

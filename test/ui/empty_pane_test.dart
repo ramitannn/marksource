@@ -10,7 +10,7 @@ Future<AppState> _pump(WidgetTester tester, Vault vault) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final state = AppState(vault)..select(Section.inbox);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
   return state;
 }

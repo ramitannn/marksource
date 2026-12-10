@@ -337,8 +337,8 @@ class _EditorAssistState extends State<EditorAssist> {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     decoration: BoxDecoration(
       color: Palette.raised,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.medium),
+      border: Border.all(color: Palette.line),
       boxShadow: const [
         BoxShadow(
           color: Color(0x40000000),
@@ -395,8 +395,8 @@ class _EditorAssistState extends State<EditorAssist> {
 
   BoxDecoration get _panel => BoxDecoration(
     color: Palette.raised,
-    borderRadius: BorderRadius.circular(8),
-    border: Border.all(color: Palette.border),
+    borderRadius: BorderRadius.circular(Radii.medium),
+    border: Border.all(color: Palette.line),
     boxShadow: const [
       BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 4)),
     ],
@@ -445,7 +445,7 @@ class _EditorAssistState extends State<EditorAssist> {
                 c.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: Palette.text),
+                style: TextStyle(fontSize: TextSize.ui, color: Palette.text),
               ),
             ),
             const SizedBox(width: 8),
@@ -458,7 +458,7 @@ class _EditorAssistState extends State<EditorAssist> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.end,
-                style: TextStyle(fontSize: 11.5, color: Palette.faint),
+                style: TextStyle(fontSize: TextSize.tiny, color: Palette.faint),
               ),
             ),
           ],

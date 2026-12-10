@@ -71,28 +71,62 @@ class VaultStore {
 
   /// Moves a handled drop into `done/` (or `failed/`, with [reason] written
   /// beside it), so it is never applied twice. A name already taken gets a
-  /// number.
-  void finishDrop(File file, {String? reason, Directory? into}) {
+  /// number. [previous], the text of what the drop changed, is kept beside
+  /// it as `<name>.previous.md` so the change can be undone by hand.
+  void finishDrop(
+    File file, {
+    String? reason,
+    Directory? into,
+    String? previous,
+  }) {
     final sub = Directory(
       _join((into ?? captureDir).path, reason == null ? 'done' : 'failed'),
     );
     try {
       sub.createSync(recursive: true);
-      final name = file.uri.pathSegments.last;
-      final stem = name.replaceAll(RegExp(r'\.md$', caseSensitive: false), '');
-      var target = File(_join(sub.path, name));
-      for (var n = 2; target.existsSync(); n++) {
-        target = File(_join(sub.path, '$stem $n.md'));
-      }
+      final target = _freeName(sub, file.uri.pathSegments.last);
       file.renameSync(target.path);
+      final stem = target.path.replaceAll(RegExp(r'\.md$'), '');
       if (reason != null) {
-        File(target.path.replaceAll(RegExp(r'\.md$'), '.reason.txt'))
-            .writeAsStringSync('$reason\n');
+        File('$stem.reason.txt').writeAsStringSync('$reason\n');
+      }
+      if (previous != null) {
+        File('$stem.previous.md').writeAsStringSync(previous);
       }
     } on FileSystemException {
       // Left where it is; the next look tries again.
     }
   }
+
+  /// [name] in [dir], with a number added while that name is taken.
+  static File _freeName(Directory dir, String name) {
+    final stem = name.replaceAll(RegExp(r'\.md$', caseSensitive: false), '');
+    var target = File(_join(dir.path, name));
+    for (var n = 2; target.existsSync(); n++) {
+      target = File(_join(dir.path, '$stem $n.md'));
+    }
+    return target;
+  }
+
+  /// `Capture/drafts/`: permanent and literature notes Claude drafted,
+  /// waiting for the owner to review and save them in the app.
+  Directory get draftsDir => Directory(_join(captureDir.path, 'drafts'));
+
+  /// Replaces the drop [file] with a draft holding [text] (its ids
+  /// resolved) in [draftsDir]. Returns the draft file.
+  File parkDraft(File file, String text) {
+    draftsDir.createSync(recursive: true);
+    final target = _freeName(draftsDir, file.uri.pathSegments.last);
+    target.writeAsStringSync(text);
+    file.deleteSync();
+    return target;
+  }
+
+  /// The drafts waiting, oldest first.
+  List<File> pendingDrafts() => pendingDrops(from: draftsDir);
+
+  /// Files a draft away in `done/` once it was saved or dropped.
+  void finishDraft(File file) => finishDrop(file);
 
   /// Folder name, shown as the vault's name.
   String get name =>

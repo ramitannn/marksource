@@ -68,7 +68,7 @@ class _ChoiceMenu<T> extends StatelessWidget {
             controller.isOpen ? controller.close() : controller.open(),
         style: OutlinedButton.styleFrom(
           foregroundColor: Palette.text,
-          side: BorderSide(color: Palette.border),
+          side: BorderSide(color: Palette.line),
           padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
         ),
         child: Row(
@@ -163,7 +163,7 @@ class _SliderSettingState extends State<_SliderSetting> {
             key: Key('${widget.id}-value'),
             maxLines: 1,
             textAlign: TextAlign.right,
-            style: TextStyle(color: Palette.text, fontSize: 13),
+            style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
           ),
         ),
       ],
@@ -222,7 +222,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
       return InkWell(
         key: Key('keyword-note-${n.id}'),
         onTap: () => _openNote(n.id),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 6, 8, 6),
           child: Row(
@@ -234,7 +234,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
                   n.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Palette.text, fontSize: 13),
+                  style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
                 ),
               ),
               const SizedBox(width: 8),
@@ -265,7 +265,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
               Expanded(
                 child: InkWell(
                   key: Key('keyword-row-$k'),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(Radii.medium),
                   onTap: () => setState(
                     () => _open.contains(k) ? _open.remove(k) : _open.add(k),
                   ),
@@ -289,7 +289,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: Palette.text,
-                              fontSize: 14,
+                              fontSize: TextSize.large,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -345,7 +345,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
           key: const Key('keyword-search'),
           controller: _query,
           onChanged: (_) => setState(() {}),
-          style: const TextStyle(fontSize: 13),
+          style: const TextStyle(fontSize: TextSize.ui),
           decoration: InputDecoration(
             hintText: 'Search keywords...',
             prefixIcon: Icon(Icons.search, size: 16, color: Palette.faint),
@@ -375,7 +375,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
             child: Text('No keyword matches.', style: TextStyles.body),
           ),
         for (var i = 0; i < keywords.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: Palette.border),
+          if (i > 0) Divider(height: 1, color: Palette.line),
           keywordRow(keywords[i]),
         ],
       ],
@@ -393,8 +393,8 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(6),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.medium),
+      border: Border.all(color: Palette.line),
     ),
     child: Text(text, maxLines: 1, style: TextStyles.meta),
   );
@@ -459,16 +459,16 @@ class _SettingsPageState extends State<SettingsPage> {
 
   ButtonStyle get _segment => SegmentedButton.styleFrom(
     visualDensity: VisualDensity.compact,
-    textStyle: const TextStyle(fontSize: 12.5),
+    textStyle: const TextStyle(fontSize: TextSize.meta),
     selectedBackgroundColor: Palette.selected,
     selectedForegroundColor: Palette.text,
     foregroundColor: Palette.muted,
-    side: BorderSide(color: Palette.border),
+    side: BorderSide(color: Palette.line),
   );
 
   ButtonStyle get _button => OutlinedButton.styleFrom(
     foregroundColor: Palette.text,
-    side: BorderSide(color: Palette.border),
+    side: BorderSide(color: Palette.line),
     visualDensity: VisualDensity.compact,
   );
 
@@ -1249,7 +1249,7 @@ class _SettingsPageState extends State<SettingsPage> {
             key: const Key('settings-search'),
             controller: _search,
             onChanged: (_) => setState(() {}),
-            style: const TextStyle(fontSize: 13),
+            style: const TextStyle(fontSize: TextSize.ui),
             decoration: InputDecoration(
               hintText: 'Search settings...',
               prefixIcon: Icon(Icons.search, size: 16, color: Palette.faint),
@@ -1323,7 +1323,7 @@ class _SettingsPageState extends State<SettingsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           nav(c.maxWidth < 760 ? 180 : 230),
-          VerticalDivider(width: 1, thickness: 1, color: Palette.border),
+          VerticalDivider(width: 1, thickness: 1, color: Palette.line),
           Expanded(
             child: ListView(
               // Each category opens at its top, not where the last one
@@ -1367,9 +1367,9 @@ class _CategoryTile extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 1),
     child: Material(
       color: selected ? Palette.selected : Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(Radii.medium),
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         hoverColor: Palette.hover,
         onTap: onTap,
         child: Padding(
@@ -1389,7 +1389,7 @@ class _CategoryTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: selected ? Palette.text : Palette.muted,
-                    fontSize: 13.5,
+                    fontSize: TextSize.ui,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -1412,13 +1412,13 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
       color: Palette.paper,
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.large),
+      border: Border.all(color: Palette.line),
     ),
     child: Column(
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: Palette.border),
+          if (i > 0) Divider(height: 1, color: Palette.line),
           _Row(item: items[i]),
         ],
       ],
@@ -1441,7 +1441,7 @@ class _Row extends StatelessWidget {
           item.title,
           style: TextStyle(
             color: Palette.text,
-            fontSize: 14,
+            fontSize: TextSize.large,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -1510,8 +1510,8 @@ class _AboutHero extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Palette.border),
+                borderRadius: BorderRadius.circular(Radii.large),
+                border: Border.all(color: Palette.line),
               ),
               child: BrandMark(size: 38, fill: Palette.surface),
             ),
@@ -1540,7 +1540,10 @@ class _AboutHero extends StatelessWidget {
           'A slipbox that keeps the method: capture fast, empty the inbox, '
           'write literature notes in your own words, and promote ideas to '
           'permanent notes linked with reasons.',
-          style: TextStyles.body.copyWith(color: Palette.text, fontSize: 13.5),
+          style: TextStyles.body.copyWith(
+            color: Palette.text,
+            fontSize: TextSize.ui,
+          ),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -1559,7 +1562,10 @@ class _AboutHero extends StatelessWidget {
                 child: Text(
                   steps[i],
                   maxLines: 1,
-                  style: TextStyle(color: Palette.text, fontSize: 12),
+                  style: TextStyle(
+                    color: Palette.text,
+                    fontSize: TextSize.meta,
+                  ),
                 ),
               ),
             ],
@@ -1595,7 +1601,7 @@ class _HotkeyControl extends StatelessWidget {
           message: 'Click, then press the new keys',
           child: InkWell(
             key: Key('hotkey-${action.name}'),
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(Radii.small),
             onTap: () => showDialog<void>(
               context: context,
               builder: (_) => _RecordHotkeyDialog(state: state, action: action),
@@ -1607,12 +1613,15 @@ class _HotkeyControl extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: Palette.border),
+                      borderRadius: BorderRadius.circular(Radii.small),
+                      border: Border.all(color: Palette.line),
                     ),
                     child: Text(
                       'Set key',
-                      style: TextStyle(color: Palette.faint, fontSize: 12),
+                      style: TextStyle(
+                        color: Palette.faint,
+                        fontSize: TextSize.meta,
+                      ),
                     ),
                   )
                 : _Keycap(Hotkeys.label(action)),
@@ -1700,9 +1709,9 @@ class _RecordHotkeyDialogState extends State<_RecordHotkeyDialog> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Palette.surface,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(Radii.medium),
                   border: Border.all(
-                    color: keys == null ? Palette.border : Palette.accent,
+                    color: keys == null ? Palette.line : Palette.accent,
                   ),
                 ),
                 child: Text(
@@ -1722,14 +1731,20 @@ class _RecordHotkeyDialogState extends State<_RecordHotkeyDialog> {
                 Text(
                   problem,
                   key: const Key('hotkey-problem'),
-                  style: TextStyle(color: Palette.danger, fontSize: 12.5),
+                  style: TextStyle(
+                    color: Palette.danger,
+                    fontSize: TextSize.meta,
+                  ),
                 )
               else if (taken != null)
                 Text(
                   'Used by "${taken.label}". Saving moves it here and leaves '
                   'that one without a key.',
                   key: const Key('hotkey-taken'),
-                  style: TextStyle(color: Palette.warning, fontSize: 12.5),
+                  style: TextStyle(
+                    color: Palette.warning,
+                    fontSize: TextSize.meta,
+                  ),
                 ),
             ],
           ),
@@ -1770,10 +1785,13 @@ class _Keycap extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     decoration: BoxDecoration(
       color: Palette.raised,
-      borderRadius: BorderRadius.circular(5),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.small),
+      border: Border.all(color: Palette.line),
     ),
-    child: Text(keys, style: TextStyle(color: Palette.text, fontSize: 12)),
+    child: Text(
+      keys,
+      style: TextStyle(color: Palette.text, fontSize: TextSize.meta),
+    ),
   );
 }
 
@@ -1828,14 +1846,14 @@ class _SettingsWindowState extends State<SettingsWindow> {
               color: Palette.surface,
               elevation: 24,
               shadowColor: Colors.black,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(Radii.large),
               clipBehavior: Clip.antiAlias,
               child: Container(
                 width: width,
                 height: height,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Palette.border),
+                  borderRadius: BorderRadius.circular(Radii.large),
+                  border: Border.all(color: Palette.line),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1850,7 +1868,7 @@ class _SettingsWindowState extends State<SettingsWindow> {
                               'Settings - ${state.vaultName} - $appName',
                               style: TextStyle(
                                 color: Palette.muted,
-                                fontSize: 12.5,
+                                fontSize: TextSize.meta,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1867,7 +1885,7 @@ class _SettingsWindowState extends State<SettingsWindow> {
                         ],
                       ),
                     ),
-                    Divider(height: 1, color: Palette.border),
+                    Divider(height: 1, color: Palette.line),
                     Expanded(child: SettingsPage(state: state)),
                   ],
                 ),
@@ -1919,7 +1937,7 @@ class _ThemeTile extends StatelessWidget {
       child: InkWell(
         key: Key('setting-theme-${t.id}'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.medium),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1928,14 +1946,14 @@ class _ThemeTile extends StatelessWidget {
               height: 38,
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(Radii.medium),
                 border: Border.all(
-                  color: selected ? Palette.accent : Palette.border,
+                  color: selected ? Palette.accent : Palette.line,
                   width: selected ? 2 : 1,
                 ),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(Radii.small),
                 child: Row(
                   children: [
                     Container(width: 12, color: t.rail),
@@ -1964,7 +1982,7 @@ class _ThemeTile extends StatelessWidget {
               t.name,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: TextSize.tiny,
                 color: selected ? Palette.text : Palette.muted,
               ),
             ),

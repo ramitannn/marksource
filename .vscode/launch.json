@@ -2,13 +2,13 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Zettel",
+      "name": "Marksource",
       "request": "launch",
       "type": "dart",
       "deviceId": "windows"
     },
     {
-      "name": "Zettel (Calculus demo vault)",
+      "name": "Marksource (Calculus demo vault)",
       "request": "launch",
       "type": "dart",
       "deviceId": "windows",

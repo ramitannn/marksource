@@ -62,7 +62,7 @@ void main() {
     test('bad drops are refused and change nothing', () {
       final vault = Vault();
       expect(
-        () => CaptureDrop.parse('---\naction: delete\n---\nx'),
+        () => CaptureDrop.parse('---\naction: explode\n---\nx'),
         throwsFormatException,
       );
       expect(
@@ -104,14 +104,22 @@ void main() {
       );
     });
 
-    test('edit rewrites fleeting notes only; organise sets colour', () {
+    test('edit rewrites any note, keeping the previous text', () {
       final vault = Vault();
       final f = vault.capture('draft');
-      CaptureDrop.parse(
+      final r1 = CaptureDrop.parse(
         '---\naction: edit\nnote: ${f.id}\n---\nBetter draft #exam\n',
       ).applyTo(vault);
       expect(vault.byId(f.id)!.body, 'Better draft #exam');
       expect(vault.byId(f.id)!.keywords, contains('exam'));
+      expect(r1.previous, contains('\ndraft\n'));
+      expect(
+        () => CaptureDrop.parse(
+          '---\naction: edit\nnote: ${f.id}\ntitle: No\n---\nText\n',
+        ).applyTo(vault),
+        throwsFormatException,
+        reason: 'fleeting notes have no title',
+      );
 
       final p = vault.promote(
         f.id,
@@ -119,13 +127,19 @@ void main() {
         body: 'In my words.',
         linksTo: const {},
       );
-      expect(
-        () => CaptureDrop.parse(
-          '---\naction: edit\nnote: ${p.id}\n---\nClaude words\n',
-        ).applyTo(vault),
-        throwsFormatException,
-      );
-      expect(vault.byId(p.id)!.body, 'In my words.');
+      final r2 = CaptureDrop.parse(
+        '---\naction: edit\nnote: ${p.id}\n---\nIn clearer words.\n',
+      ).applyTo(vault);
+      expect(vault.byId(p.id)!.body, 'In clearer words.');
+      expect(vault.byId(p.id)!.title, 'Idea');
+      expect(r2.previous, contains('In my words.'));
+
+      // Title only: the text stays.
+      CaptureDrop.parse(
+        '---\naction: retitle\nnote: ${p.id}\ntitle: Sharper idea\n---\n',
+      ).applyTo(vault);
+      expect(vault.byId(p.id)!.title, 'Sharper idea');
+      expect(vault.byId(p.id)!.body, 'In clearer words.');
 
       CaptureDrop.parse(
         '---\naction: organise\nnote: ${p.id}\ncolor: "#4f9dde"\n---\n',
@@ -136,13 +150,180 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('organise removes keywords as well as adding them', () {
+      final vault = Vault();
+      final n = vault.capture('x');
+      vault.addKeywords(n.id, ['derivatives', 'exam']);
+      CaptureDrop.parse(
+        '---\naction: organise\nnote: ${n.id}\nkeywords: [derivative]\n'
+        'remove_keywords: [derivatives]\n---\n',
+      ).applyTo(vault);
+      expect(
+        vault.byId(n.id)!.keywords,
+        unorderedEquals(['derivative', 'exam']),
+      );
+    });
+
+    test('reference notes: record only, one per citation key, editable', () {
+      final vault = Vault();
+      final r = CaptureDrop.parse(
+        '---\naction: reference\nauthor: Sonke Ahrens\n'
+        'title: How to Take Smart Notes\nyear: 2017\nsource_type: book\n'
+        'folder: Sources\n---\n',
+      ).applyTo(vault);
+      expect(r.summary, contains('ahrens2017'));
+      final ref = vault.findReference('ahrens2017')!;
+      expect(ref.type, NoteType.reference);
+      expect(ref.title, 'How to Take Smart Notes');
+      expect(ref.citation!.year, 2017);
+      expect(ref.folder, 'Sources');
+
+      // The same key again is refused; so is interpretation in the body.
+      expect(
+        () => CaptureDrop.parse(
+          '---\naction: reference\nauthor: S. Ahrens\ntitle: Again\n'
+          'year: 2017\n---\n',
+        ).applyTo(vault),
+        throwsA(isA<VaultRuleError>()),
+      );
+      expect(
+        () => CaptureDrop.parse(
+          '---\naction: reference\ntitle: T\ncitation_key: k\n---\nMy view\n',
+        ).applyTo(vault),
+        throwsFormatException,
+      );
+
+      // Details are corrected through edit; the rest stays.
+      final e = CaptureDrop.parse(
+        '---\naction: edit\nnote: ${ref.id}\nyear: 2022\nlocator: pp. 1-20\n---\n',
+      ).applyTo(vault);
+      final c = vault.byId(ref.id)!.citation!;
+      expect((c.year, c.locator, c.author), (2022, 'pp. 1-20', 'Sonke Ahrens'));
+      expect(e.previous, contains('year: 2017'));
+    });
+
+    test('promote and literature drafts change nothing until saved', () {
+      final vault = Vault();
+      final ref = vault.addReference(
+        const Citation(
+          author: 'Ahrens',
+          title: 'Smart Notes',
+          sourceType: 'book',
+          citationKey: 'ahrens2017',
+        ),
+      );
+      final lit = CaptureDrop.parse(
+        '---\naction: literature\nreference: ahrens2017\n---\nWhat it says.\n',
+      ).applyTo(vault);
+      expect(lit.draft!.kind, DraftKind.literature);
+      expect(lit.draft!.sourceId, ref.id);
+      expect(vault.notes, hasLength(1), reason: 'a draft is not a note');
+
+      final f = vault.capture('raw thought');
+      final p = CaptureDrop.parse(
+        '---\naction: promote\nfrom: ${f.id}\ntitle: Idea\n---\n'
+        'One idea in full sentences.\n\n## Links\n'
+        '- ${ref.id}: Where the idea comes from\n'
+        '- [Raw](note:${ref.id}): duplicate target, last reason wins\n',
+      ).applyTo(vault);
+      final draft = p.draft!;
+      expect(draft.kind, DraftKind.permanent);
+      expect(draft.body, 'One idea in full sentences.');
+      expect(draft.links, {ref.id: 'duplicate target, last reason wins'});
+      expect(vault.notes, hasLength(2));
+
+      // Round trip through the drafts folder's format.
+      final back = NoteDraft.parse(draft.toText())!;
+      expect(
+        (back.sourceId, back.title, back.body),
+        (draft.sourceId, draft.title, draft.body),
+      );
+      expect(back.links, draft.links);
+
+      // No from: the text goes to the Inbox first and the draft grows from it.
+      final before = vault.inbox().length;
+      final q = CaptureDrop.parse('---\naction: promote\n---\nAnother idea.\n')
+          .applyTo(vault);
+      expect(vault.inbox(), hasLength(before + 1));
+      expect(vault.byId(q.draft!.sourceId)!.body, 'Another idea.');
+
+      // Bad sources and links are refused.
+      expect(
+        () =>
+            CaptureDrop.parse('---\naction: promote\nfrom: ${ref.id}\n---\nX\n')
+                .applyTo(vault),
+        throwsFormatException,
+      );
+      expect(
+        () => CaptureDrop.parse(
+          '---\naction: promote\nfrom: ${f.id}\n---\nX\n\n## Links\n- 404: why\n',
+        ).applyTo(vault),
+        throwsFormatException,
+      );
+      expect(
+        () => CaptureDrop.parse(
+          '---\naction: literature\nreference: nobody2020\n---\nX\n',
+        ).applyTo(vault),
+        throwsFormatException,
+      );
+    });
+
+    test('folders are made, renamed and moved', () {
+      final vault = Vault();
+      final n = vault.capture('x');
+      vault.moveToFolder(n.id, 'Calculus/Limit');
+      CaptureDrop.parse(
+        '---\naction: folder\nfrom: Calculus/Limit\nto: Calculus/Limits\n---\n',
+      ).applyTo(vault);
+      expect(vault.byId(n.id)!.folder, 'Calculus/Limits');
+      CaptureDrop.parse('---\naction: folder\nto: Physics\n---\n')
+          .applyTo(vault);
+      expect(vault.folders, contains('Physics'));
+      expect(
+        () =>
+            CaptureDrop.parse('---\naction: folder\nfrom: Nope\nto: X\n---\n')
+                .applyTo(vault),
+        throwsFormatException,
+      );
+    });
+
+    test('delete removes notes with their links and keeps a copy', () {
+      final vault = Vault();
+      final f = vault.capture('source');
+      final other = vault.capture('other');
+      final p = vault.promote(
+        f.id,
+        title: 'Idea',
+        body: 'Body',
+        linksTo: const {},
+      );
+      vault.link(other.id, p.id, 'Needs it');
+      expect(vault.inbox().map((n) => n.id), isNot(contains(f.id)));
+      final r = CaptureDrop.parse(
+        '---\naction: delete\nnotes: [${p.id}]\n---\n',
+      ).applyTo(vault);
+      expect(vault.byId(p.id), isNull);
+      expect(r.summary, contains('2 links'));
+      expect(r.previous, contains('Body'));
+      expect(r.previous, contains('Needs it'));
+      expect(
+        vault.inbox().map((n) => n.id),
+        contains(f.id),
+        reason: 'its fleeting source returns to the Inbox',
+      );
+      expect(
+        () => CaptureDrop.parse('---\naction: delete\n---\n').applyTo(vault),
+        throwsFormatException,
+      );
+    });
   });
 
   group('importDrops', () {
     late Directory tmp;
     late VaultStore store;
     setUp(() {
-      tmp = Directory.systemTemp.createTempSync('zettel_capture');
+      tmp = Directory.systemTemp.createTempSync('marksource_capture');
       store = VaultStore(Directory('${tmp.path}${Platform.pathSeparator}Box'));
     });
     tearDown(() => tmp.deleteSync(recursive: true));
@@ -171,6 +352,74 @@ void main() {
       expect(state.vault.notes, hasLength(1));
       state.dispose();
     });
+
+    test('an edit keeps the previous text beside the done file', () {
+      store.ensureCaptureDir();
+      final vault = Vault();
+      final n = vault.capture('old words');
+      File(
+        inCapture('fix.md'),
+      ).writeAsStringSync('---\naction: edit\nnote: ${n.id}\n---\nnew words\n');
+      final state = AppState(vault, store: store);
+      expect(state.importDrops(), 1);
+      expect(vault.byId(n.id)!.body, 'new words');
+      expect(
+        File(inCapture('done/fix.previous.md')).readAsStringSync(),
+        contains('old words'),
+      );
+      state.dispose();
+    });
+
+    test('a draft waits in drafts/ until saved or dropped', () {
+      store.ensureCaptureDir();
+      final vault = Vault();
+      final f = vault.capture('raw');
+      final target = vault.capture('target');
+      File(inCapture('idea.md')).writeAsStringSync(
+        '---\naction: promote\nfrom: ${f.id}\ntitle: Idea\n'
+        'keywords: [later]\nfolder: Ideas\n---\nThe idea.\n\n'
+        '## Links\n- ${target.id}: Builds on it\n',
+      );
+      final state = AppState(vault, store: store);
+      state.importDrops();
+      expect(vault.notes, hasLength(2), reason: 'nothing saved yet');
+      expect(state.noteDrafts, hasLength(1));
+      expect(state.notice, contains('top of the Inbox'));
+      expect(store.pendingDrops(), isEmpty);
+
+      // A file in drafts/, so it is still there next session.
+      expect(store.pendingDrafts(), hasLength(1));
+
+      // Review opens Promote on its source; saving files it away and
+      // applies its keywords and folder.
+      final d = state.noteDrafts.single;
+      state.reviewDraft(d);
+      expect(state.promotingNoteId, f.id);
+      expect(state.reviewing, d);
+      final note = state.promote(
+        f.id,
+        title: d.draft.title,
+        body: d.draft.body,
+        linksTo: d.draft.links,
+      );
+      expect(note.keywords, contains('later'));
+      expect(note.folder, 'Ideas');
+      expect(state.noteDrafts, isEmpty);
+      expect(state.reviewing, isNull);
+      expect(File(inCapture('done/idea.md')).existsSync(), isTrue);
+
+      // Dropping one files it away too, with nothing saved.
+      File(inCapture('lit.md')).writeAsStringSync(
+        '---\naction: promote\nfrom: ${target.id}\n---\nOther.\n\n'
+        '## Links\n- ${note.id}: Example of it\n',
+      );
+      state.importDrops();
+      final count = vault.notes.length;
+      state.finishNoteDraft(state.noteDrafts.single);
+      expect(state.noteDrafts, isEmpty);
+      expect(vault.notes, hasLength(count));
+      state.dispose();
+    });
   });
 
   group('skills', () {
@@ -192,6 +441,29 @@ void main() {
       for (final name in ['marksource-add', 'marksource-organize']) {
         expect(skills[name], contains('gif (animates), webp, bmp, svg'));
         expect(skills[name], contains('[File: name.ext](files/name.ext)'));
+      }
+      // Add writes every note type; literature and permanent as drafts.
+      for (final action in [
+        'action: reference',
+        'action: literature',
+        'action: promote',
+      ]) {
+        expect(skills['marksource-add'], contains(action));
+      }
+      expect(skills['marksource-add'], contains('drafts, never saved by you'));
+      // Organize edits and deletes, after approval.
+      for (final action in [
+        'action: folder',
+        'action: delete',
+        'remove_keywords',
+        'remove_tags',
+        '.previous.md',
+      ]) {
+        expect(skills['marksource-organize'], contains(action));
+      }
+      // Every note skill knows every command.
+      for (final name in skillNames.where((n) => n != skillName)) {
+        expect(skills[name], contains('Marksource commands'), reason: name);
       }
     });
 
@@ -218,7 +490,7 @@ void main() {
     test(
       'Capture README: an old one of ours is refreshed, the user\'s kept',
       () {
-        final tmp = Directory.systemTemp.createTempSync('zettel_readme');
+        final tmp = Directory.systemTemp.createTempSync('marksource_readme');
         addTearDown(() => tmp.deleteSync(recursive: true));
         final store = VaultStore(tmp);
         store.captureDir.createSync();
@@ -236,7 +508,7 @@ void main() {
     );
 
     test('install writes them all; one not ours is left alone', () {
-      final tmp = Directory.systemTemp.createTempSync('zettel_skills');
+      final tmp = Directory.systemTemp.createTempSync('marksource_skills');
       addTearDown(() => tmp.deleteSync(recursive: true));
       final files = {
         for (final n in skillNames)

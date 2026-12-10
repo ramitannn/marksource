@@ -91,8 +91,8 @@ typedef GraphLink = (String, String);
 /// Force-directed graph of [items] and [links], drawn with a hand-rolled
 /// simulation (no package).
 ///
-/// Repulsion is all-pairs up to 150 nodes, then neighbouring grid cells
-/// only, so a few thousand nodes stay smooth.
+/// Layout is [GraphSim] (graph_sim.dart). A graph opens already settled
+/// as far as a short time budget allows, so it does not swirl into place.
 class ForceGraph extends StatefulWidget {
   const ForceGraph({
     super.key,
@@ -257,6 +257,7 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
   double _scale = 1;
   Offset _pan = Offset.zero;
   bool _userView = false; // zoomed or panned by hand: stop auto-fitting
+  bool _fitted = false; // first fit snaps; later ones ease
   bool _reduceMotion = false;
   bool _started = false;
   String? _hovered;
@@ -309,6 +310,7 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
     _byId = byId;
 
     final previous = Map.of(_nodes);
+    final kept = ids.where(previous.containsKey).length;
     _nodes.clear();
     final depths = widget.depths;
     if (depths != null) {
@@ -369,20 +371,39 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
       eb[e] = _edges[e].b.index;
     }
     final pinned = _nodes[widget.centreId]?.index ?? -1;
-    _alpha = 1;
+    // Most notes already placed (one added, a filter changed): warm the
+    // layout a little instead of shaking all of it.
+    _alpha = kept > 0 && kept * 2 >= n ? 0.3 : 1;
     _reheatTo = 0;
     if (n > GraphSim.largeGraph &&
         ForceGraph.layoutOnWorker &&
         !_reduceMotion &&
         !(_worker?.failed ?? false)) {
       _sim = null;
-      (_worker ??= GraphSimWorker(
-        onStep: _applyStep,
-      )).start(xs, ys, ea, eb, pinned: pinned);
+      (_worker ??= GraphSimWorker(onStep: _applyStep)).start(
+        xs,
+        ys,
+        ea,
+        eb,
+        pinned: pinned,
+        alpha: _alpha,
+        settle: _workerSettle,
+      );
     } else {
       _worker?.dispose();
       _worker = null;
-      _sim = GraphSim(x: xs, y: ys, edgeA: ea, edgeB: eb, pinned: pinned);
+      final sim = _sim = GraphSim(
+        x: xs,
+        y: ys,
+        edgeA: ea,
+        edgeB: eb,
+        pinned: pinned,
+        alpha: _alpha,
+      );
+      // Settle before the first frame: a few hundred notes take a few
+      // milliseconds, so the graph opens still rather than bouncing.
+      sim.settle(_settleBudget);
+      _copyPositions(sim);
     }
     if (_reduceMotion) {
       while (_alpha > GraphSim.minAlpha) {
@@ -394,6 +415,12 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
   }
 
   Map<String, GraphItem> _byId = {};
+
+  /// Time spent settling a graph laid out here before it is first drawn
+  /// (a one-off cost, on the UI thread), and on the worker for a large one
+  /// (off it; the seeded layout shows meanwhile).
+  static const _settleBudget = Duration(milliseconds: 16);
+  static const _workerSettle = Duration(milliseconds: 250);
 
   void _add(String id, Map<String, _Node> previous, Offset seed) {
     final item = _byId[id];
@@ -407,6 +434,10 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
     if (sim == null) return;
     sim.dragging = _nodes[_dragging]?.index ?? -1;
     sim.step();
+    _copyPositions(sim);
+  }
+
+  void _copyPositions(GraphSim sim) {
     for (final node in _list) {
       node
         ..x = sim.x[node.index]
@@ -508,7 +539,9 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
           ),
         )
         .clamp(widget.interactive ? 0.1 : 0.3, 1.0);
-    _scale += (target - _scale) * (_reduceMotion ? 1 : 0.15);
+    // The first fit snaps: easing in from 1x on opening read as a bounce.
+    _scale += (target - _scale) * (_reduceMotion || !_fitted ? 1 : 0.15);
+    _fitted = true;
     _pan = Offset.zero;
   }
 
@@ -617,19 +650,23 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
             _dragging = null;
             _panning = false;
           },
-          child: CustomPaint(
-            key: widget.paintKey,
-            size: size,
-            painter: _GraphPainter(
-              nodes: _list,
-              edges: _edges,
-              centreId: widget.centreId,
-              selectedId: widget.selectedId,
-              hovered: _hovered,
-              origin: _origin + _pan,
-              scale: _scale,
-              labelOpacity: _labelOpacity,
-              labels: _labels,
+          // The graph repaints every frame while it moves or is hovered;
+          // the boundary keeps that from repainting the rest of the window.
+          child: RepaintBoundary(
+            child: CustomPaint(
+              key: widget.paintKey,
+              size: size,
+              painter: _GraphPainter(
+                nodes: _list,
+                edges: _edges,
+                centreId: widget.centreId,
+                selectedId: widget.selectedId,
+                hovered: _hovered,
+                origin: _origin + _pan,
+                scale: _scale,
+                labelOpacity: _labelOpacity,
+                labels: _labels,
+              ),
             ),
           ),
         );
@@ -965,7 +1002,7 @@ class _GraphPainter extends CustomPainter {
       text: TextSpan(
         text: label.length > 28 ? '${label.substring(0, 27)}...' : label,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: TextSize.meta,
           color: (bright ? Palette.text : Palette.muted).withValues(
             alpha: fade,
           ),

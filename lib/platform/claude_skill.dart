@@ -48,10 +48,10 @@ const List<SkillHelp> skillHelp = [
     name: 'marksource-add',
     area: 'Notes',
     does:
-        'Adds new fleeting notes to your inbox: an idea, a summary, a worked '
-        'example, or a file (image, PDF, paper, slides, data) with a short '
-        'summary of it. Checks for duplicates first. You still promote each '
-        'note in your own words.',
+        'Adds new notes: fleeting notes for your inbox (an idea, a summary, '
+        'a file with a short summary of it), reference notes for the sources '
+        'you read, and drafts of literature and permanent notes. Drafts wait '
+        'at the top of the Inbox; you review each one and save it yourself.',
     example: '/marksource-add the key points of files/chapter-3.pdf',
   ),
   (
@@ -68,10 +68,10 @@ const List<SkillHelp> skillHelp = [
     name: 'marksource-organize',
     area: 'Notes and AI slipbox',
     does:
-        'Tidies notes (folders, keywords, colours, fleeting drafts) and the '
-        'AI slipbox (folders, tags, sharper when-to-use lines, splitting long '
-        'entries). Shows a plan first and changes nothing until you approve. '
-        'Never rewrites literature or permanent notes.',
+        'Organises and edits notes and the AI slipbox: folders, keywords, '
+        "colours, titles, any note's text, reference details, and deleting. "
+        'Shows a plan first and changes nothing until you approve; the old '
+        'version of each note is kept in Capture/done.',
     example: '/marksource-organize tidy the AI slipbox',
   ),
   (

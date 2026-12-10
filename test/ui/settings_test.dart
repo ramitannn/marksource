@@ -14,7 +14,7 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1500, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
 }
 
@@ -24,7 +24,7 @@ void main() {
     late VaultStore store;
 
     setUp(() {
-      tmp = Directory.systemTemp.createTempSync('zettel_settings_test');
+      tmp = Directory.systemTemp.createTempSync('marksource_settings_test');
       store = VaultStore(Directory('${tmp.path}${Platform.pathSeparator}Z'));
     });
     tearDown(() => tmp.deleteSync(recursive: true));

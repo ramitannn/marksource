@@ -292,7 +292,7 @@ class _CapturePageState extends State<CapturePage> {
             actions.mathSnippet(insert);
           },
         ),
-        Divider(height: 12, color: Palette.border),
+        Divider(height: 12, color: Palette.line),
         MenuItemButton(
           key: const Key('capture-source-toggle'),
           leadingIcon: Icon(
@@ -329,7 +329,7 @@ class _CapturePageState extends State<CapturePage> {
           onPressed: () => _setSource(false),
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: 12.5),
+            textStyle: const TextStyle(fontSize: TextSize.meta),
           ),
           child: const Text('Back to Live', maxLines: 1),
         ),
@@ -360,12 +360,15 @@ class _CapturePageState extends State<CapturePage> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: Palette.hover,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(Radii.large),
                 ),
                 child: Text(
                   t,
                   maxLines: 1,
-                  style: TextStyle(fontSize: 12, color: Palette.muted),
+                  style: TextStyle(
+                    fontSize: TextSize.meta,
+                    color: Palette.muted,
+                  ),
                 ),
               ),
           ],
@@ -392,7 +395,7 @@ class _CapturePageState extends State<CapturePage> {
                 Hotkeys.label(HotkeyAction.saveCapture),
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: TextSize.tiny,
                   fontWeight: FontWeight.w400,
                   color: Palette.onAccent.withValues(alpha: 0.6),
                 ),
@@ -414,7 +417,10 @@ class _CapturePageState extends State<CapturePage> {
                   child: button,
                 ),
           if (_error != null)
-            Text(_error!, style: TextStyle(color: Palette.danger, fontSize: 13))
+            Text(
+              _error!,
+              style: TextStyle(color: Palette.danger, fontSize: TextSize.ui),
+            )
           else if (_status != null)
             Text(_status!, style: TextStyles.body),
         ],

@@ -50,7 +50,7 @@ void main() {
       ..sourceMode = true
       ..select(Section.inbox)
       ..open(f.id);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
 
     state.startEdit();
     await tester.pumpAndSettle();
@@ -80,7 +80,7 @@ void main() {
     final files = FakeFiles()
       ..nextPick = r'C:\papers\how_to-take_smart_notes.pdf';
     final state = AppState(Vault(), files: files)..select(Section.sources);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
 
     await tester.tap(find.byKey(const Key('add-source')));
     await tester.pumpAndSettle();
@@ -126,7 +126,7 @@ void main() {
         ),
       );
     final state = AppState(vault, files: FakeFiles())..select(Section.sources);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
 
     await tester.tap(find.byKey(const Key('add-source')));
     await tester.pumpAndSettle();
@@ -152,7 +152,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final state = AppState(Vault());
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
 
     await tester.tap(find.byKey(const Key('live-editor')));
     await tester.pumpAndSettle();
@@ -197,7 +197,7 @@ void main() {
     final lit = vault.addLiterature('Literature note', referenceId: ref.id);
     final state = AppState(vault)..open(lit.id);
 
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     // Local graph lives in the note's "..." menu.
     await tester.tap(find.byKey(const Key('note-more')));
     await tester.pumpAndSettle();
@@ -223,7 +223,7 @@ void main() {
       ..sourceMode = true
       ..open(f.id);
 
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.tap(find.byKey(const Key('edit-note')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('edit-title')), findsNothing); // fleeting
@@ -268,7 +268,7 @@ void main() {
       ..sourceMode = true
       ..select(Section.inbox)
       ..open(f.id);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
 
     await tester.drag(
       find.byKey(const Key('resize-list')),
@@ -335,7 +335,9 @@ void main() {
         citationKey: 'a1',
       ),
     );
-    await tester.pumpWidget(ZettelApp(state: AppState(vault)..open(ref.id)));
+    await tester.pumpWidget(
+      MarksourceApp(state: AppState(vault)..open(ref.id)),
+    );
     expect(find.byKey(const Key('edit-note')), findsNothing);
   });
 
@@ -344,7 +346,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(ZettelApp(state: AppState(Vault())));
+    await tester.pumpWidget(MarksourceApp(state: AppState(Vault())));
     expect(find.text('Favourites'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Collapse sidebar (Ctrl+\\)'));

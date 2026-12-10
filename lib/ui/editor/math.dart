@@ -74,7 +74,7 @@ Widget mathView(
       color: quiet ? Palette.faint : Palette.danger,
       fontFamily: TextStyles.mono,
       fontFamilyFallback: TextStyles.monoFallback,
-      fontSize: 14,
+      fontSize: TextSize.large,
     ),
   );
   return Math.tex(
@@ -162,8 +162,8 @@ class BlockMathBuilder extends MarkdownElementBuilder {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: Palette.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Palette.border),
+        borderRadius: BorderRadius.circular(Radii.medium),
+        border: Border.all(color: Palette.line),
       ),
       child: math,
     );
@@ -171,7 +171,7 @@ class BlockMathBuilder extends MarkdownElementBuilder {
 }
 
 /// How display formulas (`$$`) look, set app-wide from Settings > Display
-/// (`AppState.boxFormulas`) by `ZettelApp`, like the theme.
+/// (`AppState.boxFormulas`) by `MarksourceApp`, like the theme.
 abstract final class MathLook {
   /// A box around every display formula and solution.
   static bool boxed = true;

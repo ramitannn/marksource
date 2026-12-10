@@ -131,16 +131,16 @@ bool _hideNativeTitleBar() {
   }
 }
 
-class ZettelApp extends StatefulWidget {
-  const ZettelApp({super.key, required this.state});
+class MarksourceApp extends StatefulWidget {
+  const MarksourceApp({super.key, required this.state});
 
   final AppState state;
 
   @override
-  State<ZettelApp> createState() => _ZettelAppState();
+  State<MarksourceApp> createState() => _MarksourceAppState();
 }
 
-class _ZettelAppState extends State<ZettelApp> {
+class _MarksourceAppState extends State<MarksourceApp> {
   final _navigator = GlobalKey<NavigatorState>();
 
   @override
@@ -151,7 +151,7 @@ class _ZettelAppState extends State<ZettelApp> {
   }
 
   @override
-  void didUpdateWidget(ZettelApp old) {
+  void didUpdateWidget(MarksourceApp old) {
     super.didUpdateWidget(old);
     if (old.state != widget.state) {
       old.state.removeListener(_onState);

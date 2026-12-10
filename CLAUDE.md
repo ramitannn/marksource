@@ -25,12 +25,14 @@ Pipeline: fleeting -> literature (cites a reference) -> permanent -> keywords/in
 
 Friction at the promote-to-permanent step is a feature. Do not "simplify" it away.
 
+Claude (the `/marksource-*` skills, through `Capture/`) may add fleeting and reference notes directly, but literature and permanent notes only as drafts: they wait in `Capture/drafts/`, show at the top of the Inbox, and open pre-filled in Promote (or the literature dialog), where the owner edits and saves (user decision, December 2026). Never let a Capture file save a literature or permanent note. Claude may edit, retitle, re-keyword, move or delete existing notes of any type after the owner approves in chat; the previous version is kept as `Capture/done/<file>.previous.md`.
+
 ## Commands
 
 Run from the repo root (`marksource/`, which holds `pubspec.yaml`).
 
 - Run the app: `flutter run -d windows`
-- Run with the Calculus 1 demo vault: `flutter run -d windows --dart-entrypoint-args=--demo` (or the "Zettel (Calculus demo vault)" entry in `.vscode/launch.json`)
+- Run with the Calculus 1 demo vault: `flutter run -d windows --dart-entrypoint-args=--demo` (or the "Marksource (Calculus demo vault)" entry in `.vscode/launch.json`)
 - Regenerate the Windows icon from the in-app mark: `flutter test tool/app_icon_test.dart` (writes `windows/runner/resources/app_icon.ico`; set `ICON_PREVIEW=<folder>` for a 512px PNG). It lives in `tool/`, so `flutter test` alone never rewrites the icon.
 - Release build: `flutter build windows` (Developer Mode must be on, see Source PDFs below)
 - Headless logic check: `dart run bin/try_vault.dart` (works only while nothing it imports pulls in Flutter)
@@ -60,14 +62,14 @@ lib/
     md_table.dart      Markdown tables as text: find the cell at the cursor, add/delete rows and columns, Tab between cells
     ai_export.dart     AI/INDEX.md + AI/entries + inbox README; Claude Code skill text
     code_fence.dart    inside a ``` fence: indent/outdent lines, keep indentation on Enter
-    capture_drops.dart Markdown files dropped in <slipbox>/Capture/ turned into Vault actions
+    capture_drops.dart Markdown files dropped in <slipbox>/Capture/ turned into Vault actions, or note drafts (`NoteDraft`) for the owner to save
   platform/
     files.dart         FileActions: PDF/image picker (file_selector), open in system app; faked in tests
     store.dart         VaultStore: vault.json load/save (atomic, .bak), import files into files/, copyVault
     markdown_mirror.dart  writes the Markdown copy to Notes/, touching only files it wrote
     markdown_worker.dart  background isolate that builds and writes the Markdown copy after each save
-    claude_skill.dart  installs ~/.claude/skills/marksource/SKILL.md (only its own) and removes the old zettel-vault copy if it wrote it
-    app_config.dart    remembers the chosen vault folder (%APPDATA%\Zettel\config.json)
+    claude_skill.dart  installs the Claude Code skills in `skillNames` (~/.claude/skills/<name>/SKILL.md, only its own) and removes the old zettel-vault copy if it wrote it
+    app_config.dart    remembers the chosen vault folder (%APPDATA%\Marksource\config.json)
   ui/
     app/               the frame and app-wide pieces
       shell.dart         desktop layout, resize seams, overlays
@@ -113,12 +115,14 @@ lib/
     ai/
       ai_entry_pane.dart the AI slipbox entry editor
       ai_look.dart       AI vault kind colours, icons and mark
-    pages/             one file per section page (capture, list/inbox/sources/notes, folders, graph, search, settings, AI vault, add source dialog, placeholder)
-    widgets/           shared pieces (page_parts.dart: page header, empty message; resize handle; folder dialogs; note_menu.dart: right-click menus for notes and folders, delete confirmation)
+    pages/             one file per section page (capture, list/inbox/sources/notes, folders, graph, search, settings, AI vault, add source dialog, licences dialog, placeholder)
+    widgets/           shared pieces (page_parts.dart: page header, empty message; resize handle; folder dialogs; note_menu.dart: right-click menus for notes and folders, delete confirmation; note_drafts.dart: Claude's drafts above the Inbox)
 test/core/             Vault and AI vault rules (no widgets)
-test/platform/         store and Markdown export against a temp folder
+test/platform/         store, Markdown export and worker, Capture drops and AI changes against a temp folder
 test/ui/               widget tests, including layout_sweep_test.dart
 bin/try_vault.dart     headless smoke run of core/
+bin/stress_vault.dart  large throwaway slipbox for speed checks
+tool/app_icon_test.dart  regenerates the Windows icon (kept out of test/ on purpose)
 ```
 
 Imports use `package:marksource/...`, not relative paths.
@@ -145,9 +149,9 @@ Persistence: a slipbox is a folder (default `~/Documents/_marksource/Slipbox`, `
 - Bump the `version` field of vault.json on any breaking change and keep loading old versions.
 - Call `AppState.flushSaves` before anything that reads the files on disk (backup, copying or switching slipboxes).
 - A file that fails to load (`VaultFormatError`) shows `LoadErrorApp` and is never overwritten. A failed save shows a banner, never a crash. A changed file that cannot be read sets `AppState.holdSaves`.
-- The Markdown copy is one-way (vault.json is the master; two-way sync needs a design decision). `MarkdownMirror` only deletes or overwrites files listed in `Notes/.zettel-export.json`, so the user's own files are never touched. It runs on a background isolate (`platform/markdown_worker.dart`); `AppState.backgroundExport` is off in tests and `exportIdle` waits for it.
+- The Markdown copy is one-way (vault.json is the master; two-way sync needs a design decision). `MarkdownMirror` only deletes or overwrites files listed in `Notes/.marksource-export.json`, so the user's own files are never touched. It runs on a background isolate (`platform/markdown_worker.dart`); `AppState.backgroundExport` is off in tests and `exportIdle` waits for it.
 - Keep `buildMarkdownExport` linear: no per-note `Vault.outgoing`/`backlinks` (each scans every link) and no `RegExp` built inside loops. `Vault.inbox()` and search text are cached because the UI asks every frame; clear caches in `_changed`/`_addNote`.
-- Preferences live in `settings.json`, written atomically and never mid-drag; a missing or broken file means defaults. Most are app-wide (`AppState.sharedSettingKeys`, mirrored to `AppConfig.preferences` in `%APPDATA%\Zettel\config.json`); only favourites and recent stay per slipbox. The demo reads shared preferences but never writes them.
+- Preferences live in `settings.json`, written atomically and never mid-drag; a missing or broken file means defaults. Most are app-wide (`AppState.sharedSettingKeys`, mirrored to `AppConfig.preferences` in `%APPDATA%\Marksource\config.json`); only favourites and recent stay per slipbox. The demo reads shared preferences but never writes them.
 - `--demo` opens `Documents/_marksource/Demo` and never touches a real slipbox. Sample notes must never be mixed into a real vault.
 - Sync across devices is undecided and must be agreed before storage gets more complex.
 
@@ -159,7 +163,7 @@ Core lookups the app must answer: outgoing links, backlinks, notes by keyword, f
 
 ## Naming
 
-Name: the app is called Marksource in the interface (`appName` in `ui/look/brand.dart`; window title, title bar, Settings, About, the AI slipbox header, the Windows file description and product name (`FileDescription`/`ProductName` in `windows/runner/Runner.rc`, which the taskbar menu shows; Windows caches it per exe path in `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache`, so an old name lingers until that entry is deleted) and the exe, `Marksource.exe` via `BINARY_NAME` in `windows/CMakeLists.txt`) (user decision, December 2026). The Dart package is `marksource` (renamed from `zettel_app`, December 2026; the Windows CMake project too). Some code and disk names keep "Zettel" so existing installs keep working: `ZettelApp`, `%APPDATA%\Zettel\config.json` (also read by `windows/runner/main.cpp`), and `.zettel-export.json`. Renaming any of those needs a migration first. The Claude Code skill is `/marksource` (`skillName` in `platform/claude_skill.dart`; user decision, December 2026): a copy the app wrote under the old name, `~/.claude/skills/zettel-vault/`, makes the status stale (Settings offers Update), and installing removes it, so the two never sit side by side. The slipbox file's format name, also `zettel-vault` (`Vault.formatName`), is unrelated and must not change. Backups go to `Marksource backups`. The logo (`BrandMark`) is a line drawing over a fill colour (shapes are filled so nearer cards hide farther ones); pass `fill` matching what is behind it.
+Name: the app is called Marksource in the interface (`appName` in `ui/look/brand.dart`; window title, title bar, Settings, About, the AI slipbox header, the Windows file description and product name (`FileDescription`/`ProductName` in `windows/runner/Runner.rc`, which the taskbar menu shows; Windows caches it per exe path in `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache`, so an old name lingers until that entry is deleted) and the exe, `Marksource.exe` via `BINARY_NAME` in `windows/CMakeLists.txt`) (user decision, December 2026). The Dart package is `marksource` (renamed from `zettel_app`, December 2026; the Windows CMake project too). The root widget is `MarksourceApp`. Disk names moved in 1.4 with a migration: config is `%APPDATA%\Marksource\config.json` (`~/.config/marksource` elsewhere), copied once from the old `%APPDATA%\Zettel` copy by `AppConfig.adoptLegacy` (a copy, so older versions still start; `windows/runner/main.cpp` reads the new file, else the old), and the export manifest is `.marksource-export.json`, read from `.zettel-export.json` when missing and that file deleted after the next export. "Zettel" stays only where it must: the file format ids `zettel-vault` and `zettel-ai-vault` (`Vault.formatName`, `AiVault.formatName`, which existing files carry), the legacy paths the migrations read (`Documents/Zettel`, `legacySkillName`), and the old-name fallbacks above. The Android, iOS and macOS bundle ids (`com.example.zettel_app` / `com.example.zettelApp`) are `flutter create` placeholders still to be set with the platform work. The Claude Code skill is `/marksource` (`skillName` in `platform/claude_skill.dart`; user decision, December 2026), installed alongside the `/marksource-*` commands in `skillNames` (ai-add, add, connect, organize, explain, fetch; texts from `buildClaudeSkills`, help in `skillHelp`, which a test checks covers every name): a copy the app wrote under the old name, `~/.claude/skills/zettel-vault/`, makes the status stale (Settings offers Update), and installing removes it, so the two never sit side by side. Backups go to `Documents/_marksourcebackups` (`VaultStore.backupsFolder`). The logo (`BrandMark`) is a line drawing over a fill colour (shapes are filled so nearer cards hide farther ones); pass `fill` matching what is behind it.
 
 Wording: the interface says "reference note" (sidebar "Reference", page "Reference notes", "Add reference note"), never "source", for the note type (user decision, November 2026). Code names (`Section.sources`, `add_source_dialog.dart`, `SourcePdf`, `start-source`) are unchanged. "Source" still means the Markdown Source view, and the book or article itself ("What does the source say?"). The interface says "slipbox" for what the code calls a vault (user decision, November 2026): sidebar, Settings > Slipbox, dialogs, errors. Code names (`Vault`, `VaultStore`, `VaultRoot`, `vault.json`) are unchanged. The AI vault is called "AI slipbox" in the interface and in the files Claude reads (INDEX.md header, skill text) (user decision, November 2026); code names (`AiVault`, `ai_vault.json`, `Section.ai`, the `AI/` folder) are unchanged so existing exports keep working; the skill itself is now `/marksource` (see Name above).
 
@@ -170,6 +174,7 @@ Rules learned the hard way. Each applies across the codebase, not to one feature
 - Import widgets from `package:material_ui/material_ui.dart`, never `package:flutter/material.dart`. Dart dot shorthands (`.center`, `.fromSeed(...)`) are fine (SDK `^3.14.0`).
 - `flutter_markdown_plus` and `flutter_math_fork` import the deprecated Material copy, which cannot see the `material_ui` theme. `MarkdownView` wraps them in its own `Theme` and full style sheet, and math colours are passed explicitly. Recheck when upgrading Flutter or either package.
 - `Palette` and `TextStyles` are getters on the active theme. Never put them in a `const` expression, a default parameter, or a cached top-level/static `final` (the analyser misses the last). Anything that caches drawn colours keys on `Palette.version`. Monospace is `TextStyles.mono`, never a literal font name.
+- Interface styling uses the tokens in `ui/look/theme.dart`, never literals: font sizes from `TextSize` (tiny 11, meta 12, ui 13, large 14, lead 16; serif heading sizes stay in `TextStyles`), corners from `Radii` (small 4, medium 6, large 10; pills use `StadiumBorder`), rules and outlines in `Palette.line` (the hairline), dimming in `Palette.scrim`. `Palette.border` is only for what must read at a glance: idle fields, tables, swatch rings. Component defaults (dialogs, menus, buttons, dividers) live in `buildTheme`, so prefer the theme over per-widget styles. Page titles stay in the interface face: the serif runs wider and truncates in a narrow list pane.
 - `AppState` keeps plain values only, no UI imports. `core/` never imports Flutter.
 - Body text never creates a `Link`: `[[...]]` is plain text, and inline `[text](note:id)` links are placed only through `NoteLinkDialog`, which creates the reasoned `Link` first.
 - Live editor: the text controller holds the whole Markdown and is the source of truth; `MarkdownSyntaxController` only styles spans and never changes the text. Every paragraph's field shares one `FocusNode`, and `_activate` must unfocus it before moving to another paragraph, or the new field never opens the platform text input and typing goes nowhere. Widget tests do not catch this (`enterText` needs no input connection).
@@ -231,4 +236,4 @@ Packages already used that support Android: `file_selector`, `pdfrx`, `flutter_m
 - Flag missing context, unverified assumptions and risky trade-offs before editing.
 - Push back if a change would weaken the method rules above.
 - Keep [docs/features.md](docs/features.md) current in the same change that adds, changes or removes a feature. Rules that apply across the codebase belong in CLAUDE.md (Gotchas), not there.
-- `test/ui/layout_sweep_test.dart` renders every section at the minimum window (900x600) and 1280x800, sidebar open and folded, list and side panes at their narrowest, with and without an open note, in every note mode and overlay; it fails on any overflow or any word split across lines. Add new screens and modes to it. Single-line labels need `maxLines: 1` with the ellipsis, or they wrap instead of truncating.
+- `test/ui/layout_sweep_test.dart` renders every section at the minimum window (900x600) and 1280x800, sidebar open and folded, list and side panes at their narrowest, with and without an open note, in every note mode and overlay; it fails on any overflow or any word split across lines. Add new screens and modes to it.

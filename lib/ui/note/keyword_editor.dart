@@ -45,14 +45,14 @@ class _KeywordEditorState extends State<KeywordEditor> {
     final vault = widget.state.vault;
     final rgb = vault.keywordColor(k);
     final color = rgb == null ? null : fromRgb(rgb);
-    final shape = BorderRadius.circular(8);
+    final shape = BorderRadius.circular(Radii.medium);
     return Container(
       height: 30,
       decoration: BoxDecoration(
         color: Palette.surface,
         borderRadius: shape,
         border: Border.all(
-          color: color?.withValues(alpha: 0.55) ?? Palette.border,
+          color: color?.withValues(alpha: 0.55) ?? Palette.line,
         ),
       ),
       child: Material(
@@ -94,7 +94,7 @@ class _KeywordEditorState extends State<KeywordEditor> {
                     k,
                     style: TextStyle(
                       color: color ?? Palette.muted,
-                      fontSize: 12,
+                      fontSize: TextSize.meta,
                     ),
                   ),
                 ),
@@ -137,7 +137,7 @@ class _KeywordEditorState extends State<KeywordEditor> {
               controller: _input,
               focusNode: _focus,
               onSubmitted: _add,
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(fontSize: TextSize.ui),
               decoration: InputDecoration(
                 hintText: 'Add keyword',
                 prefixIcon: Icon(Icons.tag, size: 16, color: Palette.faint),

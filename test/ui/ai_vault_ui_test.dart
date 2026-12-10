@@ -51,7 +51,7 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1500, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
 }
 
@@ -133,7 +133,7 @@ void main() {
   testWidgets("Claude's suggestion: shown, accepted, filed away", (
     tester,
   ) async {
-    final tmp = Directory.systemTemp.createTempSync('zettel_ai_ui');
+    final tmp = Directory.systemTemp.createTempSync('marksource_ai_ui');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final store = VaultStore(
       Directory('${tmp.path}${Platform.pathSeparator}V'),
@@ -181,7 +181,7 @@ void main() {
   });
 
   test('skill install never overwrites a file it did not write', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_skill');
+    final tmp = Directory.systemTemp.createTempSync('marksource_skill');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final f = File('${tmp.path}${Platform.pathSeparator}SKILL.md');
     expect(installClaudeSkill(f, '---\nname: marksource\n---\nv1'), isNull);
@@ -193,7 +193,7 @@ void main() {
   });
 
   test('skill status: missing, current, another slipbox, not ours', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_skill_status');
+    final tmp = Directory.systemTemp.createTempSync('marksource_skill_status');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final f = File('${tmp.path}${Platform.pathSeparator}SKILL.md');
     final here = buildClaudeSkill('C:/Here/AI');
@@ -207,7 +207,7 @@ void main() {
   });
 
   test('the old /zettel-vault skill is replaced by /marksource', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_skill_rename');
+    final tmp = Directory.systemTemp.createTempSync('marksource_skill_rename');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final sep = Platform.pathSeparator;
     final skill = File('${tmp.path}${sep}marksource${sep}SKILL.md');
@@ -233,7 +233,7 @@ void main() {
   });
 
   test('back up copies the slipbox to a dated folder, never over one', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_backup');
+    final tmp = Directory.systemTemp.createTempSync('marksource_backup');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final store = VaultStore(
       Directory('${tmp.path}${Platform.pathSeparator}Box'),

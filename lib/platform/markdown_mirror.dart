@@ -6,7 +6,7 @@ import 'package:marksource/core/markdown_export.dart';
 /// Keeps `<vault>/Notes` in step with the vault as Markdown files.
 ///
 /// Safe by design: only files whose content changed are written, and only
-/// files this app wrote (listed in `Notes/.zettel-export.json`) are ever
+/// files this app wrote (listed in `Notes/.marksource-export.json`) are ever
 /// deleted or overwritten. A file of the user's that happens to have an
 /// export file's name is left alone and reported. Folders the app created
 /// are removed only when empty.
@@ -29,13 +29,18 @@ class MarkdownMirror {
       '${vaultDir.path}${Platform.pathSeparator}'
       '${rel.replaceAll('/', Platform.pathSeparator)}';
 
-  File get manifest => File(_abs('$root/.zettel-export.json'));
+  File get manifest => File(_abs('$root/.marksource-export.json'));
+
+  /// The manifest's name before 1.4. Read when [manifest] is missing, and
+  /// deleted once [manifest] has been written.
+  File get legacyManifest => File(_abs('$root/.zettel-export.json'));
 
   void _loadManifest() {
     if (_loaded) return;
     _loaded = true;
     try {
-      final json = jsonDecode(manifest.readAsStringSync());
+      final source = manifest.existsSync() ? manifest : legacyManifest;
+      final json = jsonDecode(source.readAsStringSync());
       if (json is Map<String, Object?>) {
         _ownedFiles = {...?(json['files'] as List?)?.whereType<String>()};
         _ownedDirs = {...?(json['dirs'] as List?)?.whereType<String>()};
@@ -118,6 +123,11 @@ class MarkdownMirror {
         'dirs': _ownedDirs.toList()..sort(),
       }),
     );
+    try {
+      if (legacyManifest.existsSync()) legacyManifest.deleteSync();
+    } on Object {
+      // Harmless to leave: [manifest] is read first.
+    }
     return skipped;
   }
 }

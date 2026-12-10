@@ -216,7 +216,7 @@ class _AiVaultPageState extends State<AiVaultPage> {
                   key: const Key('ai-search'),
                   controller: _search,
                   onChanged: state.setAiQuery,
-                  style: const TextStyle(fontSize: 13),
+                  style: const TextStyle(fontSize: TextSize.ui),
                   decoration: InputDecoration(
                     hintText: 'Search entries',
                     prefixIcon: Icon(
@@ -323,9 +323,9 @@ class _EntryRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
         color: selected ? Palette.selected : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.medium),
           hoverColor: Palette.hover,
           onTap: onTap,
           child: Padding(
@@ -348,7 +348,7 @@ class _EntryRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Palette.text,
-                          fontSize: 14,
+                          fontSize: TextSize.large,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -372,7 +372,7 @@ class _EntryRow extends StatelessWidget {
                                 'stale',
                                 style: TextStyle(
                                   color: Palette.warning,
-                                  fontSize: 11.5,
+                                  fontSize: TextSize.tiny,
                                 ),
                               ),
                           ],
@@ -413,8 +413,8 @@ class _ProposalRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
       decoration: BoxDecoration(
         color: Palette.paper,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Palette.border),
+        borderRadius: BorderRadius.circular(Radii.medium),
+        border: Border.all(color: Palette.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -523,9 +523,9 @@ class _FolderHeader extends StatelessWidget {
               color: over
                   ? Palette.accent.withValues(alpha: 0.14)
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               child: InkWell(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(Radii.medium),
                 hoverColor: Palette.hover,
                 onTap: onTap,
                 onSecondaryTapUp: (d) =>
@@ -555,7 +555,7 @@ class _FolderHeader extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Palette.text,
-                            fontSize: 13.5,
+                            fontSize: TextSize.ui,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -637,9 +637,9 @@ class _UnfileDrop extends StatelessWidget {
                 Palette.raised,
               )
             : Palette.raised,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         border: Border.all(
-          color: hovering.isNotEmpty ? Palette.accent : Palette.border,
+          color: hovering.isNotEmpty ? Palette.accent : Palette.line,
         ),
       ),
       child: Row(
@@ -671,7 +671,7 @@ class _DragChip extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: Palette.raised,
     elevation: 4,
-    borderRadius: BorderRadius.circular(6),
+    borderRadius: BorderRadius.circular(Radii.medium),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 260),
       child: Padding(
@@ -686,7 +686,7 @@ class _DragChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Palette.text, fontSize: 13),
+                style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
               ),
             ),
           ],

@@ -43,7 +43,7 @@ class Sidebar extends StatelessWidget {
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
         color: Palette.rail,
-        border: Border(right: BorderSide(color: Palette.border)),
+        border: Border(right: BorderSide(color: Palette.line)),
       ),
       // Lay content out at its final width and clip during the animation, so
       // nothing reflows mid-transition.
@@ -201,7 +201,7 @@ class _NavItem extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: selected ? Palette.text : Palette.muted,
-                    fontSize: 13.5,
+                    fontSize: TextSize.ui,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -215,9 +215,9 @@ class _NavItem extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
         color: selected ? Palette.selected : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.medium),
           hoverColor: Palette.hover,
           onTap: onTap,
           child: SizedBox(height: 34, child: content),
@@ -239,13 +239,13 @@ class _CountPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
       decoration: BoxDecoration(
         color: Palette.raised,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.large),
       ),
       child: Text(
         '$count',
         style: TextStyle(
           color: Palette.accent,
-          fontSize: 12,
+          fontSize: TextSize.meta,
           fontWeight: FontWeight.w600,
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/ai_vault.dart';
 import 'package:marksource/core/sample_vault.dart';
+import 'package:marksource/core/capture_drops.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,7 +77,7 @@ void main() {
         ..listWidth = AppState.listWidthMin
         ..graphPaneWidth = AppState.graphPaneWidthMin
         ..searchQuery = 'deriv';
-      await tester.pumpWidget(ZettelApp(state: state));
+      await tester.pumpWidget(MarksourceApp(state: state));
       await tester.pumpAndSettle();
 
       Future<void> check(String what) async {
@@ -146,6 +147,48 @@ void main() {
       state.startPromote(literature.id);
       await check('promoting beside graph');
       state.cancelPromote();
+      // A Claude draft: listed above the Inbox, then open in Promote.
+      final draft = PendingDraft(
+        'drafts/a-draft-with-a-long-file-name.md',
+        NoteDraft(
+          kind: DraftKind.permanent,
+          sourceId: literature.id,
+          title: 'A permanent note drafted by Claude with a long title',
+          body: 'The idea in full sentences, standing on its own.',
+          links: {permanent.id: 'Builds on the definition'},
+        ),
+      );
+      state.noteDrafts = [
+        draft,
+        PendingDraft(
+          'drafts/lit.md',
+          NoteDraft(
+            kind: DraftKind.literature,
+            sourceId: vault.notes
+                .firstWhere((n) => n.type == NoteType.reference)
+                .id,
+            body: 'What the source says, briefly, in plain words.',
+          ),
+        ),
+      ];
+      state.closeNote();
+      state.select(Section.inbox);
+      await check('drafts above the Inbox');
+      expect(find.byKey(const Key('note-drafts')), findsOneWidget);
+      state.select(Section.graph);
+      state.reviewDraft(draft);
+      expect(state.reviewing, draft);
+      await check('reviewing a draft beside graph');
+      expect(find.byKey(const Key('promote-rewrite-label')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('promote-title')))
+            .controller!
+            .text,
+        draft.draft.title,
+      );
+      state.cancelPromote();
+      state.noteDrafts = const [];
       final source = vault.notes.firstWhere(
         (n) => n.type == NoteType.reference,
       );

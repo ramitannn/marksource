@@ -398,5 +398,5 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
 
   @override
   Widget build(BuildContext context) =>
-      ZettelApp(key: ObjectKey(_state), state: _state);
+      MarksourceApp(key: ObjectKey(_state), state: _state);
 }

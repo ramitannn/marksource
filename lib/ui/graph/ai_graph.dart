@@ -138,7 +138,7 @@ class AiGraphPane extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: AiKindLegend(),
         ),
-        Divider(height: 1, color: Palette.border),
+        Divider(height: 1, color: Palette.line),
         Expanded(
           child: AiForceGraph(
             state: state,

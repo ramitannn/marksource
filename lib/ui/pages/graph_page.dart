@@ -71,11 +71,11 @@ class GraphPage extends StatelessWidget {
           showSelectedIcon: false,
           style: SegmentedButton.styleFrom(
             visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: 12.5),
+            textStyle: const TextStyle(fontSize: TextSize.meta),
             selectedBackgroundColor: Palette.selected,
             selectedForegroundColor: Palette.text,
             foregroundColor: Palette.muted,
-            side: BorderSide(color: Palette.border),
+            side: BorderSide(color: Palette.line),
           ),
           segments: const [
             ButtonSegment(value: false, label: Text('Notes')),
@@ -101,7 +101,7 @@ class GraphPage extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
                 child: AiKindLegend(),
               ),
-              Divider(height: 1, color: Palette.border),
+              Divider(height: 1, color: Palette.line),
               Expanded(
                 child: AiForceGraph(
                   paintKey: const Key('global-ai-graph'),
@@ -128,7 +128,7 @@ class GraphPage extends StatelessWidget {
               action: which,
             ),
             filters,
-            Divider(height: 1, color: Palette.border),
+            Divider(height: 1, color: Palette.line),
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,7 +153,7 @@ class GraphPage extends StatelessWidget {
                     VerticalDivider(
                       width: 1,
                       thickness: 1,
-                      color: Palette.border,
+                      color: Palette.line,
                     ),
                     SizedBox(width: 220, child: KeywordColours(state: state)),
                   ],
@@ -207,7 +207,7 @@ class KeywordColours extends StatelessWidget {
             onPick: (c) => vault.setKeywordColor(k, c),
             trigger: (toggle) => InkWell(
               key: Key('keyword-colour-$k'),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: toggle,
               child: Padding(
@@ -226,7 +226,10 @@ class KeywordColours extends StatelessWidget {
                         k,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Palette.text, fontSize: 13),
+                        style: TextStyle(
+                          color: Palette.text,
+                          fontSize: TextSize.ui,
+                        ),
                       ),
                     ),
                     Text('${counts[k]}', style: TextStyles.meta),

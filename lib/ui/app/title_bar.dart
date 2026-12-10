@@ -93,7 +93,7 @@ class _TitleBarState extends State<TitleBar> {
             overflow: TextOverflow.ellipsis,
             style: TextStyles.meta.copyWith(
               color: Palette.muted,
-              fontSize: 12.5,
+              fontSize: TextSize.meta,
             ),
           ),
         ),
@@ -155,7 +155,7 @@ class _TitleBarState extends State<TitleBar> {
       height: TitleBar.height,
       decoration: BoxDecoration(
         color: Palette.rail,
-        border: Border(bottom: BorderSide(color: Palette.border)),
+        border: Border(bottom: BorderSide(color: Palette.line)),
       ),
       child: Stack(
         children: [
@@ -251,7 +251,7 @@ class _Toggle extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         hoverColor: Palette.hover,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(Radii.small),
         child: SizedBox(width: width, height: TitleBar.height, child: glyph),
       ),
     );

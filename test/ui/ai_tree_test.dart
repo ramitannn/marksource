@@ -19,7 +19,7 @@ void main() {
       hook: 'Pulling a matte',
     );
     state.ai.createFolder('VFX');
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
 
     // New subfolder from the folder menu.

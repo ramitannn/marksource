@@ -86,7 +86,7 @@ class _FolderNameDialogState extends State<_FolderNameDialog> {
               _error ?? 'Each folder is also a folder on disk, in Notes.',
               style: _error == null
                   ? TextStyles.meta
-                  : TextStyle(color: Palette.danger, fontSize: 12.5),
+                  : TextStyle(color: Palette.danger, fontSize: TextSize.meta),
             ),
           ],
         ),

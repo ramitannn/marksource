@@ -12,7 +12,7 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1500, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
 }
 
@@ -61,39 +61,44 @@ void main() {
       kind: AiKind.reference,
       title: 'Commands',
       hook: 'Running the app',
-      folder: 'Zettel app/Code',
+      folder: 'Marksource app/Code',
     );
     final b = ai.add(kind: AiKind.rule, title: 'Method', hook: 'The rules');
-    ai.moveToFolder(b.id, 'Zettel app');
+    ai.moveToFolder(b.id, 'Marksource app');
     ai.link(a.id, b.id, 'why the commands exist');
-    expect(ai.folders, ['Zettel app', 'Zettel app/Code']);
-    expect(ai.countIn('Zettel app'), 2);
+    expect(ai.folders, ['Marksource app', 'Marksource app/Code']);
+    expect(ai.countIn('Marksource app'), 2);
 
     var out = buildAiExport(ai);
-    expect(out.files.keys, contains('AI/entries/Zettel app/Code/commands.md'));
     expect(
-      out.files['AI/entries/Zettel app/Code/commands.md'],
+      out.files.keys,
+      contains('AI/entries/Marksource app/Code/commands.md'),
+    );
+    expect(
+      out.files['AI/entries/Marksource app/Code/commands.md'],
       contains(
-        '## Related\n\n- [Method](../../Zettel%20app/method.md): '
+        '## Related\n\n- [Method](../../Marksource%20app/method.md): '
         'why the commands exist',
       ),
     );
     // Spaces in folder names are encoded, or the link would break.
     expect(
       out.files['AI/INDEX.md'],
-      contains('## Zettel app\n- [Method](entries/Zettel%20app/method.md)'),
+      contains(
+        '## Marksource app\n- [Method](entries/Marksource%20app/method.md)',
+      ),
     );
-    expect(out.dirs, contains('AI/entries/Zettel app/Code'));
+    expect(out.dirs, contains('AI/entries/Marksource app/Code'));
 
-    ai.renameFolder('Zettel app', 'Zettel');
-    expect(ai.byId(a.id)!.folder, 'Zettel/Code');
-    ai.deleteFolder('Zettel/Code');
-    expect(ai.byId(a.id)!.folder, 'Zettel');
+    ai.renameFolder('Marksource app', 'Marksource');
+    expect(ai.byId(a.id)!.folder, 'Marksource/Code');
+    ai.deleteFolder('Marksource/Code');
+    expect(ai.byId(a.id)!.folder, 'Marksource');
     expect(() => ai.createFolder('bad:name'), throwsA(isA<AiVaultError>()));
     final back = AiVault.fromJson(jsonDecode(jsonEncode(ai.toJson())));
-    expect(back.folders, ['Zettel']);
+    expect(back.folders, ['Marksource']);
     out = buildAiExport(back);
-    expect(out.files.keys, contains('AI/entries/Zettel/commands.md'));
+    expect(out.files.keys, contains('AI/entries/Marksource/commands.md'));
   });
 
   test('suggestions can name a folder and related titles', () {
@@ -128,11 +133,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ai-move-new')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('folder-name')), 'Zettel app');
+    await tester.enterText(
+      find.byKey(const Key('folder-name')),
+      'Marksource app',
+    );
     await tester.tap(find.byKey(const Key('folder-name-ok')));
     await tester.pumpAndSettle();
-    expect(state.ai.byId(feature.id)!.folder, 'Zettel app');
-    expect(find.byKey(const Key('ai-folder-Zettel app')), findsOneWidget);
+    expect(state.ai.byId(feature.id)!.folder, 'Marksource app');
+    expect(find.byKey(const Key('ai-folder-Marksource app')), findsOneWidget);
 
     // Link from the Related section.
     await _toEnd(tester);

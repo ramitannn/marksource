@@ -13,7 +13,7 @@ Future<AppState> _capture(WidgetTester tester, String text) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final state = AppState(Vault())..captureDraft = text;
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
   return state;
 }

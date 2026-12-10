@@ -47,7 +47,7 @@ class AiMark extends StatelessWidget {
     decoration: BoxDecoration(
       color: Palette.raised,
       borderRadius: BorderRadius.circular(size * 0.28),
-      border: Border.all(color: Palette.border),
+      border: Border.all(color: Palette.line),
     ),
     child: Icon(Icons.auto_awesome, size: size * 0.58, color: Palette.accent),
   );

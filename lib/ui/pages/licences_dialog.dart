@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 /// shown as written, in the code font.
 Future<void> showLicences(BuildContext context) => showDialog<void>(
   context: context,
-  barrierColor: const Color(0x99000000),
+  barrierColor: Palette.scrim,
   builder: (_) => const LicencesWindow(),
 );
 
@@ -71,20 +71,20 @@ class _LicencesWindowState extends State<LicencesWindow> {
           color: Palette.surface,
           elevation: 24,
           shadowColor: Colors.black,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(Radii.large),
           clipBehavior: Clip.antiAlias,
           child: Container(
             width: width,
             height: height,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Palette.border),
+              borderRadius: BorderRadius.circular(Radii.large),
+              border: Border.all(color: Palette.line),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _titleBar(context),
-                Divider(height: 1, color: Palette.border),
+                Divider(height: 1, color: Palette.line),
                 Expanded(
                   child: FutureBuilder(
                     future: _licences,
@@ -122,7 +122,7 @@ class _LicencesWindowState extends State<LicencesWindow> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: Palette.muted,
-              fontSize: 12.5,
+              fontSize: TextSize.meta,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -173,14 +173,16 @@ class _LicencesWindowState extends State<LicencesWindow> {
                             appName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyles.pageTitle.copyWith(fontSize: 16),
+                            style: TextStyles.pageTitle.copyWith(
+                              fontSize: TextSize.lead,
+                            ),
                           ),
                           Text(
                             'Version $appVersion',
                             maxLines: 1,
                             style: TextStyles.body.copyWith(
                               color: Palette.faint,
-                              fontSize: 12,
+                              fontSize: TextSize.meta,
                             ),
                           ),
                         ],
@@ -196,7 +198,7 @@ class _LicencesWindowState extends State<LicencesWindow> {
                   'packages.',
                   style: TextStyles.body.copyWith(
                     color: Palette.muted,
-                    fontSize: 12.5,
+                    fontSize: TextSize.meta,
                   ),
                 ),
               ),
@@ -245,7 +247,7 @@ class _LicencesWindowState extends State<LicencesWindow> {
             ],
           ),
         ),
-        VerticalDivider(width: 1, color: Palette.border),
+        VerticalDivider(width: 1, color: Palette.line),
         Expanded(
           child: selected == null
               ? const SizedBox.shrink()
@@ -297,7 +299,7 @@ class _PackageRowState extends State<_PackageRow> {
               : _hover
               ? Palette.hover
               : null,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.medium),
         ),
         child: Row(
           children: [
@@ -328,7 +330,7 @@ class _PackageRowState extends State<_PackageRow> {
                 '${widget.count}',
                 style: TextStyles.body.copyWith(
                   color: Palette.faint,
-                  fontSize: 12,
+                  fontSize: TextSize.meta,
                 ),
               ),
             ),
@@ -350,7 +352,7 @@ class _LicenceDetail extends StatelessWidget {
     final mono = TextStyle(
       fontFamily: TextStyles.mono,
       fontFamilyFallback: TextStyles.monoFallback,
-      fontSize: 12.5,
+      fontSize: TextSize.meta,
       height: 1.5,
       color: Palette.text,
     );
@@ -374,8 +376,8 @@ class _LicenceDetail extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
                 color: Palette.paper,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Palette.border),
+                borderRadius: BorderRadius.circular(Radii.medium),
+                border: Border.all(color: Palette.line),
               ),
               child: SingleChildScrollView(
                 // Long lines scroll sideways rather than re-flow.

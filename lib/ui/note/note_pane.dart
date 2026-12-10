@@ -39,7 +39,7 @@ class NotePane extends StatelessWidget {
     final smallButton = TextButton.styleFrom(
       foregroundColor: Palette.muted,
       visualDensity: VisualDensity.compact,
-      textStyle: const TextStyle(fontSize: 12.5),
+      textStyle: const TextStyle(fontSize: TextSize.meta),
     );
 
     final meta = Row(
@@ -64,7 +64,6 @@ class NotePane extends StatelessWidget {
         ),
       ],
     );
-    final pill = StadiumBorder(side: BorderSide(color: Palette.border));
     final actions = <Widget>[
       // The main task on a fleeting or literature note: an accent pill.
       if (!busy && AppState.canPromote(note))
@@ -77,7 +76,7 @@ class NotePane extends StatelessWidget {
               backgroundColor: Palette.accent.withValues(alpha: 0.16),
               foregroundColor: Palette.text,
               visualDensity: VisualDensity.compact,
-              textStyle: const TextStyle(fontSize: 13),
+              textStyle: const TextStyle(fontSize: TextSize.ui),
               shape: StadiumBorder(
                 side: BorderSide(color: Palette.accent.withValues(alpha: 0.6)),
               ),
@@ -95,11 +94,12 @@ class NotePane extends StatelessWidget {
               key: const Key('edit-note'),
               onPressed: state.startEdit,
               style: OutlinedButton.styleFrom(
-                foregroundColor: Palette.text,
+                foregroundColor: Palette.muted,
                 visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(fontSize: 13),
-                shape: pill,
-                side: BorderSide(color: Palette.border),
+                textStyle: const TextStyle(fontSize: TextSize.ui),
+                // Quiet: Promote is the one marked action on a note.
+                shape: const StadiumBorder(),
+                side: BorderSide.none,
               ),
               icon: Icon(Icons.edit_outlined, size: 16, color: Palette.muted),
               label: const Text('Edit', maxLines: 1),
@@ -111,11 +111,11 @@ class NotePane extends StatelessWidget {
           showSelectedIcon: false,
           style: SegmentedButton.styleFrom(
             visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: 12),
+            textStyle: const TextStyle(fontSize: TextSize.meta),
             selectedBackgroundColor: Palette.selected,
             selectedForegroundColor: Palette.text,
             foregroundColor: Palette.muted,
-            side: BorderSide(color: Palette.border),
+            side: BorderSide(color: Palette.line),
           ),
           segments: const [
             ButtonSegment(value: 1, label: Text('1 link')),
@@ -212,12 +212,12 @@ class NotePane extends StatelessWidget {
                         c.sourceType,
                         if (c.locator != null) c.locator!,
                       ].join(', '),
-                      style: TextStyles.body.copyWith(fontSize: 14),
+                      style: TextStyles.body.copyWith(fontSize: TextSize.large),
                     ),
                   // Title, keywords, then content.
                   if (c != null) const SizedBox(height: 14),
                   KeywordEditor(state: state, note: note),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 14),
                   if (note.type == NoteType.reference) ...[
                     const SizedBox(height: 16),
                     SourcePdf(state: state, note: note),
@@ -446,7 +446,10 @@ class _LinkItemState extends State<_LinkItem> {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 _error!,
-                style: TextStyle(color: Palette.danger, fontSize: 12.5),
+                style: TextStyle(
+                  color: Palette.danger,
+                  fontSize: TextSize.meta,
+                ),
               ),
             ),
           const SizedBox(height: 4),
@@ -510,9 +513,9 @@ class _LinkItemState extends State<_LinkItem> {
         padding: const EdgeInsets.only(bottom: 4),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.medium),
           child: InkWell(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(Radii.medium),
             hoverColor: Palette.hover,
             onTap: _editing ? null : () => widget.state.open(t.id),
             child: Padding(
@@ -610,10 +613,10 @@ class _LinksToggle extends StatelessWidget {
         Flexible(
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(Radii.medium),
             child: InkWell(
               key: const Key('links-toggle'),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: onTap,
               child: Padding(
@@ -632,7 +635,9 @@ class _LinksToggle extends StatelessWidget {
                         'Links $outgoing  ·  Backlinks $incoming',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyles.groupLabel.copyWith(fontSize: 13),
+                        style: TextStyles.groupLabel.copyWith(
+                          fontSize: TextSize.ui,
+                        ),
                       ),
                     ),
                   ],
@@ -659,7 +664,10 @@ class _SectionTitle extends StatelessWidget {
     padding: const EdgeInsets.only(top: 18, bottom: 10),
     child: Row(
       children: [
-        Text(text, style: TextStyles.groupLabel.copyWith(fontSize: 13)),
+        Text(
+          text,
+          style: TextStyles.groupLabel.copyWith(fontSize: TextSize.ui),
+        ),
         if (count > 0) ...[
           const SizedBox(width: 6),
           Text('$count', style: TextStyles.meta),
@@ -773,7 +781,7 @@ class _StartAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = StadiumBorder(
       side: BorderSide(
-        color: primary ? Palette.accent.withValues(alpha: 0.7) : Palette.border,
+        color: primary ? Palette.accent.withValues(alpha: 0.7) : Palette.line,
       ),
     );
     return Material(
@@ -805,7 +813,7 @@ class _StartAction extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Palette.text,
-                    fontSize: 13.5,
+                    fontSize: TextSize.ui,
                     fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -821,14 +829,14 @@ class _StartAction extends StatelessWidget {
                     color: primary
                         ? Palette.accent.withValues(alpha: 0.18)
                         : Palette.raised,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(Radii.large),
                   ),
                   child: Text(
                     chip!,
                     maxLines: 1,
                     style: TextStyle(
                       color: primary ? Palette.text : Palette.muted,
-                      fontSize: 12,
+                      fontSize: TextSize.meta,
                     ),
                   ),
                 ),
@@ -870,7 +878,7 @@ class SourcePdf extends StatelessWidget {
           label: const Text('Attach PDF'),
           style: OutlinedButton.styleFrom(
             foregroundColor: Palette.text,
-            side: BorderSide(color: Palette.border),
+            side: BorderSide(color: Palette.line),
           ),
         ),
       );
@@ -880,8 +888,8 @@ class SourcePdf extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       decoration: BoxDecoration(
         color: Palette.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Palette.border),
+        borderRadius: BorderRadius.circular(Radii.medium),
+        border: Border.all(color: Palette.line),
       ),
       // Narrow note pane (beside the graph): the buttons go on a line of
       // their own under the file name instead of squeezing it.
@@ -908,7 +916,10 @@ class SourcePdf extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: missing
-                        ? TextStyle(color: Palette.danger, fontSize: 12)
+                        ? TextStyle(
+                            color: Palette.danger,
+                            fontSize: TextSize.meta,
+                          )
                         : TextStyles.meta,
                   ),
                 ],

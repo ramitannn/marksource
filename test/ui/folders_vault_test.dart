@@ -53,7 +53,7 @@ void main() {
       );
       final lit = vault.addLiterature('Own words.', referenceId: ref.id);
       final state = AppState(vault)..select(Section.folders);
-      await tester.pumpWidget(ZettelApp(state: state));
+      await tester.pumpWidget(MarksourceApp(state: state));
       await tester.pumpAndSettle();
       // One section per kind, in pipeline order, each holding its notes.
       for (final id in [n.id, ref.id, lit.id]) {
@@ -141,7 +141,7 @@ void main() {
     final f = vault.capture('Filed thought');
     vault.moveToFolder(f.id, 'Ideas');
     final state = AppState(vault)..select(Section.inbox);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('list-folder-Ideas')), findsOneWidget);
     expect(find.byKey(const Key('list-new-folder')), findsOneWidget);
@@ -156,7 +156,7 @@ void main() {
   });
 
   testWidgets('every save also updates the Markdown copy', (tester) async {
-    final tmp = Directory.systemTemp.createTempSync('zettel_ui_export');
+    final tmp = Directory.systemTemp.createTempSync('marksource_ui_export');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final store = VaultStore(
       Directory('${tmp.path}${Platform.pathSeparator}V'),
@@ -179,7 +179,7 @@ void main() {
   });
 
   testWidgets('changes made by one action share one save', (tester) async {
-    final tmp = Directory.systemTemp.createTempSync('zettel_one_save');
+    final tmp = Directory.systemTemp.createTempSync('marksource_one_save');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final store = _CountingStore(
       Directory('${tmp.path}${Platform.pathSeparator}V'),
@@ -211,7 +211,7 @@ void main() {
     'change vault folder: move to an empty folder, then switch back',
     (tester) async {
       _size(tester);
-      final tmp = Directory.systemTemp.createTempSync('zettel_switch');
+      final tmp = Directory.systemTemp.createTempSync('marksource_switch');
       addTearDown(() => tmp.deleteSync(recursive: true));
       String sub(String name) => '${tmp.path}${Platform.pathSeparator}$name';
 
@@ -229,7 +229,10 @@ void main() {
 
       Future<void> change(String path) async {
         files.nextFolder = path;
-        tester.widget<ZettelApp>(find.byType(ZettelApp)).state.openSettings();
+        tester
+            .widget<MarksourceApp>(find.byType(MarksourceApp))
+            .state
+            .openSettings();
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('settings-cat-files')));
         await tester.pumpAndSettle();
@@ -241,7 +244,7 @@ void main() {
 
       // Empty folder: the vault is copied there and opened.
       await change(sub('Second'));
-      var open = tester.widget<ZettelApp>(find.byType(ZettelApp)).state;
+      var open = tester.widget<MarksourceApp>(find.byType(MarksourceApp)).state;
       expect(open.store!.dir.path, sub('Second'));
       expect(open.vault.notes.single.body, 'Lives in the first vault');
       expect(first.vaultFile.existsSync(), isTrue, reason: 'old copy kept');
@@ -254,7 +257,7 @@ void main() {
 
       // Folder with a vault: switch to it.
       await change(sub('First'));
-      open = tester.widget<ZettelApp>(find.byType(ZettelApp)).state;
+      open = tester.widget<MarksourceApp>(find.byType(MarksourceApp)).state;
       expect(open.store!.dir.path, sub('First'));
       expect(open.vault.notes, hasLength(1));
     },

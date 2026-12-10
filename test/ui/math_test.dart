@@ -69,7 +69,7 @@ void main() {
     addTearDown(tester.view.reset);
     final vault = Vault();
     final state = AppState(vault);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('live-editor')));

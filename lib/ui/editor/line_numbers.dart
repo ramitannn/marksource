@@ -12,7 +12,7 @@ TextStyle get _numberStyle => TextStyle(
   color: Palette.faint,
   fontFamily: TextStyles.mono,
   fontFamilyFallback: TextStyles.monoFallback,
-  fontSize: 12,
+  fontSize: TextSize.meta,
   height: 1,
 );
 

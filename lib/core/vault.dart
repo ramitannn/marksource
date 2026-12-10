@@ -8,6 +8,15 @@ import 'package:marksource/core/note_links.dart';
 
 enum NoteType { fleeting, literature, reference, permanent }
 
+/// "Sonke Ahrens" + "2017" -> "ahrens2017". Last word of the author, letters
+/// only, lower case. Empty if there is no author yet.
+String suggestCitationKey(String author, String year) {
+  final words = author.trim().split(RegExp(r'\s+'));
+  final surname = words.last.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  if (surname.isEmpty) return '';
+  return '$surname${year.trim()}';
+}
+
 /// Bibliographic record carried only by reference notes. No interpretation.
 class Citation {
   final String author;
@@ -31,7 +40,11 @@ class Note {
   final String id;
   final NoteType type;
   final DateTime created;
-  final Citation? citation;
+
+  /// Bibliographic record; reference notes only. Changes only through
+  /// [Vault.editCitation].
+  Citation? get citation => _citation;
+  Citation? _citation;
   final Set<String> _keywords = {};
 
   // Title and body change only through Vault.editNote. Body is Markdown.
@@ -45,7 +58,7 @@ class Note {
     this._title = '',
     this._body = '',
     required this.created,
-    this.citation,
+    this._citation,
   });
 
   String get title => _title;
@@ -493,6 +506,32 @@ class Vault {
     // A link to a note deleted while this one was open for editing.
     note._body = unlinkNotes(body, (id) => !_byId.containsKey(id));
     if (title != null) note._title = title.trim();
+    note._updated = DateTime.now();
+    _changed();
+  }
+
+  /// Corrects a reference note's bibliographic record (author, title,
+  /// year, pages). The citation key stays unique: one source, one
+  /// reference note. The note's title follows the source's title.
+  void editCitation(String id, Citation citation) {
+    final note = _require(id);
+    if (note.type != NoteType.reference) {
+      throw VaultRuleError('Only reference notes have bibliographic details');
+    }
+    if (citation.title.trim().isEmpty) {
+      throw VaultRuleError("A reference needs the source's title");
+    }
+    if (citation.citationKey.trim().isEmpty) {
+      throw VaultRuleError('A reference needs a citation key');
+    }
+    final same = findReference(citation.citationKey);
+    if (same != null && same.id != id) {
+      throw VaultRuleError(
+        'Reference ${citation.citationKey} already exists; one source, one reference note',
+      );
+    }
+    note._citation = citation;
+    note._title = citation.title.trim();
     note._updated = DateTime.now();
     _changed();
   }

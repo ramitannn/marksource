@@ -14,7 +14,7 @@ Future<AppState> _app(WidgetTester tester, Size size) async {
   addTearDown(tester.view.reset);
   final vault = Vault()..capture('A thought to process');
   final state = AppState(vault);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
   return state;
 }

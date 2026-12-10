@@ -28,14 +28,14 @@ class SlipboxHeader extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Palette.raised,
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(Radii.medium),
             ),
             child: Text(
               name.isEmpty ? '?' : name.characters.first.toUpperCase(),
               style: TextStyle(
                 color: Palette.accent,
                 fontWeight: FontWeight.w700,
-                fontSize: 14,
+                fontSize: TextSize.large,
               ),
             ),
           ),
@@ -51,7 +51,7 @@ class SlipboxHeader extends StatelessWidget {
                   style: TextStyle(
                     color: Palette.text,
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: TextSize.large,
                   ),
                 ),
                 Text(
@@ -84,10 +84,10 @@ class SlipboxHeader extends StatelessWidget {
           waitDuration: const Duration(milliseconds: 600),
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(Radii.medium),
             child: InkWell(
               key: const Key('slipbox-switcher'),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: () =>
                   controller.isOpen ? controller.close() : controller.open(),
@@ -107,7 +107,7 @@ class SlipboxHeader extends StatelessWidget {
               onOpen: () => _open(context, path),
               onForget: () => hub.forget(path),
             ),
-          Divider(height: 12, color: Palette.border),
+          Divider(height: 12, color: Palette.line),
           MenuItemButton(
             key: const Key('slipbox-new'),
             leadingIcon: const Icon(Icons.add, size: 18),
@@ -322,7 +322,7 @@ class _NewSlipboxDialogState extends State<_NewSlipboxDialog> {
               Text(
                 _error!,
                 key: const Key('slipbox-error'),
-                style: TextStyle(color: Palette.danger, fontSize: 13),
+                style: TextStyle(color: Palette.danger, fontSize: TextSize.ui),
               ),
             ],
           ],

@@ -402,11 +402,11 @@ class _AiEntryPaneState extends State<AiEntryPane> {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: Palette.surface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(Radii.large),
             border: Border.all(
               color: focused
                   ? Palette.accent.withValues(alpha: 0.7)
-                  : Palette.border,
+                  : Palette.line,
             ),
           ),
           child: Column(
@@ -421,13 +421,13 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   autofocus: _isNew,
                   style: TextStyle(
                     color: Palette.text,
-                    fontSize: 15,
+                    fontSize: TextSize.large,
                     fontWeight: FontWeight.w600,
                   ),
                   decoration: plain.copyWith(hintText: 'Short and specific'),
                 ),
               ),
-              Divider(height: 1, color: Palette.border),
+              Divider(height: 1, color: Palette.line),
               row(
                 'When to use',
                 TextField(
@@ -435,7 +435,10 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                   controller: _hook,
                   focusNode: _hookFocus,
                   maxLength: AiVault.hookMax,
-                  style: TextStyle(color: Palette.text, fontSize: 14),
+                  style: TextStyle(
+                    color: Palette.text,
+                    fontSize: TextSize.large,
+                  ),
                   decoration: plain.copyWith(
                     hintText:
                         'The situation to open it for, e.g. "Working on the '
@@ -463,7 +466,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                     color: hookLength > AiVault.hookMax - 20
                         ? Palette.warning
                         : Palette.faint,
-                    fontSize: 11.5,
+                    fontSize: TextSize.tiny,
                   ),
                 ),
               ),
@@ -522,7 +525,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                     color: long
                         ? tokenColor(cost < 1001 ? 1001 : cost)
                         : Palette.faint,
-                    fontSize: 12,
+                    fontSize: TextSize.meta,
                   ),
                 ),
               );
@@ -630,7 +633,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
       padding: const EdgeInsets.fromLTRB(20, 10, 16, 12),
       decoration: BoxDecoration(
         color: Palette.paper,
-        border: Border(top: BorderSide(color: Palette.border)),
+        border: Border(top: BorderSide(color: Palette.line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -643,7 +646,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
                 _error ?? _saved!,
                 key: Key(_error != null ? 'ai-error' : 'ai-saved'),
                 style: _error != null
-                    ? TextStyle(color: Palette.danger, fontSize: 13)
+                    ? TextStyle(color: Palette.danger, fontSize: TextSize.ui)
                     : TextStyles.body,
               ),
             ),
@@ -718,7 +721,7 @@ class _TagChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = BorderRadius.circular(8);
+    final shape = BorderRadius.circular(Radii.medium);
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -732,8 +735,7 @@ class _TagChips extends StatelessWidget {
               borderRadius: shape,
               border: Border.all(
                 color:
-                    aiTagColor(ai, t)?.withValues(alpha: 0.55) ??
-                    Palette.border,
+                    aiTagColor(ai, t)?.withValues(alpha: 0.55) ?? Palette.line,
               ),
             ),
             child: Material(
@@ -776,7 +778,7 @@ class _TagChips extends StatelessWidget {
                           maxLines: 1,
                           style: TextStyle(
                             color: aiTagColor(ai, t) ?? Palette.muted,
-                            fontSize: 12,
+                            fontSize: TextSize.meta,
                           ),
                         ),
                       ),
@@ -808,7 +810,7 @@ class _TagChips extends StatelessWidget {
             key: const Key('ai-tags'),
             controller: input,
             onSubmitted: onAdd,
-            style: const TextStyle(fontSize: 13),
+            style: const TextStyle(fontSize: TextSize.ui),
             decoration: InputDecoration(
               hintText: 'Add tag',
               prefixIcon: Icon(Icons.tag, size: 16, color: Palette.faint),
@@ -849,8 +851,8 @@ class _AttachmentEditor extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 12),
       decoration: BoxDecoration(
         color: Palette.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Palette.border),
+        borderRadius: BorderRadius.circular(Radii.medium),
+        border: Border.all(color: Palette.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -864,7 +866,7 @@ class _AttachmentEditor extends StatelessWidget {
                   fileName(file.path),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Palette.text, fontSize: 13),
+                  style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
                 ),
               ),
               IconButton(
@@ -885,7 +887,7 @@ class _AttachmentEditor extends StatelessWidget {
             minLines: 2,
             maxLines: 6,
             onChanged: (_) => onChanged(),
-            style: const TextStyle(fontSize: 13),
+            style: const TextStyle(fontSize: TextSize.ui),
             decoration: InputDecoration(
               labelText: file.type == AttachmentType.video
                   ? 'Summary or transcript (Claude cannot watch video)'
@@ -899,7 +901,7 @@ class _AttachmentEditor extends StatelessWidget {
               key: Key('ai-pages-${fileName(file.path)}'),
               controller: file.pages,
               onChanged: (_) => onChanged(),
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(fontSize: TextSize.ui),
               decoration: const InputDecoration(
                 labelText: 'Pages worth opening (optional, e.g. 4-9, 12)',
                 isDense: true,
@@ -955,7 +957,7 @@ class AiEmptyPane extends StatelessWidget {
                   onPressed: state.toggleAiGraph,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Palette.text,
-                    side: BorderSide(color: Palette.border),
+                    side: BorderSide(color: Palette.line),
                   ),
                   icon: const Icon(Icons.hub_outlined, size: 18),
                   label: const Text('Graph'),
@@ -1018,7 +1020,7 @@ class _IndexLine extends StatelessWidget {
               style: TextStyle(
                 fontFamily: TextStyles.mono,
                 fontFamilyFallback: TextStyles.monoFallback,
-                fontSize: 11.5,
+                fontSize: TextSize.tiny,
                 height: 1.4,
                 color: Palette.faint,
               ),
@@ -1029,7 +1031,7 @@ class _IndexLine extends StatelessWidget {
             Text(
               tip,
               key: const Key('ai-hook-advice'),
-              style: TextStyle(color: Palette.warning, fontSize: 12),
+              style: TextStyle(color: Palette.warning, fontSize: TextSize.meta),
             ),
           ],
         ],
@@ -1059,13 +1061,13 @@ class _KindMenu extends StatelessWidget {
             foregroundColor: Palette.text,
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-            shape: StadiumBorder(side: BorderSide(color: Palette.border)),
+            shape: StadiumBorder(side: BorderSide(color: Palette.line)),
           ),
           icon: Icon(aiKindIcon(kind), size: 15, color: c(kind)),
           label: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(kind.label, style: const TextStyle(fontSize: 12.5)),
+              Text(kind.label, style: const TextStyle(fontSize: TextSize.meta)),
               Icon(Icons.arrow_drop_down, size: 18, color: Palette.muted),
             ],
           ),
@@ -1141,7 +1143,7 @@ class _AiFolderMenu extends StatelessWidget {
             foregroundColor: Palette.text,
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-            shape: StadiumBorder(side: BorderSide(color: Palette.border)),
+            shape: StadiumBorder(side: BorderSide(color: Palette.line)),
           ),
           icon: Icon(
             folder == null ? Icons.folder_off_outlined : Icons.folder_outlined,
@@ -1157,7 +1159,7 @@ class _AiFolderMenu extends StatelessWidget {
                   folder == null ? 'No folder' : folder!.split('/').last,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: TextSize.meta),
                 ),
               ),
               Icon(Icons.arrow_drop_down, size: 18, color: Palette.muted),
@@ -1241,7 +1243,7 @@ class _RelatedSection extends StatelessWidget {
       VoidCallback? onRemove,
     }) => InkWell(
       key: Key('$prefix-${t.id}'),
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(Radii.medium),
       hoverColor: Palette.hover,
       onTap: () => state.openAiEntry(t.id),
       child: Padding(
@@ -1258,7 +1260,10 @@ class _RelatedSection extends StatelessWidget {
                     t.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Palette.text, fontSize: 13),
+                    style: TextStyle(
+                      color: Palette.text,
+                      fontSize: TextSize.ui,
+                    ),
                   ),
                   if (reason.isNotEmpty)
                     Text(
@@ -1368,10 +1373,10 @@ class _LinkDialogState extends State<_LinkDialog> {
             for (final c in candidates)
               Material(
                 color: _picked == c.id ? Palette.selected : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(Radii.medium),
                 child: InkWell(
                   key: Key('ai-link-pick-${c.id}'),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(Radii.medium),
                   onTap: () => setState(() => _picked = c.id),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

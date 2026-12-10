@@ -179,11 +179,10 @@ const List<GuideTopic> guideTopics = [
     commands: true,
     text: [
       'Type these in Claude Code once they are installed. Claude changes '
-          'your notes only through files Marksource checks: new fleeting '
-          'notes, links you approved, folders, keywords and colours, and the '
-          'text of fleeting drafts. Literature and permanent notes stay in '
-          'your own words. AI slipbox entries are Claude\'s own notes, so '
-          'it may tidy them once you approve.',
+          'your notes only through files Marksource checks. It adds fleeting '
+          'and reference notes, and drafts literature and permanent notes '
+          'for you to review and save (top of the Inbox). Other changes wait '
+          'for your approval; old versions are kept in Capture/done.',
     ],
   ),
 ];
@@ -336,12 +335,12 @@ class _GuideDialogState extends State<GuideDialog> {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
             child: Material(
               color: Palette.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(Radii.medium),
               child: ListTile(
                 key: const Key('guide-tour'),
                 dense: true,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(Radii.medium),
                 ),
                 iconColor: Palette.accent,
                 textColor: Palette.accent,
@@ -357,7 +356,10 @@ class _GuideDialogState extends State<GuideDialog> {
                   'A tour of where to click',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Palette.muted, fontSize: 12),
+                  style: TextStyle(
+                    color: Palette.muted,
+                    fontSize: TextSize.meta,
+                  ),
                 ),
                 onTap: _tour,
               ),
@@ -379,7 +381,7 @@ class _GuideDialogState extends State<GuideDialog> {
                 dense: true,
                 visualDensity: VisualDensity.compact,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(Radii.medium),
                 ),
                 selected: i == _at,
                 selectedTileColor: Palette.selected,
@@ -412,7 +414,7 @@ class _GuideDialogState extends State<GuideDialog> {
               height: 36,
               decoration: BoxDecoration(
                 color: Palette.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(Radii.large),
               ),
               child: Icon(topic.icon, size: 20, color: Palette.accent),
             ),
@@ -468,7 +470,7 @@ class _GuideDialogState extends State<GuideDialog> {
               value: (_at + 1) / guideTopics.length,
               minHeight: 3,
               color: Palette.accent,
-              backgroundColor: Palette.border,
+              backgroundColor: Palette.line,
             ),
           ),
         ),
@@ -481,7 +483,7 @@ class _GuideDialogState extends State<GuideDialog> {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: Palette.border)),
+        border: Border(top: BorderSide(color: Palette.line)),
       ),
       child: Row(
         children: [
@@ -532,8 +534,8 @@ class _CommandCard extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
     decoration: BoxDecoration(
       color: Palette.surface,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.medium),
+      border: Border.all(color: Palette.line),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -554,8 +556,8 @@ class _CommandCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: Palette.border),
+                borderRadius: BorderRadius.circular(Radii.small),
+                border: Border.all(color: Palette.line),
               ),
               child: Text(h.area, style: TextStyles.meta),
             ),
@@ -574,13 +576,16 @@ class _CommandCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
                   color: Palette.paper,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(Radii.small),
                 ),
                 child: Text(
                   h.example,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontFamily: TextStyles.mono, fontSize: 12.5),
+                  style: TextStyle(
+                    fontFamily: TextStyles.mono,
+                    fontSize: TextSize.meta,
+                  ),
                 ),
               ),
             ),
@@ -610,14 +615,14 @@ class _KeyChip extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
     decoration: BoxDecoration(
       color: Palette.surface,
-      borderRadius: BorderRadius.circular(4),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.small),
+      border: Border.all(color: Palette.line),
     ),
     child: Text(
       label,
       style: TextStyle(
         fontFamily: TextStyles.mono,
-        fontSize: 12.5,
+        fontSize: TextSize.meta,
         color: Palette.text,
       ),
     ),

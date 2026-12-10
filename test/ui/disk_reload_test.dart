@@ -13,7 +13,7 @@ void main() {
   late VaultStore store;
 
   setUp(() {
-    tmp = Directory.systemTemp.createTempSync('zettel_disk_reload');
+    tmp = Directory.systemTemp.createTempSync('marksource_disk_reload');
     store = VaultStore(Directory('${tmp.path}${Platform.pathSeparator}Box'));
   });
   tearDown(() => tmp.deleteSync(recursive: true));
@@ -31,7 +31,7 @@ void main() {
   }
 
   AppState open(WidgetTester tester) =>
-      tester.widget<ZettelApp>(find.byType(ZettelApp)).state;
+      tester.widget<MarksourceApp>(find.byType(MarksourceApp)).state;
 
   /// Another writer (a script, a sync tool) adding a note to vault.json.
   void writeOutside(String body) {

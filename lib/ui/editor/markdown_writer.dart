@@ -162,7 +162,7 @@ class MarkdownWriterState extends State<MarkdownWriter> {
             const SizedBox(height: 8),
             Text(
               _error!,
-              style: TextStyle(color: Palette.danger, fontSize: 13),
+              style: TextStyle(color: Palette.danger, fontSize: TextSize.ui),
             ),
           ],
         ],
@@ -177,11 +177,11 @@ class MarkdownWriterState extends State<MarkdownWriter> {
       showSelectedIcon: false,
       style: SegmentedButton.styleFrom(
         visualDensity: VisualDensity.compact,
-        textStyle: const TextStyle(fontSize: 12.5),
+        textStyle: const TextStyle(fontSize: TextSize.meta),
         selectedBackgroundColor: Palette.selected,
         selectedForegroundColor: Palette.text,
         foregroundColor: Palette.muted,
-        side: BorderSide(color: Palette.border),
+        side: BorderSide(color: Palette.line),
       ),
       segments: [
         ButtonSegment(
@@ -437,7 +437,7 @@ class _WriterMenuState extends State<WriterMenu> {
             writer.currentState?.actions.mathSnippet(insert);
           },
         ),
-        Divider(height: 12, color: Palette.border),
+        Divider(height: 12, color: Palette.line),
         MenuItemButton(
           key: Key('$prefix-source-toggle'),
           leadingIcon: Icon(
@@ -466,7 +466,7 @@ Widget mathSymbolsSubmenu({
   menuStyle: MenuStyle(
     padding: const WidgetStatePropertyAll(EdgeInsets.all(8)),
     backgroundColor: WidgetStatePropertyAll(Palette.raised),
-    side: WidgetStatePropertyAll(BorderSide(color: Palette.border)),
+    side: WidgetStatePropertyAll(BorderSide(color: Palette.line)),
   ),
   menuChildren: [MathSymbolGrid(onPick: onPick)],
   child: const Text('Math symbols'),

@@ -63,7 +63,7 @@ class _PdfReaderState extends State<PdfReader> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: Palette.rail,
-        border: Border(bottom: BorderSide(color: Palette.border)),
+        border: Border(bottom: BorderSide(color: Palette.line)),
       ),
       child: Row(
         children: [
@@ -77,7 +77,7 @@ class _PdfReaderState extends State<PdfReader> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: Palette.text,
-                fontSize: 13.5,
+                fontSize: TextSize.ui,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -142,15 +142,18 @@ class _PdfReaderState extends State<PdfReader> {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: Palette.raised,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Palette.border),
+                          borderRadius: BorderRadius.circular(Radii.medium),
+                          border: Border.all(color: Palette.line),
                           boxShadow: const [
                             BoxShadow(color: Colors.black38, blurRadius: 4),
                           ],
                         ),
                         child: Text(
                           pageNumber == null ? '' : '$pageNumber',
-                          style: TextStyle(color: Palette.text, fontSize: 12),
+                          style: TextStyle(
+                            color: Palette.text,
+                            fontSize: TextSize.meta,
+                          ),
                         ),
                       ),
                 ),

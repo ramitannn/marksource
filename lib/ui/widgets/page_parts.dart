@@ -60,19 +60,22 @@ class PageHeader extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
               decoration: BoxDecoration(
                 color: Palette.accent.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(Radii.large),
               ),
               child: Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: TextSize.meta,
                   fontWeight: FontWeight.w600,
                   color: Palette.accent,
                 ),
               ),
             )
           else
-            Text('$count', style: TextStyles.meta.copyWith(fontSize: 14)),
+            Text(
+              '$count',
+              style: TextStyles.meta.copyWith(fontSize: TextSize.large),
+            ),
         ],
       ],
     );

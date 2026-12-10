@@ -12,11 +12,11 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1500, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
 }
 
-const _longBody = '''# Zettel app
+const _longBody = '''# Marksource app
 
 A Flutter Zettelkasten app.
 
@@ -41,8 +41,8 @@ void main() {
     final ai = AiVault();
     final big = ai.add(
       kind: AiKind.project,
-      title: 'Zettel App',
-      hook: 'Working on the Zettel Flutter app',
+      title: 'Marksource app',
+      hook: 'Working on the Marksource Flutter app',
       body: _longBody,
       tags: ['zettelkasten'],
     );
@@ -83,7 +83,7 @@ void main() {
     final back = AiVault.fromJson(jsonDecode(jsonEncode(ai.toJson())));
     expect(back.tagColor('vfx'), 0x61AFEF);
     expect(AiVault.hookAdvice('zettelkasten_app_flutter'), isNotNull);
-    expect(AiVault.hookAdvice('Working on the Zettel app'), isNull);
+    expect(AiVault.hookAdvice('Working on the Marksource app'), isNull);
   });
 
   testWidgets('editor: tag chips, weak hook hint, split from the bar', (
@@ -92,7 +92,7 @@ void main() {
     final state = AppState(Vault())..select(Section.ai);
     final e = state.ai.add(
       kind: AiKind.knowledge,
-      title: 'Zettel App',
+      title: 'Marksource app',
       hook: 'zettelkasten_app_flutter',
       body: _longBody,
       tags: ['zettelkasten'],

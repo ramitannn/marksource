@@ -11,6 +11,14 @@ import 'dart:typed_data';
 /// far-off cell pushes as one body at its centre of mass, O(n log n)) and a
 /// spring along every edge. Motion is damped and cools each step until
 /// [cold].
+///
+/// Kept stable on purpose (a graph that swung on opening was the bug):
+/// repulsion is softened ([softening]) so two close nodes push hard but
+/// never so stiffly that one step overshoots and the next throws them
+/// back; each spring is shared by its ends in proportion to the other end's
+/// links, as d3-force does, so a note with many links is not yanked by all
+/// of them at once (stiffness summed over 60 links blew a large graph up);
+/// and no node moves more than [maxSpeed] in one step.
 class GraphSim {
   GraphSim({
     required this.x,
@@ -22,12 +30,30 @@ class GraphSim {
   }) : vx = Float64List(x.length),
        vy = Float64List(x.length),
        fx = Float64List(x.length),
-       fy = Float64List(x.length);
+       fy = Float64List(x.length),
+       _shareA = Float64List(edgeA.length),
+       _shareB = Float64List(edgeA.length) {
+    final degree = Int32List(x.length);
+    for (var e = 0; e < edgeA.length; e++) {
+      degree[edgeA[e]]++;
+      degree[edgeB[e]]++;
+    }
+    for (var e = 0; e < edgeA.length; e++) {
+      final da = degree[edgeA[e]], db = degree[edgeB[e]];
+      // Together the two shares make the pair's pull twice one end's, as
+      // before; the end with more links takes the smaller share.
+      _shareA[e] = 2 * db / (da + db);
+      _shareB[e] = 2 * da / (da + db);
+    }
+  }
 
   final Float64List x, y, vx, vy, fx, fy;
 
   /// Edge i joins node [edgeA][i] and node [edgeB][i].
   final Int32List edgeA, edgeB;
+
+  /// How much of edge e's pull moves each end (see the class comment).
+  final Float64List _shareA, _shareB;
 
   /// A node held still (the centre of a local graph); -1 for none.
   final int pinned;
@@ -47,6 +73,16 @@ class GraphSim {
   static const minAlpha = 0.01;
   static const exactLimit = 150;
 
+  /// Added to every squared distance in the repulsion. Caps how stiff the
+  /// push between two close nodes gets (at most repulsion / 25^3 per unit
+  /// moved, well inside what one damped step can follow) while leaving
+  /// nodes at their usual spacing within about 10% of the plain force.
+  static const softening = 625.0;
+
+  /// The furthest a node moves in one step: a safety net, so even a node
+  /// dropped on top of another eases away instead of jumping.
+  static const maxSpeed = 30.0;
+
   /// Cell width over distance below which a cell counts as one body.
   static const theta = 0.9;
 
@@ -60,6 +96,19 @@ class GraphSim {
 
   void reheat([double to = 0.3]) => alpha = math.max(alpha, to);
 
+  /// Steps until the layout is cold or [budget] is spent, so a graph can
+  /// open already settled rather than swirl into place. Returns the steps
+  /// run.
+  int settle(Duration budget) {
+    final watch = Stopwatch()..start();
+    var steps = 0;
+    while (!cold && watch.elapsed < budget) {
+      step();
+      steps++;
+    }
+    return steps;
+  }
+
   /// One step of the simulation.
   void step() {
     final n = length;
@@ -70,8 +119,9 @@ class GraphSim {
     if (n <= exactLimit) {
       for (var i = 0; i < n; i++) {
         for (var j = i + 1; j < n; j++) {
-          final dx = x[i] - x[j], dy = y[i] - y[j];
-          final d2 = math.max(dx * dx + dy * dy, 25.0);
+          var dx = x[i] - x[j], dy = y[i] - y[j];
+          if (dx == 0 && dy == 0) dx = -0.1; // stacked: part them
+          final d2 = dx * dx + dy * dy + softening;
           final f = repulsion / (d2 * math.sqrt(d2));
           fx[i] += dx * f;
           fy[i] += dy * f;
@@ -89,17 +139,27 @@ class GraphSim {
       final dx = x[b] - x[a], dy = y[b] - y[a];
       final d = math.max(math.sqrt(dx * dx + dy * dy), 0.01);
       final k = (d - rest) * spring / d;
-      fx[a] += dx * k;
-      fy[a] += dy * k;
-      fx[b] -= dx * k;
-      fy[b] -= dy * k;
+      final ka = k * _shareA[e], kb = k * _shareB[e];
+      fx[a] += dx * ka;
+      fy[a] += dy * ka;
+      fx[b] -= dx * kb;
+      fy[b] -= dy * kb;
     }
+    const max2 = maxSpeed * maxSpeed;
     for (var i = 0; i < n; i++) {
       if (i == pinned || i == dragging) continue;
-      vx[i] = (vx[i] + fx[i] * alpha) * damping;
-      vy[i] = (vy[i] + fy[i] * alpha) * damping;
-      x[i] += vx[i];
-      y[i] += vy[i];
+      var nx = (vx[i] + fx[i] * alpha) * damping;
+      var ny = (vy[i] + fy[i] * alpha) * damping;
+      final v2 = nx * nx + ny * ny;
+      if (v2 > max2) {
+        final cut = maxSpeed / math.sqrt(v2);
+        nx *= cut;
+        ny *= cut;
+      }
+      vx[i] = nx;
+      vy[i] = ny;
+      x[i] += nx;
+      y[i] += ny;
     }
     alpha *= large ? 0.97 : 0.985;
   }
@@ -138,8 +198,9 @@ class GraphSim {
     if (kids == null) {
       for (final b in q.bodies) {
         if (b == i) continue;
-        final dx = px - x[b], dy = py - y[b];
-        final d2 = math.max(dx * dx + dy * dy, 25.0);
+        var dx = px - x[b], dy = py - y[b];
+        if (dx == 0 && dy == 0) dx = i < b ? -0.1 : 0.1; // stacked
+        final d2 = dx * dx + dy * dy + softening;
         final f = repulsion / (d2 * math.sqrt(d2));
         _fx += dx * f;
         _fy += dy * f;
@@ -149,7 +210,8 @@ class GraphSim {
     final dx = px - q.cx, dy = py - q.cy;
     final d2 = dx * dx + dy * dy;
     if (q.size * q.size < theta * theta * d2) {
-      final f = repulsion * q.mass / (d2 * math.sqrt(d2));
+      final soft = d2 + softening;
+      final f = repulsion * q.mass / (soft * math.sqrt(soft));
       _fx += dx * f;
       _fy += dy * f;
       return;
@@ -253,6 +315,8 @@ class GraphSimWorker {
   bool get busy => _inFlight;
 
   /// A new graph: positions, edges, the pinned node and the temperature.
+  /// The worker first settles it for up to [settle] ([GraphSim.settle]), so
+  /// the first positions back are close to the final layout.
   void start(
     Float64List x,
     Float64List y,
@@ -260,10 +324,21 @@ class GraphSimWorker {
     Int32List edgeB, {
     int pinned = -1,
     double alpha = 1,
+    Duration settle = Duration.zero,
   }) {
     _generation++;
     _inFlight = false;
-    final message = ['start', _generation, x, y, edgeA, edgeB, pinned, alpha];
+    final message = [
+      'start',
+      _generation,
+      x,
+      y,
+      edgeA,
+      edgeB,
+      pinned,
+      alpha,
+      settle.inMicroseconds,
+    ];
     final send = _send;
     if (send == null) {
       _queuedStart = message;
@@ -329,7 +404,7 @@ class GraphSimWorker {
             edgeB: message[5] as Int32List,
             pinned: message[6] as int,
             alpha: message[7] as double,
-          );
+          )..settle(Duration(microseconds: message[8] as int));
         case 'step':
           final s = sim;
           if (s == null || message[1] != generation) return;
