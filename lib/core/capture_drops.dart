@@ -1,5 +1,5 @@
 /// Notes and changes handed to the app as files in a slipbox's `Capture/`
-/// folder, by Claude Code's /marksource commands or anything else. Pure
+/// folder, by Claude Code's /ms skill or anything else. Pure
 /// Dart: parsing and applying go through the [Vault] API, so every method
 /// rule holds. The app reads the folder (platform/store.dart) and moves each
 /// file to `Capture/done/` or `Capture/failed/`; a draft waits in
@@ -111,7 +111,8 @@ A literature note on one reference (reference: its id or citation key):
     reference: ahrens2017
     keywords: [method]
     ---
-    What the source says, briefly, in your own words.
+    What the source says, briefly, in your own words (p. 38). The first
+    line is the note's label in lists.
 
 ## Changing notes
 

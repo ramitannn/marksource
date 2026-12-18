@@ -21,7 +21,13 @@ Future<AppState> _app(WidgetTester tester, Size size) async {
 
 void main() {
   test('every command has help, and only those', () {
-    expect([for (final h in skillHelp) h.name], skillNames);
+    expect(
+      [for (final h in skillHelp) h.name],
+      [
+        skillName,
+        for (final f in skillFiles.skip(1)) '$skillName ${f.split('.').first}',
+      ],
+    );
     for (final h in skillHelp) {
       expect(h.example, startsWith('/${h.name}'));
     }
@@ -114,7 +120,7 @@ void main() {
         );
       }
       // The commands topic shows a card per command.
-      expect(find.byKey(const Key('guide-command-marksource')), findsOne);
+      expect(find.byKey(const Key('guide-command-ms')), findsOne);
       // Arrows step back and forth.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pumpAndSettle();

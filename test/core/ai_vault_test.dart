@@ -149,10 +149,4 @@ void main() {
       isTrue,
     );
   });
-
-  test('the Claude Code skill points at the vault', () {
-    final skill = buildClaudeSkill(r'C:\Users\me\Documents\Marksource\AI');
-    expect(skill, startsWith('---\nname: marksource\ndescription: '));
-    expect(skill, contains('C:/Users/me/Documents/Marksource/AI/INDEX.md'));
-  });
 }

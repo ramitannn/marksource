@@ -118,7 +118,7 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
     _watchAiInbox();
   }
 
-  /// Watches `AI/inbox/`, where /marksource-ai-add writes suggestions, so
+  /// Watches `AI/inbox/`, where /ms remember writes suggestions, so
   /// they appear without opening the AI slipbox page first.
   void _watchAiInbox() {
     _aiWatch?.cancel();
@@ -143,7 +143,7 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
     });
   }
 
-  /// Watches `Capture/`, where /marksource-add drops notes and tidy-ups,
+  /// Watches `Capture/`, where /ms add drops notes and tidy-ups,
   /// and applies what is already waiting. Made (with a README) if missing.
   void _watchCapture() {
     _captureWatch?.cancel();

@@ -423,22 +423,32 @@ void main() {
   });
 
   group('skills', () {
-    test('every skill is named for its command and this slipbox', () {
+    test('the skill routes to every mode and points at this slipbox', () {
       final skills = buildClaudeSkills('C:/Box', 'C:/Box/AI');
-      expect(skills.keys, skillNames);
-      for (final MapEntry(:key, :value) in skills.entries) {
-        expect(value, contains('name: $key\n'));
+      expect(skills.keys, skillFiles);
+      final main = skills['SKILL.md']!;
+      expect(main, startsWith('---\nname: ms\ndescription: '));
+      // Claude may use it unasked; writes still need the user's OK.
+      expect(main, isNot(contains('disable-model-invocation')));
+      expect(main, contains("without the user's\nOK in this chat"));
+      for (final file in skillFiles.skip(1)) {
+        expect(main, contains('[$file]($file)'), reason: file);
+        expect(skills[file], startsWith(skillFileMarker), reason: file);
+        expect(skills[file], isNot(contains('/marksource')), reason: file);
       }
-      expect(skills['marksource-add'], contains('C:/Box/Capture/'));
-      expect(skills['marksource-add'], contains('disable-model-invocation'));
-      expect(skills['marksource-fetch'], contains('C:/Box/Notes/'));
-      expect(skills['marksource-explain'], contains('Read only'));
-      // Notes and AI slipbox are separate commands.
-      expect(skills['marksource-add'], isNot(contains('C:/Box/AI/inbox')));
-      expect(skills['marksource-ai-add'], contains('C:/Box/AI/inbox/'));
-      expect(skills['marksource-connect'], contains('action: link'));
-      expect(skills['marksource-organize'], contains('action: edit'));
-      for (final name in ['marksource-add', 'marksource-organize']) {
+      expect(main, contains('C:/Box/Notes/'));
+      expect(main, contains('C:/Box/AI/INDEX.md'));
+      expect(skills['add.md'], contains('C:/Box/Capture/'));
+      expect(skills['explain.md'], contains('Read only'));
+      // Notes and AI slipbox are separate modes.
+      expect(skills['add.md'], isNot(contains('C:/Box/AI/inbox')));
+      expect(skills['remember.md'], contains('C:/Box/AI/inbox/'));
+      // Entries are written to be read cold, in few tokens.
+      expect(skills['remember.md'], contains('Answer first'));
+      expect(inboxReadme, contains('read cold'));
+      expect(skills['link.md'], contains('action: link'));
+      expect(skills['tidy.md'], contains('action: edit'));
+      for (final name in ['add.md', 'tidy.md']) {
         expect(skills[name], contains('gif (animates), webp, bmp, svg'));
         expect(skills[name], contains('[File: name.ext](files/name.ext)'));
       }
@@ -448,10 +458,13 @@ void main() {
         'action: literature',
         'action: promote',
       ]) {
-        expect(skills['marksource-add'], contains(action));
+        expect(skills['add.md'], contains(action));
       }
-      expect(skills['marksource-add'], contains('drafts, never saved by you'));
-      // Organize edits and deletes, after approval.
+      expect(skills['add.md'], contains('drafts, never saved by you'));
+      // How to title and write each type, with skeletons.
+      expect(skills['add.md'], contains('complete, affirmative claim'));
+      expect(skills['tidy.md'], contains('title rules in add.md'));
+      // Tidy edits and deletes, after approval.
       for (final action in [
         'action: folder',
         'action: delete',
@@ -459,22 +472,13 @@ void main() {
         'remove_tags',
         '.previous.md',
       ]) {
-        expect(skills['marksource-organize'], contains(action));
-      }
-      // Every note skill knows every command.
-      for (final name in skillNames.where((n) => n != skillName)) {
-        expect(skills[name], contains('Marksource commands'), reason: name);
+        expect(skills['tidy.md'], contains(action));
       }
     });
 
-    test('the writing guide reaches add, explain and fetch exactly', () {
+    test('the writing guide reaches add, tidy and explain exactly', () {
       final skills = buildClaudeSkills('C:/Box', 'C:/Box/AI');
-      for (final name in [
-        'marksource-add',
-        'marksource-organize',
-        'marksource-explain',
-        'marksource-fetch',
-      ]) {
+      for (final name in ['add.md', 'tidy.md', 'explain.md']) {
         final text = skills[name]!;
         expect(text, contains('How notes are written in Marksource'));
         expect(text, contains(r'`$x^2$`'), reason: 'dollars kept');
@@ -484,7 +488,8 @@ void main() {
         expect(text, contains('C:/Box/files/'));
         expect(text, isNot(contains('{s}')));
       }
-      expect(skills['marksource-add'], contains('You cannot draw'));
+      expect(skills['add.md'], contains('You cannot draw'));
+      expect(skills['SKILL.md'], contains(r'(\int, \sqrt)'));
     });
 
     test(
@@ -510,11 +515,9 @@ void main() {
     test('install writes them all; one not ours is left alone', () {
       final tmp = Directory.systemTemp.createTempSync('marksource_skills');
       addTearDown(() => tmp.deleteSync(recursive: true));
+      final sep = Platform.pathSeparator;
       final files = {
-        for (final n in skillNames)
-          n: File(
-            '${tmp.path}/$n/SKILL.md'.replaceAll('/', Platform.pathSeparator),
-          ),
+        for (final f in skillFiles) f: File('${tmp.path}${sep}ms$sep$f'),
       };
       final here = buildClaudeSkills('C:/Box', 'C:/Box/AI');
       expect(skillsStatus(files, here), SkillStatus.missing);
@@ -524,14 +527,40 @@ void main() {
       final there = buildClaudeSkills('C:/Other', 'C:/Other/AI');
       expect(skillsStatus(files, there), SkillStatus.stale);
       // A user's own file in one slot is never overwritten.
-      files['marksource-explain']!.writeAsStringSync('mine');
+      files['explain.md']!.writeAsStringSync('mine');
       expect(skillsStatus(files, here), SkillStatus.foreign);
       expect(installClaudeSkills(files, there), contains('left alone'));
-      expect(files['marksource-explain']!.readAsStringSync(), 'mine');
-      expect(
-        files['marksource-fetch']!.readAsStringSync(),
-        contains('C:/Other'),
-      );
+      expect(files['explain.md']!.readAsStringSync(), 'mine');
+      expect(files['add.md']!.readAsStringSync(), contains('C:/Other'));
+    });
+
+    test('old /marksource commands are replaced by /ms', () {
+      final tmp = Directory.systemTemp.createTempSync('marksource_skill_old');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final sep = Platform.pathSeparator;
+      File old(String n) => File('${tmp.path}$sep$n${sep}SKILL.md');
+      final legacy = [for (final n in legacySkillNames) old(n)];
+      for (final n in ['zettel-vault', 'marksource', 'marksource-fetch']) {
+        old(n)
+          ..createSync(recursive: true)
+          ..writeAsStringSync('---\nname: $n\n---\nold');
+      }
+      // Someone else's skill under an old name is left alone.
+      old('marksource-add')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('someone else');
+      final files = {
+        for (final f in skillFiles) f: File('${tmp.path}${sep}ms$sep$f'),
+      };
+      final here = buildClaudeSkills('C:/Box', 'C:/Box/AI');
+      // Only old copies: offered as an update, not a fresh install.
+      expect(skillsStatus(files, here, legacy: legacy), SkillStatus.stale);
+      expect(installClaudeSkills(files, here, legacy: legacy), isNull);
+      expect(skillsStatus(files, here, legacy: legacy), SkillStatus.current);
+      expect(old('marksource').parent.existsSync(), isFalse);
+      expect(old('zettel-vault').parent.existsSync(), isFalse);
+      expect(old('marksource-fetch').parent.existsSync(), isFalse);
+      expect(old('marksource-add').readAsStringSync(), 'someone else');
     });
   });
 }

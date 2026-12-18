@@ -26,7 +26,7 @@ class VaultStore {
   Directory get filesDir => Directory(_join(dir.path, 'files'));
 
   /// `Capture/`: notes and tidy-ups dropped in as Markdown files (Claude
-  /// Code's /marksource-add writes here); see core/capture_drops.dart.
+  /// Code's /ms add writes here); see core/capture_drops.dart.
   Directory get captureDir => Directory(_join(dir.path, 'Capture'));
 
   /// Makes [captureDir] with a README explaining the format, if missing.

@@ -1,6 +1,6 @@
 /// Changes to existing AI slipbox entries, handed to the app as files in
-/// `AI/inbox/` with an `action:` line (by /marksource-connect and
-/// /marksource-organize, after the user approved them in chat). Applied as
+/// `AI/inbox/` with an `action:` line (by /ms link and
+/// /ms tidy, after the user approved them in chat). Applied as
 /// soon as they arrive, like Capture drops; files without an action stay
 /// suggestions for new entries ([AiProposal]). The AI slipbox has no
 /// own-words rule, so an edit may change any entry's text.
