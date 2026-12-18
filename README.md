@@ -56,6 +56,7 @@ fleeting -> literature (cites a reference) -> permanent -> keywords -> reassembl
 
 - Search with Ctrl+K: every word must match, in any order, ignoring case and accents. `#word` searches keywords. Limit a search to a folder from its right-click menu.
 - Keyword browser in Settings with note counts and colours.
+- Drafts: start from a permanent note, add the notes it links to, drag them into order with a bridge line between, and export one Markdown document with its sources to `Writing/`.
 
 ### Slipboxes and storage
 
@@ -83,7 +84,7 @@ Claude never rewrites your literature, reference or permanent notes.
 
 ### Interface
 
-- Twelve colour themes (dark, light and high contrast), custom accent colour, choice of fonts, text width, zoom and reading size.
+- Fourteen colour themes (dark, light and high contrast), custom accent colour, choice of fonts, text width, zoom and reading size.
 - Custom title bar, optional vertical toolbar, and a themed system tray menu with recent notes, favourites and launch at startup.
 - Every shortcut is editable in Settings > Hotkeys.
 - Built-in guide and a guided tour that rings the real buttons.
@@ -141,7 +142,6 @@ Method rules live in `lib/core/vault.dart` in pure Dart, with no Flutter imports
 
 ## Roadmap
 
-- Draft builder: gather notes one or two links away from a starting note, reorder them, export as a draft.
 - Android, with fast capture and inbox processing first.
 - Linux and iOS.
 - Sync across devices (undecided; storage stays an open format).

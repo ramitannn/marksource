@@ -41,9 +41,9 @@ Run from the repo root. Flutter is at `C:\Users\ralph\flutter\bin` (add it to PA
 ## Architecture in brief
 
 - `lib/core/` is pure Dart, never Flutter. `Vault` (`core/vault.dart`) owns notes and links and enforces every method rule, throwing `VaultRuleError`. Screens call `Vault`; they never mutate data.
-- Data model: `Note` (stable timestamp id, `NoteType`, title, body, keywords, optional colour and folder) and `Link` (from, to, reason), stored apart. Backlinks are a lookup, never stored. The reasons `Vault.reasonCites` and `Vault.reasonDerivedFrom` carry meaning.
+- Data model: `Note` (stable timestamp id, `NoteType`, title, body, keywords, optional colour and folder) and `Link` (from, to, reason), stored apart; `Outline` (a draft: permanent notes in order, with bridge lines) points at notes and never changes them. Backlinks are a lookup, never stored. The reasons `Vault.reasonCites` and `Vault.reasonDerivedFrom` carry meaning.
 - `AppState` wraps `Vault.changes` in a `ChangeNotifier`, holds view state as plain values, and saves after every action (atomic, `vault.json.bak`, one save per event-loop turn).
-- A slipbox is a folder: `vault.json` (master), `files/`, `settings.json`, `ai_vault.json`, `Capture/` (drops from Claude), `AI/` (AI slipbox export) and `Notes/` (one-way Markdown copy, written on a background isolate).
+- A slipbox is a folder: `vault.json` (master), `files/`, `settings.json`, `ai_vault.json`, `Capture/` (drops from Claude), `AI/` (AI slipbox export), `Notes/` (one-way Markdown copy, written on a background isolate) and `Writing/` (drafts exported from the Drafts page, never overwritten).
 - `platform/` holds file access; `ui/` is split into `app`, `look`, `editor`, `note`, `graph`, `ai`, `pages`, `widgets`.
 
 Persistence rules:
@@ -69,6 +69,9 @@ Naming: the interface says "slipbox" (code: vault), "reference note" (code: sour
 - Markdown file paths go through `Uri.file`. A figure is its own paragraph (`insertBlock`).
 - Dependencies are pinned to versions at least two weeks old, transitive ones too. Add none without approval.
 - Single-line labels need `maxLines: 1`, or the layout sweep fails.
+- Animation durations go through `motion(context, ms)` (`ui/look/theme.dart`), which is zero when Settings > Display > Animations is off; never a bare `Duration` on an implicit animation.
+- The AI slipbox's icon is the app's own `AiMark` (`ui/look/ai_mark.dart`); in `IconData` slots pass `aiSlipboxIcon` and draw with `sectionGlyph`. Never use the Claude logo (Anthropic's trademark).
+- The interface is minimal by user decision: list rows are one line (preview in a tooltip), no pills, chips or boxes where plain text works. Match it in new screens.
 
 ## Conventions
 

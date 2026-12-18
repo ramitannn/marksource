@@ -157,7 +157,7 @@ Packages already used that support Android: `file_selector`, `pdfrx`, `flutter_m
 2. Capture screen + Inbox. (Done)
 3. Note view with links and backlinks. (Done)
 4. Reference and literature notes, then Promote screen. (Done)
-5. Keyword search, then Draft builder. (Keyword search done; Draft builder not built)
+5. Keyword search, then Draft builder. (Both done; the draft builder is the Drafts page)
 6. JSON persistence, then sync decision. (Persistence done; sync undecided)
 7. Android: storage location, phone layout, touch paths (next major update).
 
