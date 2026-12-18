@@ -4,7 +4,7 @@ Where the work stands, for whoever picks it up next. Last updated 18 December 20
 
 ## State
 
-Version 1.3.0 (`pubspec.yaml`, `lib/version.dart`), not yet shipped. Stays 1.3.0 until the owner says otherwise: do not bump it. Tests (302) pass, `flutter analyze` is clean, the release build succeeds. Everything is committed and pushed; `main` and `release/1.3.0` are identical (`5bf85c4`). PR #1 (into `release/1.3.0`) is merged; no other branches.
+Version 1.3.0 (`pubspec.yaml`, `lib/version.dart`), not yet shipped. Stays 1.3.0 until the owner says otherwise: do not bump it. Tests (302) pass, `flutter analyze` is clean, the release build succeeds. Everything is committed and pushed; `main` and `release/1.3.0` are identical. PR #1 (into `release/1.3.0`) is merged; no other branches.
 
 In 1.3.0, newest first (details in [features/](features/README.md)):
 - **Repo layout**: `lib/ui/` grouped by feature (`capture`, `notes`, `references`, `folders`, `search`, `graph`, `drafts`, `ai_slipbox`, `settings`, plus `shell`, `theme`, `editor`, `shared`). Only `windows/` is kept as a platform folder. README with logo, badges and screenshot (`docs/assets/`, rendered from the demo slipbox with real fonts by a throwaway test).
