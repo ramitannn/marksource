@@ -207,4 +207,25 @@ void main() {
     expect(inFormat('iso'), '2020-03-07 | 2020-03-07');
     Dates.format = Dates.defaultFormat;
   });
+
+  testWidgets('Display: Animations off makes the app reduce motion', (
+    tester,
+  ) async {
+    final state = await _pump(tester);
+    bool reduced() => MediaQuery.disableAnimationsOf(
+      tester.element(find.byKey(const Key('nav-inbox'))),
+    );
+    expect(reduced(), isFalse);
+    state.openSettings();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-cat-display')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('setting-animations')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-animations')));
+    await tester.pumpAndSettle();
+    expect(state.animations, isFalse);
+    expect(state.settingsToJson()['animations'], isFalse);
+    expect(reduced(), isTrue);
+  });
 }

@@ -31,7 +31,7 @@ void main() {
     expect(waitedFor(DateTime(2024, 6, 1), now), '2 yr');
   });
 
-  testWidgets('inbox rows: age, stale flag, second line, count pill', (
+  testWidgets('inbox rows: age, stale flag, preview tooltip, count', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -45,8 +45,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('page-count-pill')), findsOneWidget);
-    // The untitled note's next line shows under its first.
-    expect(find.text('with a second line of detail.'), findsOneWidget);
+    // Rows are one line; the untitled note's next line is its tooltip.
+    expect(find.text('with a second line of detail.'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Tooltip && w.message == 'with a second line of detail.',
+      ),
+      findsOneWidget,
+    );
     // Waiting time instead of a date; amber once it is a week old.
     Text age(Note n) => tester.widget<Text>(
       find.descendant(

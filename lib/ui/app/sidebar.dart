@@ -2,6 +2,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/app/slipbox_switcher.dart';
+import 'package:marksource/ui/look/ai_mark.dart';
 import 'package:marksource/ui/look/format.dart';
 import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +22,7 @@ class Sidebar extends StatelessWidget {
     (Section.literature, Icons.format_quote_outlined, 'Literature'),
     (Section.notes, Icons.sticky_note_2_outlined, 'Permanent'),
     (Section.folders, Icons.folder_outlined, 'Folders'),
-    (Section.ai, Icons.auto_awesome, 'AI slipbox'),
+    (Section.ai, aiSlipboxIcon, 'AI slipbox'),
     (Section.graph, Icons.hub_outlined, 'Graph'),
   ];
 
@@ -269,7 +270,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget glyph = Icon(
+    Widget glyph = sectionGlyph(
       icon ?? Icons.circle,
       size: 18,
       color: selected ? Palette.accent : Palette.muted,

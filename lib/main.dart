@@ -181,6 +181,7 @@ class _MarksourceAppState extends State<MarksourceApp> {
       state.dateFormat,
       state.zoom,
       state.boxFormulas,
+      state.animations,
       jsonEncode(state.hotkeys),
     ].join('|');
     if (look == _look) return false;
@@ -224,15 +225,27 @@ class _MarksourceAppState extends State<MarksourceApp> {
       title: appName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      themeAnimationDuration: widget.state.animations
+          ? kThemeAnimationDuration
+          : Duration.zero,
       navigatorKey: _navigator,
-      builder: (context, child) => _Zoom(
-        zoom: widget.state.zoom,
-        child: AppShortcuts(
-          state: widget.state,
-          navigator: _navigator,
-          child: child!,
-        ),
-      ),
+      builder: (context, child) {
+        final app = _Zoom(
+          zoom: widget.state.zoom,
+          child: AppShortcuts(
+            state: widget.state,
+            navigator: _navigator,
+            child: child!,
+          ),
+        );
+        if (widget.state.animations) return app;
+        // Animations off: widgets that honour the system's reduce-motion
+        // flag (and `motion`) skip their transitions.
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: app,
+        );
+      },
       home: Shell(state: widget.state),
     );
   }

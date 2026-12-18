@@ -10,6 +10,7 @@ import 'package:marksource/ui/app/guide.dart';
 import 'package:marksource/ui/app/tour.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/app/slipbox_switcher.dart';
+import 'package:marksource/ui/look/ai_mark.dart';
 import 'package:marksource/ui/look/brand.dart';
 import 'package:marksource/ui/look/colors.dart';
 import 'package:marksource/ui/look/format.dart';
@@ -24,7 +25,7 @@ enum _Category {
   display('Display', Icons.desktop_windows_outlined),
   keywords('Keywords', Icons.tag),
   files('Slipbox', Icons.folder_outlined),
-  ai('AI slipbox', Icons.auto_awesome),
+  ai('AI slipbox', aiSlipboxIcon),
   hotkeys('Hotkeys', Icons.keyboard_outlined),
   about('About', Icons.info_outline);
 
@@ -1004,6 +1005,18 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       _Item(
         _Category.display,
+        'Animations',
+        'Fades, sliding panes and the graph easing into place. Off makes '
+            'every change instant.',
+        Switch(
+          key: const Key('setting-animations'),
+          value: state.animations,
+          onChanged: state.setAnimations,
+        ),
+        group: 'Interface',
+      ),
+      _Item(
+        _Category.display,
         'Box around formulas',
         'Formulas on their own line and worked solutions sit in a box, so '
             'they look the same in every note.',
@@ -1156,20 +1169,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _Keycap(keys),
           group: 'Fixed (part of how the editors work)',
         ),
-      _Item(_Category.about, appName, '', _AboutHero(state: state), wide: true),
-      _Item(
-        _Category.about,
-        'Guide',
-        'How the method works and how to use the app.',
-        OutlinedButton.icon(
-          key: const Key('about-guide'),
-          onPressed: () => showGuide(context, widget.state),
-          style: _button,
-          icon: const Icon(Icons.help_outline, size: 18),
-          label: const Text('Open guide'),
-        ),
-        group: 'Help',
-      ),
+      // Untitled: the hero names the app itself.
+      _Item(_Category.about, '', '', _AboutHero(state: state), wide: true),
       _Item(
         _Category.about,
         'Version details',
@@ -1183,31 +1184,25 @@ class _SettingsPageState extends State<SettingsPage> {
               const SnackBar(content: Text('Version details copied.')),
             );
           },
-          icon: const Icon(Icons.copy, size: 18),
+          icon: const Icon(Icons.copy, size: 16),
         ),
-        group: 'Help',
       ),
       _Item(
         _Category.about,
         'Your data',
-        'Stays on this computer, in folders you choose: plain JSON '
-            '(slipbox format ${Vault.formatVersion}) plus a Markdown copy of '
-            'every note. No account, no tracking, nothing sent anywhere.',
+        'Stays on this computer as plain JSON and Markdown. No account, no '
+            'tracking.',
         const SizedBox.shrink(),
-        group: 'Help',
       ),
       _Item(
         _Category.about,
         'Open-source licences',
-        '$appName is built with Flutter and open-source packages: Markdown, '
-            'math, PDF reading, file pickers and the window frame.',
-        OutlinedButton(
+        'Built with Flutter and open-source packages.',
+        TextButton(
           key: const Key('about-licences'),
           onPressed: () => showLicences(context),
-          style: _button,
-          child: const Text('View licences'),
+          child: const Text('View', maxLines: 1),
         ),
-        group: 'Help',
       ),
     ];
   }
@@ -1376,7 +1371,7 @@ class _CategoryTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
-              Icon(
+              sectionGlyph(
                 category.icon,
                 size: 17,
                 color: selected ? Palette.accent : Palette.muted,
@@ -1452,6 +1447,12 @@ class _Row extends StatelessWidget {
         ],
       ],
     );
+    if (item.wide && item.title.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: item.control,
+      );
+    }
     if (item.wide) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -1497,84 +1498,46 @@ class _AboutHero extends StatelessWidget {
   final AppState state;
 
   @override
-  Widget build(BuildContext context) {
-    const steps = ['Capture', 'Process', 'Read', 'Promote', 'Link', 'Write'];
-    return Column(
-      key: const Key('about-hero'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Palette.surface,
-                borderRadius: BorderRadius.circular(Radii.large),
-                border: Border.all(color: Palette.line),
-              ),
-              child: BrandMark(size: 38, fill: Palette.surface),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    appName,
-                    style: TextStyles.pageTitle.copyWith(fontSize: 22),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Version $appVersion',
-                    key: const Key('about-version'),
-                    style: TextStyles.meta,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'A slipbox that keeps the method: capture fast, empty the inbox, '
-          'write literature notes in your own words, and promote ideas to '
-          'permanent notes linked with reasons.',
-          style: TextStyles.body.copyWith(
-            color: Palette.text,
-            fontSize: TextSize.ui,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (var i = 0; i < steps.length; i++) ...[
-              if (i > 0) Icon(Icons.east, size: 13, color: Palette.faint),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Palette.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  steps[i],
+  Widget build(BuildContext context) => Column(
+    key: const Key('about-hero'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          BrandMark(size: 36, fill: Palette.surface),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  appName,
                   maxLines: 1,
-                  style: TextStyle(
-                    color: Palette.text,
-                    fontSize: TextSize.meta,
-                  ),
+                  style: TextStyles.pageTitle.copyWith(fontSize: 20),
                 ),
-              ),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
+                Text(
+                  'Version $appVersion',
+                  key: const Key('about-version'),
+                  maxLines: 1,
+                  style: TextStyles.meta,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Text(
+        'A slipbox that keeps the method.',
+        style: TextStyles.body.copyWith(color: Palette.text),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Capture  ·  Process  ·  Read  ·  Promote  ·  Link  ·  Write',
+        style: TextStyles.meta,
+      ),
+    ],
+  );
 }
 
 /// One changeable shortcut: its key (click to record a new one) and, once

@@ -542,6 +542,13 @@ abstract final class TextStyles {
       TextStyle(fontSize: TextSize.meta, color: Palette.faint);
 }
 
+/// [ms] long, or no time at all when animations are off (Settings >
+/// Display > Animations, applied as `MediaQuery.disableAnimations`).
+Duration motion(BuildContext context, int ms) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : Duration(milliseconds: ms);
+
 ThemeData buildTheme() {
   final scheme =
       ColorScheme.fromSeed(

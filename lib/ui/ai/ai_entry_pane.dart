@@ -398,7 +398,7 @@ class _AiEntryPaneState extends State<AiEntryPane> {
         ),
         const SizedBox(height: 8),
         AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
+          duration: motion(context, 120),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: Palette.surface,
@@ -930,7 +930,7 @@ class AiEmptyPane extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AiMark(size: 40),
+            const AiBadge(size: 40),
             const SizedBox(height: 14),
             Text('Knowledge kept for Claude', style: TextStyles.pageTitle),
             const SizedBox(height: 8),

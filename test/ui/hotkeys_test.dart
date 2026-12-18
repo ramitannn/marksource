@@ -107,13 +107,14 @@ void main() {
     expect(state.sharedSettings()['hotkeys'], isEmpty, reason: 'app-wide');
   });
 
-  testWidgets('about: hero with version, licences and guide', (tester) async {
+  testWidgets('about: hero with version and licences', (tester) async {
     await _pump(tester);
     await tester.tap(find.byKey(const Key('settings-cat-about')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('about-hero')), findsOneWidget);
     expect(find.byKey(const Key('about-version')), findsOneWidget);
     expect(find.byKey(const Key('about-licences')), findsOneWidget);
-    expect(find.byKey(const Key('about-guide')), findsOneWidget);
+    // The guide lives under General (and F1), not here as well.
+    expect(find.byKey(const Key('about-guide')), findsNothing);
   });
 }

@@ -2,6 +2,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/ai_vault.dart';
 import 'package:marksource/core/vault.dart' show VaultRuleError;
 import 'package:marksource/ui/ai/ai_look.dart';
+import 'package:marksource/ui/look/ai_mark.dart';
 import 'package:marksource/ui/look/theme.dart';
 import 'package:marksource/ui/widgets/folder_dialogs.dart';
 import 'package:marksource/ui/widgets/page_parts.dart';
@@ -328,60 +329,60 @@ class _EntryRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(Radii.medium),
           hoverColor: Palette.hover,
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(aiKindIcon(entry.kind), size: 16, color: color),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Palette.text,
-                          fontSize: TextSize.large,
-                          fontWeight: FontWeight.w500,
+          // One line, like the note lists: the kind's colour as a dot, the
+          // title, then attachment and stale marks; the when-to-use line is
+          // the tooltip.
+          child: Tooltip(
+            message: entry.hook,
+            waitDuration: const Duration(milliseconds: 600),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        entry.hook,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyles.body,
-                      ),
-                      if (badges.isNotEmpty || stale) ...[
-                        const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (final b in badges)
-                              Icon(b, size: 14, color: Palette.faint),
-                            if (stale)
-                              Text(
-                                'stale',
-                                style: TextStyle(
-                                  color: Palette.warning,
-                                  fontSize: TextSize.tiny,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: Text(
+                      entry.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Palette.text,
+                        fontSize: TextSize.ui,
+                      ),
+                    ),
+                  ),
+                  for (final b in badges)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Icon(b, size: 14, color: Palette.faint),
+                    ),
+                  if (stale)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Text(
+                        'stale',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: Palette.warning,
+                          fontSize: TextSize.tiny,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -421,7 +422,7 @@ class _ProposalRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.auto_awesome, size: 15, color: Palette.accent),
+              AiMark(size: 15, color: Palette.accent),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

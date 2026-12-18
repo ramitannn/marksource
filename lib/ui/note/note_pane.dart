@@ -525,7 +525,7 @@ class _LinkItemState extends State<_LinkItem> {
       alignment: Alignment.topCenter,
       child: AnimatedOpacity(
         opacity: _hover ? 1 : 0,
-        duration: const Duration(milliseconds: 120),
+        duration: motion(context, 120),
         child: IconButton(
           key: Key('link-remove-${link.fromId}-${link.toId}'),
           tooltip: why ?? 'Remove link',
@@ -599,7 +599,7 @@ class _LinkItemState extends State<_LinkItem> {
                         alignment: Alignment.topCenter,
                         child: AnimatedOpacity(
                           opacity: _hover ? 1 : 0,
-                          duration: const Duration(milliseconds: 120),
+                          duration: motion(context, 120),
                           child: IconButton(
                             key: Key('link-edit-${link.fromId}-${link.toId}'),
                             tooltip: 'Edit reason',

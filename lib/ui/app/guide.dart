@@ -4,6 +4,7 @@ import 'package:marksource/platform/claude_skill.dart'
     show SkillHelp, skillHelp;
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/app/tour.dart';
+import 'package:marksource/ui/look/ai_mark.dart';
 import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -159,7 +160,7 @@ const List<GuideTopic> guideTopics = [
   ),
   GuideTopic(
     title: 'AI slipbox',
-    icon: Icons.auto_awesome,
+    icon: aiSlipboxIcon,
     group: _app,
     go: Section.ai,
     goLabel: 'Open the AI slipbox',
@@ -386,7 +387,7 @@ class _GuideDialogState extends State<GuideDialog> {
                 selected: i == _at,
                 selectedTileColor: Palette.selected,
                 selectedColor: Palette.text,
-                leading: Icon(guideTopics[i].icon, size: 18),
+                leading: sectionGlyph(guideTopics[i].icon, size: 18),
                 minLeadingWidth: 20,
                 title: Text(
                   guideTopics[i].title,
@@ -416,7 +417,7 @@ class _GuideDialogState extends State<GuideDialog> {
                 color: Palette.accent.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(Radii.large),
               ),
-              child: Icon(topic.icon, size: 20, color: Palette.accent),
+              child: sectionGlyph(topic.icon, size: 20, color: Palette.accent),
             ),
             const SizedBox(width: 12),
             Expanded(
