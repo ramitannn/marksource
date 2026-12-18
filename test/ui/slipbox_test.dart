@@ -7,7 +7,7 @@ import 'package:marksource/main.dart';
 import 'package:marksource/platform/app_config.dart';
 import 'package:marksource/platform/files.dart';
 import 'package:marksource/platform/store.dart';
-import 'package:marksource/ui/app/vault_root.dart';
+import 'package:marksource/ui/shell/vault_root.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Files implements FileActions {

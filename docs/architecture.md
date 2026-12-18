@@ -28,59 +28,60 @@ lib/
     markdown_worker.dart  background isolate that builds and writes the Markdown copy after each save
     claude_skill.dart  installs the Claude Code skill `/ms` (`skillFiles` in ~/.claude/skills/ms/, only its own) and removes old copies under `legacySkillNames` if it wrote them
     app_config.dart    remembers the chosen vault folder (%APPDATA%\Marksource\config.json)
-  ui/
-    app/               the frame and app-wide pieces
+  ui/                  one folder per feature, plus the shared pieces
+    shell/             the window frame and app-wide pieces
       shell.dart         desktop layout, resize seams, overlays
-      vault_root.dart    holds the open vault; swaps it when the vault folder changes (implements SlipboxHub); owns the tray
+      vault_root.dart    holds the open slipbox; swaps it on a switch (implements SlipboxHub); watches the disk; owns the tray
       title_bar.dart     custom title bar (Windows): title, layout toggles, window buttons
       tray.dart          notification-area icon and menu (Windows); TrayMenuModel is the testable part
       sidebar.dart       navigation, favourites, recent
       slipbox_switcher.dart  sidebar header: switch, add, open or forget slipboxes
       ribbon.dart        the optional vertical toolbar (Settings > Display)
-      quick_capture.dart quick capture popup (Ctrl+N)
       app_shortcuts.dart app-wide shortcuts, installed via MaterialApp.builder
       hotkeys.dart       HotkeyAction (every changeable shortcut, label, group, defaults) and Hotkeys (current keys)
-      guide.dart         the in-app guide (Settings > General > Guide): topics in method order, then the Claude Code commands
-      tour.dart          "Show me around": an overlay that dims the app, rings the real button for each step and explains it
-    look/              how things look, no behaviour
-      theme.dart         AppTheme presets, Palette, Fonts, TextStyles, buildTheme
-      brand.dart         appName ('Marksource') and BrandMark, the logo (slipbox with cards and a tab), drawn in code from theme colours
+    theme/             how things look, no behaviour
+      theme.dart         AppTheme presets, Palette, Radii, TextSize, Fonts, TextStyles, buildTheme
+      brand.dart         appName ('Marksource') and BrandMark, the logo, drawn in code from theme colours
+      ai_mark.dart       AiMark, the AI slipbox's own icon
       colors.dart        note/keyword colour swatches, ColorMenu picker, displayColor
-      color_wheel.dart   Custom colour picker (hue wheel, brightness, hex)
+      color_wheel.dart   custom colour picker (hue wheel, brightness, hex)
       format.dart        note labels (Markdown stripped), type icons/names, dates
     editor/            the Markdown writing stack, shared by every editor
-      markdown_writer.dart  MarkdownWriter: Live/Source text used by the note editor, Promote, the literature dialog and the AI entry pane, all in `quiet` mode (no tabs or toolbar; slash menu and bubble instead, `WriterMenu` as the "...")
+      markdown_writer.dart  MarkdownWriter: Live/Source text for the note editor, Promote, the literature dialog and the AI entry pane (`quiet` mode, `WriterMenu` as the "...")
       live_editor.dart   Live: paragraphs rendered except the one being edited
       table_grid.dart    a Markdown table paragraph edited cell by cell
-      markdown_tools.dart  toolbar, the shared `MarkdownActions`, slash commands and bubble actions
+      markdown_tools.dart  the shared `MarkdownActions`, slash commands and bubble actions
       editor_assist.dart slash menu and selection bubble
       markdown.dart      MarkdownView, the renderer (flutter_markdown_plus), NoteImage
       math.dart          LaTeX syntax and drawing (flutter_math_fork), math symbol picker
       code_block.dart    fenced code rendering: language label, copy button
       line_numbers.dart  line-number gutter for Live and Source
-    note/              one note on screen
+    capture/           capture_page.dart, quick_capture.dart (Ctrl+N), note_drafts.dart (Claude's drafts above the Inbox)
+    notes/             the lists and one note on screen
+      list_page.dart     Inbox, Reference, Literature and Permanent lists
       note_pane.dart     reading view, header, links and backlinks
       note_editor.dart   editing a note
       promote_view.dart  original beside the rewrite, link picker, save rules
       link_picker.dart   pick notes with a reason each (Promote, Add link, NoteLinkDialog)
       keyword_editor.dart  keyword chips and box
       note_dialogs.dart  Add link, literature note, NoteLinkDialog
-      pdf_reader.dart    in-app PDF reader (pdfrx)
-    graph/
-      graph.dart         ForceGraph (generic), NoteGraph, LocalGraph
-      graph_sim.dart     GraphSim layout (pure Dart, Barnes-Hut) and GraphSimWorker isolate
-      ai_graph.dart      AI slipbox entries and tags as a graph
-    ai/
-      ai_entry_pane.dart the AI slipbox entry editor
-      ai_look.dart       AI vault kind colours, icons and mark
-    pages/             one file per section page (capture, list/inbox/sources/notes, folders, graph, search, settings, AI vault, add source dialog, licences dialog, placeholder)
-    widgets/           shared pieces (page_parts.dart: page header, empty message; resize handle; folder dialogs; note_menu.dart: right-click menus for notes and folders, delete confirmation; note_drafts.dart: Claude's drafts above the Inbox)
+      note_menu.dart     right-click menus for notes and folders, delete confirmation
+    references/        add_source_dialog.dart, pdf_reader.dart (in-app PDF reader, pdfrx)
+    folders/           folders_page.dart, folder_dialogs.dart
+    search/            search_page.dart
+    graph/             graph.dart (ForceGraph, NoteGraph, LocalGraph), graph_sim.dart (layout and worker isolate), ai_graph.dart, graph_page.dart
+    drafts/            drafts_page.dart
+    ai_slipbox/        ai_vault_page.dart, ai_entry_pane.dart (entry editor), ai_look.dart (kind colours and icons)
+    settings/          settings_page.dart, licences_dialog.dart, guide.dart (in-app guide), tour.dart ("Show me around")
+    shared/            page_parts.dart (page header, empty message), resize_handle.dart
 test/core/             Vault and AI vault rules (no widgets)
 test/platform/         store, Markdown export and worker, Capture drops and AI changes against a temp folder
 test/ui/               widget tests, including layout_sweep_test.dart
 bin/try_vault.dart     headless smoke run of core/
 bin/stress_vault.dart  large throwaway slipbox for speed checks
 tool/app_icon_test.dart  regenerates the Windows icon (kept out of test/ on purpose)
+tool/ms_cli/           the `ms` command line, its own package (see features/capture-folder-and-cli.md)
+windows/               the only platform folder; others were removed (December 2026) and come back with `flutter create --platforms=<name> .`
 ```
 
 Imports use `package:marksource/...`, not relative paths.
@@ -94,7 +95,7 @@ Two collections are the whole data model:
 
 Folders: `Note.folder` is a "/"-separated path ("Calculus/Limits"); `Vault` keeps the folder list too, so empty folders exist (`createFolder`, `moveToFolder`, `renameFolder` moves subfolders and notes, `deleteFolder` moves notes up a level and never deletes a note). Names follow Windows' rules (`Vault.normaliseFolder`) because each folder is a real directory in the Markdown copy, and names differing only in case are the same folder. Folders are organisation only: no method rule depends on them; links and keywords still carry the structure.
 
-Colours are cosmetic metadata (no rule depends on them), allowed on every note type: `Vault.setNoteColor` for a note, `Vault.setKeywordColor` for a keyword (kept even when no note uses it). `Vault.colorOf` resolves the colour shown: the note's own, else its first coloured keyword, else none (UI grey). Stored as `0xRRGGBB` ints, saved as `"#rrggbb"`; malformed colours are dropped on load instead of refusing the vault. The UI offers nine preset swatches plus a Custom colour wheel (`ui/look/colors.dart`, `ui/look/color_wheel.dart`).
+Colours are cosmetic metadata (no rule depends on them), allowed on every note type: `Vault.setNoteColor` for a note, `Vault.setKeywordColor` for a keyword (kept even when no note uses it). `Vault.colorOf` resolves the colour shown: the note's own, else its first coloured keyword, else none (UI grey). Stored as `0xRRGGBB` ints, saved as `"#rrggbb"`; malformed colours are dropped on load instead of refusing the vault. The UI offers nine preset swatches plus a Custom colour wheel (`ui/theme/colors.dart`, `ui/theme/color_wheel.dart`).
 
 `Vault` is the single "brain": it owns both lists and every action (capture, inbox, addReference, addLiterature, promote, addKeywords, search, backlinks, gather for reassembly). All method rules are enforced in `Vault`, not in widgets. Screens call `Vault`; they never mutate data directly. Keep `Vault` pure Dart (no Flutter imports) so it can be checked with `dart run` and tested without a widget harness.
 
@@ -121,7 +122,7 @@ Core lookups the app must answer: outgoing links, backlinks, notes by keyword, f
 
 ## Naming
 
-Name: the app is called Marksource in the interface (`appName` in `ui/look/brand.dart`; window title, title bar, Settings, About, the AI slipbox header, the Windows file description and product name (`FileDescription`/`ProductName` in `windows/runner/Runner.rc`, which the taskbar menu shows; Windows caches it per exe path in `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache`, so an old name lingers until that entry is deleted) and the exe, `Marksource.exe` via `BINARY_NAME` in `windows/CMakeLists.txt`) (user decision, December 2026). The Dart package is `marksource` (renamed from `zettel_app`, December 2026; the Windows CMake project too). The root widget is `MarksourceApp`. Disk names moved with a migration (meant for 1.4; pubspec is still 1.3.0): config is `%APPDATA%\Marksource\config.json` (`~/.config/marksource` elsewhere), copied once from the old `%APPDATA%\Zettel` copy by `AppConfig.adoptLegacy` (a copy, so older versions still start; `windows/runner/main.cpp` reads the new file, else the old), and the export manifest is `.marksource-export.json`, read from `.zettel-export.json` when missing and that file deleted after the next export. "Zettel" stays only where it must: the file format ids `zettel-vault` and `zettel-ai-vault` (`Vault.formatName`, `AiVault.formatName`, which existing files carry), the legacy paths the migrations read (`Documents/Zettel`, `legacySkillNames`), and the old-name fallbacks above. The Android, iOS and macOS bundle ids (`com.example.zettel_app` / `com.example.zettelApp`) are `flutter create` placeholders still to be set with the platform work. The Claude Code skill is `/ms` (`skillName` in `platform/claude_skill.dart`; user decision, December 2026): one folder with SKILL.md (router and ask mode) and one file per mode (add, remember, link, tidy, explain; texts from `buildClaudeSkills`, help in `skillHelp`, which a test checks covers every mode). Copies the app wrote under old names (`legacySkillNames`: zettel-vault, marksource, the six marksource-* commands) make the status stale (Settings offers Update), and installing removes them, so old and new never sit side by side. Backups go to `Documents/_marksourcebackups` (`VaultStore.backupsFolder`). The logo (`BrandMark`) is a line drawing over a fill colour (shapes are filled so nearer cards hide farther ones); pass `fill` matching what is behind it.
+Name: the app is called Marksource in the interface (`appName` in `ui/theme/brand.dart`; window title, title bar, Settings, About, the AI slipbox header, the Windows file description and product name (`FileDescription`/`ProductName` in `windows/runner/Runner.rc`, which the taskbar menu shows; Windows caches it per exe path in `HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache`, so an old name lingers until that entry is deleted) and the exe, `Marksource.exe` via `BINARY_NAME` in `windows/CMakeLists.txt`) (user decision, December 2026). The Dart package is `marksource` (renamed from `zettel_app`, December 2026; the Windows CMake project too). The root widget is `MarksourceApp`. Disk names moved with a migration (meant for 1.4; pubspec is still 1.3.0): config is `%APPDATA%\Marksource\config.json` (`~/.config/marksource` elsewhere), copied once from the old `%APPDATA%\Zettel` copy by `AppConfig.adoptLegacy` (a copy, so older versions still start; `windows/runner/main.cpp` reads the new file, else the old), and the export manifest is `.marksource-export.json`, read from `.zettel-export.json` when missing and that file deleted after the next export. "Zettel" stays only where it must: the file format ids `zettel-vault` and `zettel-ai-vault` (`Vault.formatName`, `AiVault.formatName`, which existing files carry), the legacy paths the migrations read (`Documents/Zettel`, `legacySkillNames`), and the old-name fallbacks above. The Android, iOS and macOS bundle ids (`com.example.zettel_app` / `com.example.zettelApp`) are `flutter create` placeholders still to be set with the platform work. The Claude Code skill is `/ms` (`skillName` in `platform/claude_skill.dart`; user decision, December 2026): one folder with SKILL.md (router and ask mode) and one file per mode (add, remember, link, tidy, explain; texts from `buildClaudeSkills`, help in `skillHelp`, which a test checks covers every mode). Copies the app wrote under old names (`legacySkillNames`: zettel-vault, marksource, the six marksource-* commands) make the status stale (Settings offers Update), and installing removes them, so old and new never sit side by side. Backups go to `Documents/_marksourcebackups` (`VaultStore.backupsFolder`). The logo (`BrandMark`) is a line drawing over a fill colour (shapes are filled so nearer cards hide farther ones); pass `fill` matching what is behind it.
 
 Wording: the interface says "reference note" (sidebar "Reference", page "Reference notes", "Add reference note"), never "source", for the note type (user decision, November 2026). Code names (`Section.sources`, `add_source_dialog.dart`, `SourcePdf`, `start-source`) are unchanged. "Source" still means the Markdown Source view, and the book or article itself ("What does the source say?"). The interface says "slipbox" for what the code calls a vault (user decision, November 2026): sidebar, Settings > Slipbox, dialogs, errors. Code names (`Vault`, `VaultStore`, `VaultRoot`, `vault.json`) are unchanged. The AI vault is called "AI slipbox" in the interface and in the files Claude reads (INDEX.md header, skill text) (user decision, November 2026); code names (`AiVault`, `ai_vault.json`, `Section.ai`, the `AI/` folder) are unchanged so existing exports keep working; the skill itself is `/ms` (see Name above).
 
@@ -167,4 +168,4 @@ Packages already used that support Android: `file_selector`, `pdfrx`, `flutter_m
 - Flutter 3.50.1 stable, SDK at `C:\Users\ralph\flutter` (on user PATH).
 - Visual Studio Community 2026 with "Desktop development with C++" for Windows builds. Chrome deliberately not installed (ignore that `flutter doctor` warning). The Android SDK is not installed yet; it is needed for the Android work (Android Studio or the command-line tools, then `flutter doctor --android-licenses`).
 - iOS builds require a Mac; not available yet. Linux builds must be done on Linux.
-- The `web/` folder is scaffolding left by `flutter create`; ignore it. `android/` is still the untouched `flutter create` template (package id, label and icon not yet set to Marksource).
+- Only `windows/` is kept. `android/`, `ios/`, `linux/`, `macos/` and `web/` were removed while unused (December 2026); regenerate one with `flutter create --platforms=<name> .` when its work starts, then set its package id, label and icon to Marksource.

@@ -4,9 +4,9 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/sample_vault.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
-import 'package:marksource/ui/look/format.dart';
-import 'package:marksource/ui/look/theme.dart';
-import 'package:marksource/ui/pages/settings_page.dart' show pickTheme;
+import 'package:marksource/ui/theme/format.dart';
+import 'package:marksource/ui/theme/theme.dart';
+import 'package:marksource/ui/settings/settings_page.dart' show pickTheme;
 import 'package:material_ui/material_ui.dart';
 
 Future<AppState> _pump(WidgetTester tester, {Vault? vault}) async {

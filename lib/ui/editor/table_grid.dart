@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:marksource/core/md_table.dart';
 import 'package:marksource/ui/editor/editor_assist.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A Markdown table edited as a grid, in the live editor: one field per
@@ -383,7 +383,7 @@ class TableGridState extends State<TableGrid> {
           style: TextButton.styleFrom(
             foregroundColor: Palette.muted,
             visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: TextSize.meta),
+            textStyle: TextStyles.ui.copyWith(fontSize: TextSize.meta),
           ),
           icon: Icon(icon, size: 16),
           label: Text(label, maxLines: 1, softWrap: false),
@@ -441,7 +441,7 @@ class TableGridState extends State<TableGrid> {
                   style: TextButton.styleFrom(
                     foregroundColor: Palette.danger,
                     visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: TextSize.meta),
+                    textStyle: TextStyles.ui.copyWith(fontSize: TextSize.meta),
                   ),
                   icon: const Icon(Icons.delete_outline, size: 16),
                   label: const Text(

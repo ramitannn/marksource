@@ -24,9 +24,9 @@ Paper (`AppTheme.paperLight`, id `paper`, also the fallback for an unknown id) i
 Notes read in a serif; the interface is sans. The default interface font is Segoe UI Variable, with Segoe UI as a fallback (`Fonts.systemInterface`; Apple's SF may not be bundled).
 
 How it is built:
-- `ui/look/theme.dart` holds the `AppTheme` presets, `Palette`, `Radii` (6, 8, 12), `TextSize`, `Fonts` and `TextStyles`. Style with these tokens, never literals; component defaults live in `buildTheme`.
+- `ui/theme/theme.dart` holds the `AppTheme` presets, `Palette`, `Radii` (6, 8, 12), `TextSize`, `Fonts` and `TextStyles`. Style with these tokens, never literals; component defaults live in `buildTheme`.
 - `Palette` and `TextStyles` are getters on the active theme. Never put them in a `const` expression, a default parameter, or a cached static: the analyser catches the first two, not the last. Anything that caches drawn colours keys on `Palette.version` (graph labels, the Markdown style sheet).
-- `AppState` keeps plain values only (`themeId`, `accent`, `interfaceFont`/`textFont`/`codeFont`, `dateFormat`, `zoom`, `showRibbon`, all app-wide). `MarksourceApp._applyTheme` applies them to `Palette`, `Fonts` and `Dates` (read by `shortDate`/`longDate` in `ui/look/format.dart`), bumps `Palette.version` and marks every element for rebuild, so const widgets pick up the new look.
+- `AppState` keeps plain values only (`themeId`, `accent`, `interfaceFont`/`textFont`/`codeFont`, `dateFormat`, `zoom`, `showRibbon`, all app-wide). `MarksourceApp._applyTheme` applies them to `Palette`, `Fonts` and `Dates` (read by `shortDate`/`longDate` in `ui/theme/format.dart`), bumps `Palette.version` and marks every element for rebuild, so const widgets pick up the new look.
 - Monospace is `TextStyles.mono`, never a literal font name.
 - A theme may carry `fonts` (Terminal: Consolas). `pickTheme` in `settings_page.dart` sets them on picking the theme and resets them on leaving if unchanged meanwhile, so the font menus always show the real fonts.
 - Errors and warnings use `Palette.danger` and `Palette.warning`. The washes (`hover`, `selected`) flip between white and black by brightness. Text on an accent fill uses `Palette.onAccent`.
@@ -59,25 +59,25 @@ How it is built:
 - Animations off sets `MediaQuery.disableAnimations` over the whole app (in `MarksourceApp`'s builder) and `themeAnimationDuration` to zero, so the sidebar slide, graph easing and the fades that use `motion()` are instant. Flutter's own dialog and tooltip fades follow only the Windows setting, since `AnimationController` reads the platform flag, not `MediaQuery`.
 - Show vertical toolbar holds actions only (Quick capture, Add reference, Guide, Settings). Navigation stays in the sidebar, and the sidebar's Settings row hides while the toolbar shows, so nothing appears twice.
 - Translations need the strings extracted and a localisation package, not approved yet.
-- Licences open in `showLicences` (`ui/pages/licences_dialog.dart`): a window like Settings, packages with search on the left, each licence as written in the code font. It replaced Flutter's `showLicensePage`, which ignored the theme and re-flowed hard-wrapped licence text.
+- Licences open in `showLicences` (`ui/settings/licences_dialog.dart`): a window like Settings, packages with search on the left, each licence as written in the code font. It replaced Flutter's `showLicensePage`, which ignored the theme and re-flowed hard-wrapped licence text.
 
 ## Guide and tour
 
 The Guide (F1, or Settings > General) explains the method and the app, topic by topic. The tour ("Show me around") walks through the app itself.
 
 How it is built:
-- Guide: `GuideDialog` in `ui/app/guide.dart`. "Show me around" first, then topics grouped as The method and Using the app (`GuideTopic.group`, short titles so none truncate). Each topic has an icon badge, its group, a progress bar, and a "Go there" button that opens that section (`GuideTopic.go`). `{action}` in the text draws as a key with your current shortcut. The footer says "Next: <topic>"; the arrow keys step. The last topic, Claude commands, shows a card per command from `skillHelp`.
-- Tour: `startTour` in `ui/app/tour.dart`, 15 stops in method order (`tourSteps`). Each names the widget keys to ring (the first on screen wins, for example `quick-capture-bar` or `ribbon-capture`) and the section to show first. The app is dimmed except a ringed cut-out, with a card beside it (right, else left, below, above, kept on screen; centred when the target is off screen) holding the step, Back, Next or Done, and an x. Arrows and Enter step; Esc ends. It takes focus and swallows every key and click, so app shortcuts cannot fire underneath. It refuses to start with unsaved text, and closes Settings. Targets are found by walking the element tree for the key and mapping the rect through the zoom. No package, because the tour packages build on the deprecated Material copy.
+- Guide: `GuideDialog` in `ui/settings/guide.dart`. "Show me around" first, then topics grouped as The method and Using the app (`GuideTopic.group`, short titles so none truncate). Each topic has an icon badge, its group, a progress bar, and a "Go there" button that opens that section (`GuideTopic.go`). `{action}` in the text draws as a key with your current shortcut. The footer says "Next: <topic>"; the arrow keys step. The last topic, Claude commands, shows a card per command from `skillHelp`.
+- Tour: `startTour` in `ui/settings/tour.dart`, 15 stops in method order (`tourSteps`). Each names the widget keys to ring (the first on screen wins, for example `quick-capture-bar` or `ribbon-capture`) and the section to show first. The app is dimmed except a ringed cut-out, with a card beside it (right, else left, below, above, kept on screen; centred when the target is off screen) holding the step, Back, Next or Done, and an x. Arrows and Enter step; Esc ends. It takes focus and swallows every key and click, so app shortcuts cannot fire underneath. It refuses to start with unsaved text, and closes Settings. Targets are found by walking the element tree for the key and mapping the rect through the zoom. No package, because the tour packages build on the deprecated Material copy.
 
 ## Keyboard shortcuts
 
 Every changeable shortcut can be rebound in Settings > Hotkeys: click a key and press the new one. Plain keys need Ctrl or Alt (F1-F12 excepted), Ctrl+A/C/V/X/Y/Z are refused, and a key already in use is moved after a warning. Each action can be undone, and Reset all restores the defaults. Esc, `/`, Tab and the arrows are fixed.
 
 How it is built:
-- Every changeable shortcut is a `HotkeyAction` in `ui/app/hotkeys.dart`. App-wide: quick capture, add reference, search, graph, settings, sidebar, edit, inbox (no default), guide (F1), zoom. Writing: save, save capture, Live/Source, bold, italic. The fixed ones are `fixedHotkeys`.
+- Every changeable shortcut is a `HotkeyAction` in `ui/shell/hotkeys.dart`. App-wide: quick capture, add reference, search, graph, settings, sidebar, edit, inbox (no default), guide (F1), zoom. Writing: save, save capture, Live/Source, bold, italic. The fixed ones are `fixedHotkeys`.
 - Nothing binds a key directly. `CallbackShortcuts` take `Hotkeys.bindings({...})` or `for (final k in Hotkeys.of(action)) k: ...`, and hints use `Hotkeys.label`/`Hotkeys.hint` (the guide's placeholders too), so a changed key shows everywhere.
 - Your keys are `AppState.hotkeys` (app-wide; action name to `Hotkeys.encode`, '' for none), applied by `MarksourceApp` like the theme. Recording is `_RecordHotkeyDialog`.
-- App-wide bindings live in `ui/app/app_shortcuts.dart`, installed through `MaterialApp.builder` above the navigator. Registered on the shell, they died whenever a text field handed focus back to the route scope, which sits above the shell. They are skipped while a dialog or the discard prompt is open.
+- App-wide bindings live in `ui/shell/app_shortcuts.dart`, installed through `MaterialApp.builder` above the navigator. Registered on the shell, they died whenever a text field handed focus back to the route scope, which sits above the shell. They are skipped while a dialog or the discard prompt is open.
 
 ## The title bar
 
@@ -95,7 +95,7 @@ How it is built:
 On Windows: click for Quick capture, double-click to bring the window up, right-click for the menu: Quick capture, Process inbox (with the count), Recent notes and Favourites (up to 10 each), Slipbox (only with more than one), Open, Launch at startup, and Quit (asks first if there is unsaved text).
 
 How it is built:
-- `ui/app/tray.dart`. The menu tree is `TrayMenuModel.items`, pure and tested, with fixed ids (commands 1-5, recent 100+, favourites 200+, slipboxes 300+; `noteFor`, `slipboxFor`). `VaultRoot` keeps it current on every state change and rebuilds it only when `TrayMenuModel.key` changes.
+- `ui/shell/tray.dart`. The menu tree is `TrayMenuModel.items`, pure and tested, with fixed ids (commands 1-5, recent 100+, favourites 200+, slipboxes 300+; `noteFor`, `slipboxFor`). `VaultRoot` keeps it current on every state change and rebuilds it only when `TrayMenuModel.key` changes.
 - Icon and menu are drawn in the app's theme by the Windows runner (`windows/runner/themed_tray.cpp`, `ThemedTray`, created in `FlutterWindow::OnCreate`), driven over the `marksource/tray` method channel (show, setIcon, setMenu, setTheme, hide; calls back clicked, doubleClicked, menu(id)).
 - The menu is a real Win32 popup with every item owner-drawn (theme background, text, muted shortcut, accent tick and hover band, the interface font, its own submenu chevron with the system arrow clipped away), so keyboard use, submenus and outside-click dismissal stay native.
 - A click waits the double-click time, so a double-click does not also open Quick capture. A menu sent while one is open is applied when it closes. The icon is re-added when Explorer restarts (`TaskbarCreated`).

@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
-import 'package:marksource/ui/app/hotkeys.dart';
-import 'package:marksource/ui/app/tray.dart';
+import 'package:marksource/ui/shell/hotkeys.dart';
+import 'package:marksource/ui/shell/tray.dart';
 
 class _Hub implements SlipboxHub {
   _Hub(this.paths, this.current);

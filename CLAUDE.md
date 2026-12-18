@@ -45,7 +45,8 @@ Run from the repo root. Flutter is at `C:\Users\ralph\flutter\bin` (add it to PA
 - Data model: `Note` (stable timestamp id, `NoteType`, title, body, keywords, optional colour and folder) and `Link` (from, to, reason), stored apart; `Outline` (a draft: permanent notes in order, with bridge lines) points at notes and never changes them. Backlinks are a lookup, never stored. The reasons `Vault.reasonCites` and `Vault.reasonDerivedFrom` carry meaning.
 - `AppState` wraps `Vault.changes` in a `ChangeNotifier`, holds view state as plain values, and saves after every action (atomic, `vault.json.bak`, one save per event-loop turn).
 - A slipbox is a folder: `vault.json` (master), `files/`, `settings.json`, `ai_vault.json`, `Capture/` (drops from Claude), `AI/` (AI slipbox export), `Notes/` (one-way Markdown copy, written on a background isolate) and `Writing/` (drafts exported from the Drafts page, never overwritten).
-- `platform/` holds file access; `ui/` is split into `app`, `look`, `editor`, `note`, `graph`, `ai`, `pages`, `widgets`.
+- `platform/` holds file access; `ui/` has one folder per feature (`capture`, `notes`, `references`, `folders`, `search`, `graph`, `drafts`, `ai_slipbox`, `settings`) plus `shell` (window frame), `theme`, `editor` and `shared`.
+- Only `windows/` is a platform folder; the others were removed while unused (regenerate with `flutter create --platforms=<name> .`).
 
 Persistence rules:
 - Bump vault.json `version` on breaking changes and keep loading old versions.
@@ -62,16 +63,17 @@ Naming: the interface says "slipbox" (code: vault), "reference note" (code: sour
 
 - Import widgets from `package:material_ui/material_ui.dart`, never `package:flutter/material.dart`. `flutter_markdown_plus` and `flutter_math_fork` use the old Material copy, so `MarkdownView` themes them itself.
 - `Palette` and `TextStyles` are theme getters: never in `const`, default parameters or cached statics. Cached colours key on `Palette.version`. Monospace is `TextStyles.mono`.
-- Style with the tokens in `ui/look/theme.dart` (`TextSize`, `Radii`, `Palette.line`, `Palette.scrim`), never literals; component defaults live in `buildTheme`.
+- A component's own `textStyle` (button, segment, menu) replaces the text theme and drops the font: start it from `TextStyles.ui` (`.copyWith(...)`), never a bare `TextStyle`.
+- Style with the tokens in `ui/theme/theme.dart` (`TextSize`, `Radii`, `Palette.line`, `Palette.scrim`), never literals; component defaults live in `buildTheme`.
 - Body text never creates a `Link`. `[[...]]` is plain text; `[text](note:id)` is placed only through `NoteLinkDialog`, which makes the reasoned link first.
 - Live editor: the controller holds the whole Markdown. Paragraph fields share one `FocusNode`, and `_activate` must unfocus before moving, or typing goes nowhere. Widget tests do not catch this.
-- Never bind a key directly: use `HotkeyAction`/`Hotkeys`; app-wide bindings live in `ui/app/app_shortcuts.dart`.
+- Never bind a key directly: use `HotkeyAction`/`Hotkeys`; app-wide bindings live in `ui/shell/app_shortcuts.dart`.
 - Native calls (`window_manager`, `nativeapi`, tray) throw in tests, so guard them. Tests never build `PdfViewer`.
 - Markdown file paths go through `Uri.file`. A figure is its own paragraph (`insertBlock`).
 - Dependencies are pinned to versions at least two weeks old, transitive ones too. Add none without approval.
 - Single-line labels need `maxLines: 1`, or the layout sweep fails.
-- Animation durations go through `motion(context, ms)` (`ui/look/theme.dart`), which is zero when Settings > Display > Animations is off; never a bare `Duration` on an implicit animation.
-- The AI slipbox's icon is the app's own `AiMark` (`ui/look/ai_mark.dart`); in `IconData` slots pass `aiSlipboxIcon` and draw with `sectionGlyph`. Never use the Claude logo (Anthropic's trademark).
+- Animation durations go through `motion(context, ms)` (`ui/theme/theme.dart`), which is zero when Settings > Display > Animations is off; never a bare `Duration` on an implicit animation.
+- The AI slipbox's icon is the app's own `AiMark` (`ui/theme/ai_mark.dart`); in `IconData` slots pass `aiSlipboxIcon` and draw with `sectionGlyph`. Never use the Claude logo (Anthropic's trademark).
 - The interface is minimal and macOS-like by user decision: list rows are one line (preview in a tooltip), no pills or chips where plain text works; sidebar rows carry an accent icon; Settings groups are inset cards (`_Card`); soft radii from `Radii`; system font Segoe UI Variable (`Fonts.systemInterface`; Apple's SF may not be bundled). Match it in new screens.
 
 ## Conventions

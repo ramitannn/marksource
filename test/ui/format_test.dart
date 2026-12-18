@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/theme/format.dart';
 
 void main() {
   test('previews show math in a readable short form', () {

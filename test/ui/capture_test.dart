@@ -6,8 +6,8 @@ import 'package:marksource/main.dart';
 import 'package:marksource/platform/files.dart';
 import 'package:marksource/ui/editor/live_editor.dart';
 import 'package:marksource/ui/editor/markdown.dart';
-import 'package:marksource/ui/look/format.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/format.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Files implements FileActions {

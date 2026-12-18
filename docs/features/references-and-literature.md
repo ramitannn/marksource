@@ -18,7 +18,7 @@ Using it:
 
 How it is built:
 - One PDF per reference note (`Vault.attachPdf`/`detachPdf`; reference notes only, `.pdf` only), copied into the slipbox's `files/` folder. A PDF linked in a note body is only a link: a source's own PDF belongs on its reference note.
-- The reader is `ui/note/pdf_reader.dart`, using `pdfrx` 3.2.0 (approved), which already uses `material_ui`, so it needs no theme wrapper. pdfrx 3 replaced `margin` with layout strategies: the reader uses `SequentialPagesLayout(margin: 16, spacing: 16)`, which matches the 2.x look.
+- The reader is `ui/references/pdf_reader.dart`, using `pdfrx` 3.2.0 (approved), which already uses `material_ui`, so it needs no theme wrapper. pdfrx 3 replaced `margin` with layout strategies: the reader uses `SequentialPagesLayout(margin: 16, spacing: 16)`, which matches the 2.x look.
 - Pinned with it (versions at least two weeks old): `pdfrx_engine` 0.10.0, `pdfium_flutter`/`pdfium_dart` 0.4.4, and `jni` 1.1.2 / `jni_flutter` 1.0.4+1, which pdfrx 3 still pulls in through `path_provider_android`.
 - PDFium binaries are downloaded by the package's build hook during the Windows build.
 - Widget tests never build `PdfViewer` (no PDFium in the test VM). The reader shows "PDF not found" for a path that does not exist, which is what tests use.

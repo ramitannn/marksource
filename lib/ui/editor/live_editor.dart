@@ -7,7 +7,7 @@ import 'package:marksource/ui/editor/line_numbers.dart';
 import 'package:marksource/ui/editor/markdown.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
 import 'package:marksource/ui/editor/table_grid.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Splits Markdown into paragraphs (blocks) at blank lines. A line holding

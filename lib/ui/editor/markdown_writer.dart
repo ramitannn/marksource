@@ -1,11 +1,11 @@
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
-import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/shell/hotkeys.dart';
 import 'package:marksource/ui/editor/editor_assist.dart';
 import 'package:marksource/ui/editor/line_numbers.dart';
 import 'package:marksource/ui/editor/live_editor.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Where a note's text is written: Live/Source tabs, the Markdown toolbar,
@@ -177,7 +177,7 @@ class MarkdownWriterState extends State<MarkdownWriter> {
       showSelectedIcon: false,
       style: SegmentedButton.styleFrom(
         visualDensity: VisualDensity.compact,
-        textStyle: const TextStyle(fontSize: TextSize.meta),
+        textStyle: TextStyles.ui.copyWith(fontSize: TextSize.meta),
         selectedBackgroundColor: Palette.selected,
         selectedForegroundColor: Palette.text,
         foregroundColor: Palette.muted,

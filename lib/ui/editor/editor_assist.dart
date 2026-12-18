@@ -7,7 +7,7 @@ import 'package:marksource/core/code_fence.dart';
 import 'package:marksource/core/md_table.dart';
 import 'package:marksource/ui/editor/markdown_tools.dart';
 import 'package:marksource/ui/editor/math.dart' show mathView;
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Wraps a text field with two floating helpers, so the editor needs no

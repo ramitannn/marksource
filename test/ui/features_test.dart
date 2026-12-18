@@ -5,8 +5,8 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
 import 'package:marksource/ui/editor/markdown.dart';
-import 'package:marksource/ui/note/note_editor.dart';
-import 'package:marksource/ui/note/promote_view.dart';
+import 'package:marksource/ui/notes/note_editor.dart';
+import 'package:marksource/ui/notes/promote_view.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _cite = Citation(

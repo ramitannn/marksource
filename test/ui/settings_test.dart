@@ -6,7 +6,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
 import 'package:marksource/platform/store.dart';
-import 'package:marksource/ui/app/guide.dart';
+import 'package:marksource/ui/settings/guide.dart';
 import 'package:marksource/version.dart';
 import 'package:material_ui/material_ui.dart';
 

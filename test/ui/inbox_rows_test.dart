@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
-import 'package:marksource/ui/look/format.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/format.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A vault whose first note was captured [daysAgo] days ago.

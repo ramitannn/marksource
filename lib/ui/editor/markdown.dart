@@ -12,7 +12,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:marksource/core/note_links.dart';
 import 'package:marksource/ui/editor/code_block.dart';
 import 'package:marksource/ui/editor/math.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 TextStyle get _mono => TextStyle(

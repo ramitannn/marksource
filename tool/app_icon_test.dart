@@ -1,4 +1,4 @@
-// Regenerates the Windows icon from the in-app mark (lib/ui/look/brand.dart):
+// Regenerates the Windows icon from the in-app mark (lib/ui/theme/brand.dart):
 //   flutter test tool/app_icon_test.dart
 // Not under test/, so the normal test run leaves the icon alone. Set
 // ICON_PREVIEW to a folder to also get a 512px PNG to look at.
@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:marksource/ui/look/brand.dart';
+import 'package:marksource/ui/theme/brand.dart';
 
 /// An .ico holding PNG images (read by Windows Vista and later).
 Uint8List _ico(Map<int, Uint8List> pngs) {

@@ -4,11 +4,11 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/md_table.dart';
 import 'package:marksource/core/note_links.dart';
 import 'package:marksource/core/vault.dart';
-import 'package:marksource/ui/app/hotkeys.dart';
+import 'package:marksource/ui/shell/hotkeys.dart';
 import 'package:marksource/ui/editor/math.dart';
-import 'package:marksource/ui/look/format.dart';
-import 'package:marksource/ui/look/theme.dart';
-import 'package:marksource/ui/note/note_dialogs.dart';
+import 'package:marksource/ui/theme/format.dart';
+import 'package:marksource/ui/theme/theme.dart';
+import 'package:marksource/ui/notes/note_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Wraps the selection in [left]/[right] (e.g. `**bold**`). With no
@@ -765,7 +765,7 @@ class MarkdownToolbar extends StatelessWidget {
     final attachStyle = TextButton.styleFrom(
       foregroundColor: Palette.muted,
       visualDensity: VisualDensity.compact,
-      textStyle: const TextStyle(fontSize: TextSize.meta),
+      textStyle: TextStyles.ui.copyWith(fontSize: TextSize.meta),
     );
 
     // One row that never wraps (wrapping in a narrow pane split labels

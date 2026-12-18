@@ -7,9 +7,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/ui/graph/graph_sim.dart';
-import 'package:marksource/ui/look/colors.dart';
-import 'package:marksource/ui/look/format.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/colors.dart';
+import 'package:marksource/ui/theme/format.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Graph of the open note and its neighbours within [depth] links.

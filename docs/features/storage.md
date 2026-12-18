@@ -59,7 +59,7 @@ Using it:
 - A remembered folder that has gone missing (an unplugged drive) opens the default with a notice, rather than creating an empty slipbox there.
 
 How it is built:
-- Switching swaps the whole `AppState` through `VaultRoot` (`ui/app/vault_root.dart`, which implements `SlipboxHub`; `AppState.slipboxes`), with no restart. The switcher is `ui/app/slipbox_switcher.dart`.
+- Switching swaps the whole `AppState` through `VaultRoot` (`ui/shell/vault_root.dart`, which implements `SlipboxHub`; `AppState.slipboxes`), with no restart. The switcher is `ui/shell/slipbox_switcher.dart`.
 - The list and the open folder are remembered in `AppConfig` (`slipboxes`, `vaultPath`), in `%APPDATA%\Marksource\config.json` (copied once from `%APPDATA%\Zettel` by `AppConfig.adoptLegacy`). The demo and tests keep the list for the session only.
 - Copying is `VaultStore.copyVault`, which refuses if any slipbox file already exists in the target.
 

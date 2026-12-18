@@ -5,7 +5,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
 import 'package:marksource/ui/editor/markdown.dart';
-import 'package:marksource/ui/look/format.dart';
+import 'package:marksource/ui/theme/format.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> _view(WidgetTester tester, String md, {double width = 400}) async {

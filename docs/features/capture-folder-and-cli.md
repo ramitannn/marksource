@@ -31,7 +31,7 @@ Organise, edit and delete keep the note as it was, links both ways included, as 
 How it is built:
 - `core/capture_drops.dart` (user decision, December 2026), applied through `Vault`, so every rule holds. The README text is `captureReadme`.
 - Watched by `VaultRoot._watchCapture` while the app runs, imported at start by `AppState.importDrops`.
-- Drafts are `NoteDraft`, listed by `AppState.noteDrafts` (`refreshDrafts`; a draft whose note is gone goes to `failed/`) and shown by `NoteDrafts` in `ui/widgets/note_drafts.dart`. Review is `AppState.reviewDraft` (`reviewing`) or the literature dialog with `draft:`; saving is `finishNoteDraft`. Draft links are split out by `splitDraftLinks`.
+- Drafts are `NoteDraft`, listed by `AppState.noteDrafts` (`refreshDrafts`; a draft whose note is gone goes to `failed/`) and shown by `NoteDrafts` in `ui/capture/note_drafts.dart`. Review is `AppState.reviewDraft` (`reviewing`) or the literature dialog with `draft:`; saving is `finishNoteDraft`. Draft links are split out by `splitDraftLinks`.
 - Reference edits go through `Vault.editCitation`, which keeps keys unique and the title in step with the source's.
 - Snapshots are `noteSnapshot`, kept by `VaultStore.finishDrop`'s `previous`.
 
@@ -62,4 +62,4 @@ How it is built:
 - It must never import `package:marksource`, or the hooks come back. So `slipboxDir` copies `AppConfig.vaultPath` and `VaultStore.defaultDir`, and `test/platform/ms_cli_test.dart` checks the two still agree.
 - `add` writes to a temp name, then renames it to `.md`, so the app never reads half a file. It never writes `vault.json`.
 - `find` reads the Markdown copy, so it can lag the app by a save.
-- Windows reports that rename as a `FileSystemMoveEvent` whose `.md` name is only in `destination`. The Capture and AI inbox watchers check both names (`_touchesMd` in `ui/app/vault_root.dart`), so CLI notes show live.
+- Windows reports that rename as a `FileSystemMoveEvent` whose `.md` name is only in `destination`. The Capture and AI inbox watchers check both names (`_touchesMd` in `ui/shell/vault_root.dart`), so CLI notes show live.

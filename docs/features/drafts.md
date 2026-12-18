@@ -20,4 +20,4 @@ The last step of the method: reassembling permanent notes into writing. A draft 
 - User decision, 18 December 2026: an outline that exports, stored in vault.json.
 - A draft is an `Outline` in the vault (`core/vault.dart`): a title and permanent notes in order, each with an optional bridge line. Stored as an optional `outlines` list; the format version is unchanged, but an older build that saves the slipbox would drop drafts.
 - Only permanent notes go in, once each (`Vault.addToOutline` refuses others).
-- The page is `ui/pages/drafts_page.dart`. Export is `AppState.exportOutline` and `VaultStore.exportDraft`. The Markdown is `buildDraftMarkdown` in `core/draft_export.dart`, with the sources from `draftSources`.
+- The page is `ui/drafts/drafts_page.dart`. Export is `AppState.exportOutline` and `VaultStore.exportDraft`. The Markdown is `buildDraftMarkdown` in `core/draft_export.dart`, with the sources from `draftSources`.

@@ -4,7 +4,7 @@ import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
 import 'package:marksource/platform/files.dart';
-import 'package:marksource/ui/note/note_editor.dart';
+import 'package:marksource/ui/notes/note_editor.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Stands in for the native picker and the OS "open file" call.

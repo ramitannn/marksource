@@ -1,5 +1,5 @@
 import 'package:flutter/rendering.dart';
-import 'package:marksource/ui/look/theme.dart';
+import 'package:marksource/ui/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Gutter width for a note of [lines] lines: room for its largest number,

@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
-import 'package:marksource/ui/pages/licences_dialog.dart';
+import 'package:marksource/ui/settings/licences_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _bsd =

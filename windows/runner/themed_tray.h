@@ -17,7 +17,7 @@
 // accent colours and its interface font. Keyboard use, submenus and closing
 // on an outside click stay Windows' own.
 //
-// Driven from Dart over the "marksource/tray" channel (lib/ui/app/tray.dart):
+// Driven from Dart over the "marksource/tray" channel (lib/ui/shell/tray.dart):
 //   show {tooltip, size, rgba}   add the icon (rgba: size*size*4 bytes)
 //   setIcon {size, rgba}         replace the icon (theme change)
 //   setMenu {items}              items: [{id, label, shortcut, enabled,

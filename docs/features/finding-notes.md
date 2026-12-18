@@ -12,7 +12,7 @@ Using it:
 - In the editor, keyword changes apply at once. Cancel only drops title and body edits.
 - `#word` in the text also adds a keyword on save. So a removed keyword whose `#word` is still in the text comes back at the next save.
 
-Built in `ui/note/keyword_editor.dart`; clicking a chip searches `#keyword`.
+Built in `ui/notes/keyword_editor.dart`; clicking a chip searches `#keyword`.
 
 ## Search
 

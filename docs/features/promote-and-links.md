@@ -12,10 +12,10 @@ Using it:
 - Saving creates a new permanent note, linked "derived from" the original. The original leaves the inbox.
 
 How it is built:
-- `ui/note/promote_view.dart` replaces the note pane's body. The rewrite is written like the note editor: borderless Live text, `/` menu and bubble, a "..." beside "Your rewrite" for inserts and Source, `#word` as a keyword of the new note.
+- `ui/notes/promote_view.dart` replaces the note pane's body. The rewrite is written like the note editor: borderless Live text, `/` menu and bubble, a "..." beside "Your rewrite" for inserts and Source, `#word` as a keyword of the new note.
 - The links hint is one line. The picker offers three recent notes until a search is typed (`LinkPicker.idleLimit`; six elsewhere). A faint line parts the header from the page once it scrolls.
 - The pre-fill comes from the source's links plus `noteLinkIds(source.body)`, so a link drafted on Capture still gets its reason here.
-- `LinkPicker` (`ui/note/link_picker.dart`) is shared with Add link and `NoteLinkDialog`, and offers every note type as a target.
+- `LinkPicker` (`ui/notes/link_picker.dart`) is shared with Add link and `NoteLinkDialog`, and offers every note type as a target.
 
 ## The note pane
 
