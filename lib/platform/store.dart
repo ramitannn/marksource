@@ -5,6 +5,7 @@ import 'package:marksource/core/ai_export.dart';
 import 'package:marksource/core/ai_vault.dart';
 import 'package:marksource/core/capture_drops.dart'
     show captureReadme, parseFrontMatter;
+import 'package:marksource/core/draft_export.dart';
 import 'package:marksource/core/markdown_export.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/platform/markdown_mirror.dart';
@@ -105,6 +106,18 @@ class VaultStore {
     for (var n = 2; target.existsSync(); n++) {
       target = File(_join(dir.path, '$stem $n.md'));
     }
+    return target;
+  }
+
+  /// `Writing/`: drafts exported from the Drafts page.
+  Directory get writingDir => Directory(_join(dir.path, writingRoot));
+
+  /// Writes [text] as [name] in [writingDir], never over a file already
+  /// there (the user may have rewritten an earlier export). Returns it.
+  File exportDraft(String name, String text) {
+    writingDir.createSync(recursive: true);
+    final target = _freeName(writingDir, name);
+    target.writeAsStringSync(text);
     return target;
   }
 

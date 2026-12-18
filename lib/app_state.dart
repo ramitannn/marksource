@@ -13,6 +13,7 @@ import 'package:marksource/core/inline_tags.dart';
 import 'package:marksource/core/markdown_export.dart' show MarkdownExport;
 import 'package:marksource/core/note_links.dart';
 import 'package:marksource/core/vault.dart';
+import 'package:marksource/core/draft_export.dart';
 import 'package:marksource/platform/files.dart';
 import 'package:marksource/platform/markdown_worker.dart';
 import 'package:marksource/platform/store.dart';
@@ -941,6 +942,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Drafts (outlines of permanent notes; the reassemble step)
+
+  /// The draft open on the Drafts page; null shows the list of drafts.
+  String? openOutlineId;
+
+  void openOutline(String? id) {
+    openOutlineId = id;
+    notifyListeners();
+  }
+
+  /// Writes the draft to `Writing/` and shows it in the file manager.
+  /// Returns the file's path, or null with no slipbox folder (tests, demo).
+  String? exportOutline(String id) {
+    final o = vault.outlineById(id);
+    final s = store;
+    if (o == null || s == null) return null;
+    final file = s.exportDraft(draftFileName(o), buildDraftMarkdown(vault, o));
+    files.reveal(file.path);
+    return file.path;
+  }
+
   // Selection in note lists
 
   /// Notes picked with Ctrl or Shift in a list, for the right-click menu.
@@ -1388,6 +1410,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Off: no animations anywhere (Settings > Display > Animations). App-wide.
+  bool animations = true;
+
+  void setAnimations(bool on) {
+    animations = on;
+    notifyListeners();
+  }
+
   /// A box around display formulas and worked solutions (`$$`).
   bool boxFormulas = true;
 
@@ -1502,6 +1532,7 @@ class AppState extends ChangeNotifier {
     'showRibbon': showRibbon,
     'lineNumbers': lineNumbers,
     'boxFormulas': boxFormulas,
+    'animations': animations,
     'textWidth': textWidth,
     'dateFormat': dateFormat,
     'hotkeys': hotkeys,
@@ -1572,6 +1603,7 @@ class AppState extends ChangeNotifier {
     showRibbon = flag('showRibbon') ?? showRibbon;
     lineNumbers = flag('lineNumbers') ?? lineNumbers;
     boxFormulas = flag('boxFormulas') ?? boxFormulas;
+    animations = flag('animations') ?? animations;
     if (json['textWidth'] case final String w
         when textWidths.any((t) => t.$1 == w)) {
       textWidth = w;
@@ -1625,6 +1657,7 @@ class AppState extends ChangeNotifier {
     'showRibbon',
     'lineNumbers',
     'boxFormulas',
+    'animations',
     'textWidth',
     'dateFormat',
     'hotkeys',

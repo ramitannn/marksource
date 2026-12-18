@@ -16,10 +16,10 @@ import 'package:marksource/ui/note/pdf_reader.dart';
 import 'package:marksource/ui/pages/add_source_dialog.dart';
 import 'package:marksource/ui/pages/ai_vault_page.dart';
 import 'package:marksource/ui/pages/capture_page.dart';
+import 'package:marksource/ui/pages/drafts_page.dart';
 import 'package:marksource/ui/pages/folders_page.dart';
 import 'package:marksource/ui/pages/graph_page.dart';
 import 'package:marksource/ui/pages/list_page.dart';
-import 'package:marksource/ui/pages/placeholder_page.dart';
 import 'package:marksource/ui/pages/search_page.dart';
 import 'package:marksource/ui/pages/settings_page.dart';
 import 'package:marksource/ui/widgets/note_drafts.dart';
@@ -344,11 +344,7 @@ class Shell extends StatelessWidget {
       Section.graph => GraphPage(state: state),
       // Settings opens as a window over the app, never as a page.
       Section.settings => const SizedBox.shrink(),
-      Section.drafts => const PlaceholderPage(
-        title: 'Drafts',
-        subtitle: 'Pick a starting note, gather what it links to, and arrange it into a draft.',
-        text: 'Not built yet.',
-      ),
+      Section.drafts => DraftsPage(state: state),
       Section.search => SearchPage(state: state),
     };
   }
