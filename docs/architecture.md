@@ -137,9 +137,9 @@ What existing apps get wrong, and therefore what this app is for. Use these to j
 - **Capture-to-synthesis friction.** Apps make clipping effortless but do little to turn material into original thought, and few resurface forgotten notes. The Promote screen addresses the first half; resurfacing old or weakly linked notes is a candidate feature, not yet planned.
 - **Weak mobile experience.** The method relies on deep reading, side-by-side reference and keyboard linking, so mobile companions feel like stripped-down editors. On phones (Android first, then iOS), prioritise fast capture and inbox processing; keep heavy linking work desktop-first without making it impossible on phone.
 
-## Android (next major update)
+## Android (set aside, December 2026)
 
-Android is the next platform (user decision, December 2026), ahead of Linux and iOS. Phone use follows the mobile market gap (Market gaps above): fast capture and inbox processing first, reading second, heavy linking possible but not optimised. The method rules do not relax on a phone; Promote still requires a reasoned link.
+Android was to be the next platform (user decision, December 2026) and is set aside for now; it still comes before Linux and iOS. Phone use follows the mobile market gap (Market gaps above): fast capture and inbox processing first, reading second, heavy linking possible but not optimised. The method rules do not relax on a phone; Promote still requires a reasoned link.
 
 What blocks it in the current code (check each before building):
 

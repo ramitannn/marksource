@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Marksource
 
-Marksource (formerly Zettel) is a Zettelkasten note app in Flutter and Dart. Windows now, Android next, then Linux and iOS; web is out of scope.
+Marksource (formerly Zettel) is a Zettelkasten note app in Flutter and Dart. Windows only for now; Android is set aside (December 2026), then Linux and iOS; web is out of scope.
 
 Read before changing things:
 - [docs/HANDOFF.md](docs/HANDOFF.md): where the work stands and what is next.
@@ -32,7 +32,7 @@ Claude (the `/ms` skill, through `Capture/`) may add fleeting and reference note
 Run from the repo root. Flutter is at `C:\Users\ralph\flutter\bin` (add it to PATH in Git Bash if `flutter` is not found).
 
 - Run: `flutter run -d windows`; demo vault: add `--dart-entrypoint-args=--demo`
-- Build: `flutter build windows` (needs Windows Developer Mode for the native plugins)
+- Build: `flutter build windows` (needs Windows Developer Mode for the native plugins; fails with LNK1104 while Marksource.exe is running, so quit it from the tray first)
 - Test: `flutter test`; one file: `flutter test test/core/vault_test.dart`; by name: `flutter test --plain-name "promote"`. Not `dart test` (no `package:test`).
 - Analyse: `flutter analyze`; format: `dart format lib test bin`
 - CLI (own package, no deps, so no build hooks): `dart tool/ms_cli/bin/ms.dart add|find ...`. Keep it free of `package:marksource` imports, or the hooks come back.
@@ -77,6 +77,9 @@ Naming: the interface says "slipbox" (code: vault), "reference note" (code: sour
 - The interface is minimal and macOS-like by user decision: list rows are one line (preview in a tooltip), no pills or chips where plain text works; sidebar rows carry an accent icon; Settings groups are inset cards (`_Card`); soft radii from `Radii`; system font Segoe UI Variable (`Fonts.systemInterface`; Apple's SF may not be bundled). Match it in new screens.
 
 ## Conventions
+
+- Branches: `main` and `release/1.3.0` (kept identical until 1.3.0 ships). The version stays 1.3.0 until the owner says otherwise; never bump it unasked.
+- README images live in `docs/assets/`; keep the version badge in step with `pubspec.yaml`.
 
 - British English, sentence-case headings, no emojis anywhere.
 - Before adding a package, API or service, present options with a recommendation and wait for approval.
