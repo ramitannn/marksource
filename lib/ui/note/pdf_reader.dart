@@ -126,7 +126,11 @@ class _PdfReaderState extends State<PdfReader> {
             controller: _controller,
             params: PdfViewerParams(
               backgroundColor: Palette.surface,
-              margin: 16,
+              // 2.x's margin: 16 set both the edges and the gap between pages.
+              layoutStrategy: const SequentialPagesLayout(
+                margin: 16,
+                spacing: 16,
+              ),
               onViewerReady: (document, controller) =>
                   setState(() => _pages = document.pages.length),
               onPageChanged: (page) => setState(() => _page = page),
