@@ -1,6 +1,6 @@
 # Marksource: architecture and context
 
-The detail behind CLAUDE.md: where code lives, how the data model and persistence work, naming history, product context and platform plans. CLAUDE.md keeps the rules; feature behaviour is in [features.md](features.md); the current state of work is in [HANDOFF.md](HANDOFF.md).
+The detail behind CLAUDE.md: where code lives, how the data model and persistence work, naming history, product context and platform plans. CLAUDE.md keeps the rules; feature behaviour is in [features/](features/README.md); the current state of work is in [HANDOFF.md](HANDOFF.md).
 
 ## Code layout
 
@@ -113,7 +113,7 @@ Persistence: a slipbox is a folder (default `~/Documents/_marksource/Slipbox`, `
 - `--demo` opens `Documents/_marksource/Demo` and never touches a real slipbox. Sample notes must never be mixed into a real vault.
 - Sync across devices is undecided and must be agreed before storage gets more complex.
 
-Save timings, old-folder migrations, live reload and the export flow are in [features.md](features.md) (Persistence in detail).
+Save timings, old-folder migrations, live reload and the export flow are in [features/storage.md](features/storage.md).
 
 Unsaved drafts: `NoteEditor` and `PromoteView` register a dirty check with `AppState.registerDraft`. `open`, `closeNote`, `startEdit` and `startPromote` go through `_guard`, which parks the action in `pendingDiscard` when there is unsaved text; the shell then shows a Discard / Keep editing prompt. Explicit Cancel and Esc discard without asking.
 
@@ -132,7 +132,7 @@ What existing apps get wrong, and therefore what this app is for. Use these to j
 - **No opinionated workflow.** Obsidian and Logseq are blank canvases; users tweak plugins instead of writing, and nothing stops the inbox becoming a graveyard. This app enforces the method pipeline in CLAUDE.md and keeps the inbox in front of the user.
 - **Poor Folgezettel support.** Luhmann used alphanumeric branching ids (1, 1a, 1a1) to fix trains of thought; modern apps only offer flat wiki-links and tags, so users hack numbering by hand. Not yet in the data model: `Note.id` is timestamp-based and links are flat. Adding branching is an open design decision; raise it before implementing.
 - **Lock-in versus sync friction.** Cloud apps (Notion, Roam, Bear) trap notes in proprietary formats that break links on export; local plain-text apps (Obsidian, The Archive) need paid add-ons or workarounds for mobile sync. Keep storage in an open, documented format with links that survive export, and treat the sync decision accordingly.
-- **Graph views fail at scale.** They become unreadable past a few thousand notes. Retrieval runs on backlinks, keywords and 1-2 hop gathering, never on the graph. A global graph exists at the user's request (November 2026) for seeing clusters and gaps, kept readable with type filters, fleeting notes hidden by default, labels only when zoomed in, and colours by keyword. Do not make the graph a navigation dependency. Layout and painting (Barnes-Hut, a worker isolate above 1,000 nodes) are in [features.md](features.md) (Graph at scale).
+- **Graph views fail at scale.** They become unreadable past a few thousand notes. Retrieval runs on backlinks, keywords and 1-2 hop gathering, never on the graph. A global graph exists at the user's request (November 2026) for seeing clusters and gaps, kept readable with type filters, fleeting notes hidden by default, labels only when zoomed in, and colours by keyword. Do not make the graph a navigation dependency. Layout and painting (Barnes-Hut, a worker isolate above 1,000 nodes) are in [features/finding-notes.md](features/finding-notes.md) (The graph at scale).
 - **Capture-to-synthesis friction.** Apps make clipping effortless but do little to turn material into original thought, and few resurface forgotten notes. The Promote screen addresses the first half; resurfacing old or weakly linked notes is a candidate feature, not yet planned.
 - **Weak mobile experience.** The method relies on deep reading, side-by-side reference and keyboard linking, so mobile companions feel like stripped-down editors. On phones (Android first, then iOS), prioritise fast capture and inbox processing; keep heavy linking work desktop-first without making it impossible on phone.
 

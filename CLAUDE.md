@@ -8,7 +8,7 @@ Marksource (formerly Zettel) is a Zettelkasten note app in Flutter and Dart. Win
 
 Read before changing things:
 - [docs/HANDOFF.md](docs/HANDOFF.md): where the work stands and what is next.
-- [docs/features.md](docs/features.md): what each feature does and how it is built. Read the section before changing a feature.
+- [docs/features/](docs/features/README.md): what each feature does and how it is built, one file per area. Read the area's file before changing a feature.
 - [docs/architecture.md](docs/architecture.md): code layout, data model, persistence detail, naming history, market gaps, Android blockers, environment.
 
 ## The method (non-negotiable)
@@ -35,6 +35,7 @@ Run from the repo root. Flutter is at `C:\Users\ralph\flutter\bin` (add it to PA
 - Build: `flutter build windows` (needs Windows Developer Mode for the native plugins)
 - Test: `flutter test`; one file: `flutter test test/core/vault_test.dart`; by name: `flutter test --plain-name "promote"`. Not `dart test` (no `package:test`).
 - Analyse: `flutter analyze`; format: `dart format lib test bin`
+- CLI (own package, no deps, so no build hooks): `dart tool/ms_cli/bin/ms.dart add|find ...`. Keep it free of `package:marksource` imports, or the hooks come back.
 - Headless core check: `dart run bin/try_vault.dart`; large slipbox for speed: `dart run bin/stress_vault.dart [notes]`
 - Windows icon from the in-app mark: `flutter test tool/app_icon_test.dart` (kept out of `test/` so it never runs by accident)
 
@@ -71,12 +72,12 @@ Naming: the interface says "slipbox" (code: vault), "reference note" (code: sour
 - Single-line labels need `maxLines: 1`, or the layout sweep fails.
 - Animation durations go through `motion(context, ms)` (`ui/look/theme.dart`), which is zero when Settings > Display > Animations is off; never a bare `Duration` on an implicit animation.
 - The AI slipbox's icon is the app's own `AiMark` (`ui/look/ai_mark.dart`); in `IconData` slots pass `aiSlipboxIcon` and draw with `sectionGlyph`. Never use the Claude logo (Anthropic's trademark).
-- The interface is minimal by user decision: list rows are one line (preview in a tooltip), no pills, chips or boxes where plain text works. Match it in new screens.
+- The interface is minimal and macOS-like by user decision: list rows are one line (preview in a tooltip), no pills or chips where plain text works; sidebar rows carry an accent icon; Settings groups are inset cards (`_Card`); soft radii from `Radii`; system font Segoe UI Variable (`Fonts.systemInterface`; Apple's SF may not be bundled). Match it in new screens.
 
 ## Conventions
 
 - British English, sentence-case headings, no emojis anywhere.
 - Before adding a package, API or service, present options with a recommendation and wait for approval.
-- Update docs/features.md in the same change as a feature. Cross-cutting rules go here under Gotchas.
+- Update the area's file in docs/features/ in the same change as a feature. Cross-cutting rules go here under Gotchas.
 - `test/ui/layout_sweep_test.dart` renders every section at 900x600 and 1280x800 in every mode and fails on overflow or split words. Add new screens and modes to it.
 - Imports use `package:marksource/...`.
