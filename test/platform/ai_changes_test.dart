@@ -31,7 +31,7 @@ void main() {
     test('no action line is a suggestion, not a change', () {
       expect(AiChange.parse('---\ntitle: New\n---\nBody'), isNull);
       expect(
-        () => AiChange.parse('---\naction: delete\n---\n'),
+        () => AiChange.parse('---\naction: explode\n---\n'),
         throwsFormatException,
       );
     });
@@ -91,6 +91,40 @@ void main() {
         () => AiChange.parse(
           '---\naction: link\nfrom: ${keying.id}\nto: nope\n---\n',
         )!.applyTo(ai),
+        throwsFormatException,
+      );
+    });
+
+    test('tags removed, folders moved, entries deleted with a copy kept', () {
+      ai.update(
+        keying.id,
+        kind: keying.kind,
+        title: keying.title,
+        hook: keying.hook,
+        body: keying.body,
+        tags: ['comp', 'vfx'],
+        attachments: const [],
+      );
+      AiChange.parse(
+        '---\naction: organise\nentry: ${keying.id}\nfolder: VFX/Key\n'
+        'tags: [compositing]\nremove_tags: [comp]\n---\n',
+      )!.applyTo(ai);
+      expect(ai.byId(keying.id)!.tags, unorderedEquals(['vfx', 'compositing']));
+
+      AiChange.parse(
+        '---\naction: folder\nfrom: VFX/Key\nto: VFX/Keying\n---\n',
+      )!.applyTo(ai);
+      expect(ai.byId(keying.id)!.folder, 'VFX/Keying');
+
+      ai.link(plate.id, keying.id, 'Uses it');
+      final r = AiChange.parse(
+        '---\naction: delete\nentries: [${keying.id}]\n---\n',
+      )!.applyTo(ai);
+      expect(ai.byId(keying.id), isNull);
+      expect(ai.byId(plate.id)!.links, isEmpty, reason: 'links go too');
+      expect(r.previous, contains('Soft key first.'));
+      expect(
+        () => AiChange.parse('---\naction: delete\n---\n')!.applyTo(ai),
         throwsFormatException,
       );
     });

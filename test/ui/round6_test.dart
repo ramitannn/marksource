@@ -11,7 +11,7 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1500, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
 }
 
@@ -255,7 +255,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final state = AppState(Vault())..openSettings();
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
     for (final cat in [
       'general',

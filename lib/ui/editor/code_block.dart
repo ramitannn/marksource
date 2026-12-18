@@ -47,7 +47,7 @@ class CodeBox extends StatelessWidget {
     final mono = TextStyle(
       fontFamily: TextStyles.mono,
       fontFamilyFallback: TextStyles.monoFallback,
-      fontSize: 14.5,
+      fontSize: TextSize.large,
       height: 1.45,
       color: Palette.text,
     );
@@ -57,7 +57,7 @@ class CodeBox extends StatelessWidget {
         Container(
           padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: Palette.border)),
+            border: Border(bottom: BorderSide(color: Palette.line)),
           ),
           child: Row(
             children: [
@@ -70,7 +70,7 @@ class CodeBox extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: TextStyles.mono,
                     fontFamilyFallback: TextStyles.monoFallback,
-                    fontSize: 12,
+                    fontSize: TextSize.meta,
                     color: Palette.faint,
                   ),
                 ),

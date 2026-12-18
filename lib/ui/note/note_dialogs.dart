@@ -74,7 +74,7 @@ class _AddLinksDialogState extends State<AddLinksDialog> {
                 Text(
                   _error ?? linksProblem(_links)!,
                   style: _error != null
-                      ? TextStyle(color: Palette.danger, fontSize: 13)
+                      ? TextStyle(color: Palette.danger, fontSize: TextSize.ui)
                       : TextStyles.body,
                 ),
               ],
@@ -108,10 +108,15 @@ class LiteratureDialog extends StatefulWidget {
     super.key,
     required this.state,
     required this.reference,
+    this.draft,
   });
 
   final AppState state;
   final Note reference;
+
+  /// A draft Claude wrote (`Capture/drafts/`): the text starts from it, and
+  /// saving files it away.
+  final PendingDraft? draft;
 
   @override
   State<LiteratureDialog> createState() => _LiteratureDialogState();
@@ -125,6 +130,7 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
   @override
   void initState() {
     super.initState();
+    if (widget.draft case final d?) _body.text = d.draft.body;
     _body.addListener(_onBody);
   }
 
@@ -150,6 +156,9 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
       );
       final tags = inlineTags(body);
       if (tags.isNotEmpty) widget.state.vault.addKeywords(note.id, tags);
+      if (widget.draft case final d?) {
+        widget.state.finishNoteDraft(d, saved: note);
+      }
       Navigator.of(context).pop();
     } on VaultRuleError catch (e) {
       setState(() => _error = e.message);
@@ -243,7 +252,10 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
                   const SizedBox(height: 8),
                   Text(
                     _error!,
-                    style: TextStyle(color: Palette.danger, fontSize: 13),
+                    style: TextStyle(
+                      color: Palette.danger,
+                      fontSize: TextSize.ui,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 14),
@@ -273,7 +285,7 @@ class _LiteratureDialogState extends State<LiteratureDialog> {
                             Hotkeys.label(HotkeyAction.saveCapture),
                             maxLines: 1,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: TextSize.tiny,
                               fontWeight: FontWeight.w400,
                               color: _canSave
                                   ? Palette.onAccent.withValues(alpha: 0.6)
@@ -369,10 +381,10 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
                 for (final e in existing)
                   Material(
                     color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(Radii.medium),
                     child: InkWell(
                       key: Key('inline-link-existing-${e.target.id}'),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(Radii.medium),
                       hoverColor: Palette.hover,
                       onTap: () => Navigator.of(context).pop(e.target.id),
                       child: Padding(
@@ -438,7 +450,7 @@ class _NoteLinkDialogState extends State<NoteLinkDialog> {
                 Text(
                   _error ?? linksProblem(_links)!,
                   style: _error != null
-                      ? TextStyle(color: Palette.danger, fontSize: 13)
+                      ? TextStyle(color: Palette.danger, fontSize: TextSize.ui)
                       : TextStyles.body,
                 ),
               ],

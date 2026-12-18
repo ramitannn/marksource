@@ -61,11 +61,16 @@ tags: [vfx, compositing]
 folder: VFX
 related: [Keying, Plate matching]
 ---
-Short body in plain Markdown, one idea, under 300 words.
+The answer first, in one line. Then short bullets or sentences, most
+useful first. One idea, usually 50 to 200 words.
 ```
 
-kind is one of: knowledge, rule, about-me, project, reference. A rule
-should say why and how to apply it. folder and related are optional;
+kind is one of: knowledge, rule, about-me, project, reference. Entries are
+read cold, without this conversation: name the subject in full (no "it"
+or "this project"), date facts that change, and keep only what Claude
+cannot know from general knowledge. when_to_use holds the words a future
+request would contain. A rule gives the rule, then Why: and How to apply:
+lines. folder and related are optional;
 related lists titles of existing entries to link to. The owner accepts or
 discards each suggestion in the app; accepted ones appear in INDEX.md.
 
@@ -83,10 +88,11 @@ entry: ai1764670000000000
 folder: VFX/Keying
 tags: [compositing]
 kind: knowledge
+remove_tags: [comp]
 ---
 ```
 
-Moves it, adds tags and/or changes its kind (any of the three).
+Moves it, adds or removes tags and/or changes its kind.
 
 ```
 ---
@@ -110,6 +116,26 @@ The whole new body. Leave the body out to keep it.
 ```
 
 Changes the title, the when-to-use line and/or the body.
+
+```
+---
+action: folder
+from: VFX/Key
+to: VFX/Keying
+---
+```
+
+Renames or moves a folder with everything in it (to: alone makes one).
+
+```
+---
+action: delete
+entries: [ai1764670000000000]
+---
+```
+
+Deletes entries and their links. Organise, edit and delete keep each
+entry as it was in done/ (`<file>.previous.md`).
 ''';
 
 /// Everything under `AI/`. [now] decides which entries are stale.
@@ -253,50 +279,17 @@ MarkdownExport buildAiExport(AiVault vault, {DateTime? now}) {
   );
 }
 
-/// A Claude Code skill that knows where the vault is. Installed as
-/// `~/.claude/skills/marksource/SKILL.md`; used as
-/// `/marksource get info on VFX/SFX`. Only its description is loaded until
-/// it is used, so it costs almost nothing in sessions that never need it.
-String buildClaudeSkill(String aiFolder) {
-  final f = aiFolder.replaceAll(r'\', '/');
-  return '''---
-name: marksource
-description: Look up the user's AI slipbox (their curated knowledge, rules, projects and references) when they ask what they know or saved about a topic, or call /marksource.
----
+/// First line of every mode file of the skill (they have no front matter),
+/// so an install knows which files it wrote.
+const skillFileMarker = '<!-- Marksource /ms skill:';
 
-# Marksource AI slipbox
-
-The vault is at `$f`.
-
-1. Read `$f/INDEX.md`. It is the only file to read first. Entries are
-   grouped by folder (topic).
-2. Pick the entries whose line fits the request (title, "when to use", kind,
-   tags). Open only those, from `$f/entries/`. Usually two or three.
-3. An entry may list related entries; open one only when it helps answer.
-4. For attachments, use the text summary. Open the original only when the
-   summary does not answer the question: an image directly, a PDF only at
-   the pages listed. Video cannot be watched; its summary is the content.
-5. Entries marked stale may be out of date: say so, or verify first.
-6. Answer from the entries and name the ones you used.
-7. If you learn something worth keeping, suggest it as a new file in
-   `$f/inbox/` following `$f/inbox/README.md`. Never edit entries directly.
-
-If the request names an entry ("open chain rule"), find its path in the
-index and open it directly.
-
-To add to the AI slipbox use /marksource-ai-add. For the user's own notes
-use /marksource-fetch (gather a topic), /marksource-explain (explain a
-note), /marksource-add (new notes), /marksource-connect (link notes) or
-/marksource-organize (folders, keywords, colours, fleeting drafts).
-''';
-}
-
-/// Every Claude Code skill the app installs, by name (also the slash
-/// command; the list is `skillNames`): /marksource and /marksource-ai-add
-/// for the AI slipbox; add, connect, organize, explain and fetch for the
-/// notes. [slipboxFolder] is the
-/// slipbox (its `Notes/` Markdown copy and `Capture/` drop folder);
-/// [aiFolder] its AI slipbox.
+/// The Claude Code skill `/ms`, as files in `~/.claude/skills/ms/` (the
+/// names are `skillFiles`). SKILL.md routes on the first word of the
+/// request and answers questions itself; each other mode is its own file,
+/// read only when used, so a session pays for one mode at a time. Claude
+/// may use the skill on its own, but writes nothing without the user's OK.
+/// [slipboxFolder] is the slipbox (its `Notes/` Markdown copy and
+/// `Capture/` drop folder); [aiFolder] its AI slipbox.
 Map<String, String> buildClaudeSkills(String slipboxFolder, String aiFolder) {
   final s = slipboxFolder.replaceAll(r'\', '/');
   final f = aiFolder.replaceAll(r'\', '/');
@@ -328,7 +321,7 @@ How notes are written in Marksource (and how the app shows them):
   file in `{s}/files/`; a PDF: `[PDF: name.pdf](files/name.pdf)`.
 - Links with reasons (`## Links` in the Notes/ copy) are made only in the
   app; writing such a section into a note does nothing.''';
-  // Shared by add and organize: which files show and how to describe them.
+  // Shared by add and tidy: which files show and how to describe them.
   const filesGuide = '''
 Files in notes. Copy the file into `{s}/files/` first, never over a file
 already there (add a number to the name), then:
@@ -349,58 +342,191 @@ already there (add a number to the name), then:
   (pandoc, or Python). If you could not read it, say so in the note
   rather than guessing.
 - A source's own PDF belongs on its reference note, attached in the app.''';
+  // How each note is written: titles, text and a skeleton per type. From
+  // Ahrens (How to Take Smart Notes), zettelkasten.de's anatomy of a
+  // Zettel and Matuschak's evergreen notes. Shared by add and tidy.
+  const craftGuide = '''
+How to write each note (after Ahrens, How to Take Smart Notes;
+zettelkasten.de; Matuschak's evergreen notes):
+
+Titles
+- Permanent: the idea itself as a short, complete, affirmative claim, so
+  the title alone says what the note argues and reads well inside a
+  sentence that links to it. "Washers subtract the hole from the disk",
+  not "Washer method"; "A derivative needs more than continuity", not
+  "Continuity is not differentiability?". About 4 to 12 words, no full
+  stop.
+- Literature: no title field; the first line is its label in lists, so
+  open with what the source claims, in your words: "Stewart: shells suit
+  strips parallel to the axis.", not "Stewart ch. 6 notes".
+- Reference: the source's own title, as published.
+- Fleeting: no title either; the first line is its label, so make it say the
+  thought ("Why does the shell method need 2 pi r?"), not "Idea" or
+  "Lecture 3".
+- Tests: a title that needs "and" holds two ideas: split the note. If no
+  claim will come, there is no idea yet: keep it fleeting. A topic name is
+  a keyword or a folder, not a title.
+
+Text
+- Write for someone else, or for yourself in a year with the context
+  forgotten: full sentences, every term defined or linked, no "this" or
+  "as above" pointing at things the note does not contain.
+- Own words. Quote only when the wording itself matters: short, in a `>`
+  block, with the page.
+- Permanent: one idea, usually 3 to 8 sentences (one or two paragraphs,
+  under about 250 words). The first sentence states the claim in full;
+  then why it holds; then an example, a worked step or the evidence; then,
+  when there is one, where it stops holding. Links follow, each with its
+  reason.
+- Literature: short and selective: what one source says that you may use,
+  with the page or timestamp (p. 34, 12:05). No opinions of your own:
+  those are a fleeting note or a permanent draft.
+- Reference: the record only, never a summary.
+- Fleeting: anything quick; no rules beyond a useful first line.
+
+Skeletons:
+
+    ---
+    action: promote
+    from: <fleeting or literature id>
+    title: Washers subtract the hole from the disk
+    keywords: [volume, exam]
+    ---
+    A washer's area is the outer disk minus the hole: pi R^2 - pi r^2,
+    not pi (R - r)^2. <why it holds> <an example or worked step> <where it
+    stops holding, if anywhere>
+
+    ## Links
+    - <id>: Applies the disk method to a hollow solid
+
+    ---
+    action: literature
+    reference: <citation key or id>
+    keywords: [volume, exam]
+    ---
+    Stewart: washers suit strips perpendicular to the axis. <1 to 4 more
+    sentences: what the source says, in your words> (p. 452)
+
+    > <a short quote, only if the wording matters> (p. 453)
+''';
+  // Which note type to write, and how each reaches the slipbox. Add only.
+  const typesGuide = '''
+Note types, and how each reaches the slipbox:
+- Fleeting (the default; no action line): a quick thought, a summary, a
+  worked example, a file to process later. Goes to the Inbox.
+- Reference (`action: reference`): a source the user reads or watches
+  (book, paper, article, talk, web page). The bibliographic record only:
+  author, source_title, year, source_type, locator (pages or URL),
+  citation_key (surname + year when left out). No interpretation, no
+  text. One source, one reference note: a citation_key in use is refused.
+- Literature (`action: literature`, a draft): what one source says,
+  briefly, in plain words, with `reference:` its id or citation_key. A
+  reference added in the same go can be named by its citation_key:
+  write the reference file first.
+- Permanent (`action: promote`, a draft): one idea in full sentences that
+  stands on its own. `from:` the fleeting or literature note it develops
+  when there is one; without it the text first goes to the Inbox as its
+  fleeting source. List links under a closing `## Links` heading, one a
+  line, `- <id>: reason`: at least one to an existing note that is not
+  fleeting, unless the slipbox has none yet. Never link the source note
+  (the app adds "derived from").
+Literature and permanent notes are drafts, never saved by you: each waits
+at the top of the Inbox, and the user reviews it, makes it their own and
+saves it in Marksource (permanent ones in Promote, where every link needs
+its reason). Say so.''';
   final notes = notesFormat.replaceAll('{s}', s);
   final files = filesGuide.replaceAll('{s}', s);
   final writing = writingGuide.replaceAll('{s}', s);
+  const types = typesGuide;
+  const craft = craftGuide;
+  // Mode files have no front matter: Claude reads them as plain Markdown.
+  String mode(String name) =>
+      '$skillFileMarker $name mode. Written by the Marksource app, replaced '
+      'when it updates the skill. -->';
   return {
-    'marksource': buildClaudeSkill(aiFolder),
-    'marksource-ai-add':
+    'SKILL.md':
         '''---
-name: marksource-ai-add
-description: Suggest entries for the user's AI slipbox (knowledge, rules, facts about them, projects, references kept for Claude) when they call /marksource-ai-add.
-argument-hint: "[what Claude should remember]"
-disable-model-invocation: true
+name: ms
+description: The user's Marksource slipbox (their Zettelkasten notes) and AI slipbox (knowledge, rules, projects and references kept for Claude). Use it when they ask what they know, noted or saved about a topic, to add, link, tidy or explain their notes, or when they call /ms.
+argument-hint: "[add|remember|link|tidy|explain] request"
 ---
 
-# Suggest an AI slipbox entry
+# Marksource
 
-If the user gave no request with the command, ask what Claude should
-remember and wait for the answer. Do nothing else first.
+The slipbox is at `$s`; the AI slipbox at `$f`.
 
-The AI slipbox is at `$f`. It is for Claude, not the user's notes: facts
-to look up later, rules for how to work, facts about the user, project
-details, references. For a note the user wants to think with, use
-/marksource-add instead and say so.
+## Pick the mode
 
-1. Read `$f/INDEX.md`. If an entry already covers it, name it and ask
-   before suggesting another (the user edits existing entries in the app).
-2. Write one suggestion per idea into `$f/inbox/`, in the format in
-   `$f/inbox/README.md`. Short (under 300 words), one idea.
-3. `when_to_use` answers "when would Claude need this?" in one line, not
-   the topic's name.
-4. `folder`: reuse a folder from the index (its section headings); a new
-   one only when nothing fits. Subfolders use "/" (VFX/Keying).
-5. `related`: titles of existing entries this one belongs with.
-6. Files cannot be attached through a suggestion. Put what matters from
-   the file in the body, and tell the user to attach the file in the app
-   (Attachments) with a summary.
+Take the first word after /ms. When you came here without /ms, pick the
+mode from what the user asked.
 
-Never edit `$f/entries/` or INDEX.md. Finish by listing the suggestions:
-the user accepts or discards each in Marksource (AI slipbox, top of the
-list).
+| First word | Mode | Instructions |
+| --- | --- | --- |
+| none, or a question | ask: answer from notes and AI slipbox; read only | below |
+| add | new notes: fleeting, reference, drafts of literature and permanent | [add.md](add.md) |
+| remember | suggest AI slipbox entries | [remember.md](remember.md) |
+| link | link notes or AI entries, each with a reason the user approved | [link.md](link.md) |
+| tidy | change what exists: folders, keywords, colours, titles, text, reference details, deleting | [tidy.md](tidy.md) |
+| explain | explain a note or entry; read only | [explain.md](explain.md) |
+
+Old words still work: fetch is ask, ai-add is remember, connect is link,
+organize or organise is tidy. Read only the file of the mode in use.
+`/ms` with nothing after it: list the modes, one line each, and ask what
+to do.
+
+When a request belongs to another mode, switch to it and say so.
+
+## Asking before writing
+
+Reading is always fine. Every change goes through files in
+`$s/Capture/` or `$f/inbox/`, and nothing is written without the user's
+OK in this chat: say what you will write and wait. A request the user
+typed as `/ms add ...` or `/ms remember ...` that says what to write is
+that OK, for exactly that. link and tidy always show their plan first.
+Never edit vault.json, Notes/, `$f/entries/` or `$f/INDEX.md`: the app
+owns them and rewrites them.
+
+## Ask
+
+$notes
+
+1. **Search terms.** From the request, list 5 to 15 terms: its key words
+   and phrases as written; other forms of them (integral, integrals,
+   integration); synonyms and the field's own vocabulary (volume of
+   revolution: disk method, washer, shell method); abbreviations both ways;
+   for maths, the LaTeX too (\\int, \\sqrt). Show the list on one line.
+2. **AI slipbox.** Read `$f/INDEX.md`: entries grouped by folder, one line
+   each (title, when to use, kind, tags). Pick the lines that fit, and
+   Grep the terms there too. Open only those entries from `$f/entries/`,
+   usually two or three. For an attachment use its text summary; open the
+   original (an image, or a PDF at the listed pages) only when the summary
+   does not answer. Video cannot be watched; its summary is the content.
+3. **Notes.** Grep each term (case-insensitive, files only) across
+   `$s/Notes/`.
+4. **Rank** the files by how many different terms they match; a match in
+   the `# title` line or `keywords:` counts double. Open only the top 5 to
+   8.
+5. **Follow links** one step (`## Links` in notes, `## Related` in AI
+   entries) only when the link's reason shows it is on the topic.
+6. **Report**: the answer, or a short summary of what the slipbox says;
+   then the sources (title, type, path), each with one line on what it
+   gave; then the gaps: parts of the request nothing covers, and terms
+   that found nothing. Offer add for a gap, and remember when you learned
+   something Claude should keep.
+
+A question one entry or note answers needs no ranking: answer it and name
+the file. A request naming an entry ("open chain rule") opens it directly
+(its path is in the index). Never present your own knowledge as if it
+came from the notes: mark it. Entries marked (stale) may be out of date:
+say so, or verify first.
 ''',
-    'marksource-add':
-        '''---
-name: marksource-add
-description: Add new notes to the user's Marksource slipbox when they call /marksource-add - ideas, summaries, worked examples and files (images, PDFs, papers, slides, data) as fleeting notes in their inbox.
-argument-hint: "[what to add]"
-disable-model-invocation: true
----
+    'add.md':
+        '''${mode('add')}
 
 # Add notes to the Marksource slipbox
 
-If the user gave no request with the command, ask what they want to add
-and wait for the answer. Do nothing else first.
+If the user gave no request, ask what they want to add and wait for the
+answer. Do nothing else first.
 
 $notes
 
@@ -408,43 +534,94 @@ $writing
 
 $files
 
-Write one new file per idea into `$s/Capture/`, in the format in
-`$s/Capture/README.md`. Marksource turns it into a fleeting note in the
-user's Inbox (within a second if it is open, else at its next start). It
-is a draft: the user promotes it to a permanent note in their own words.
-Say so.
+Write one new file per note into `$s/Capture/`, in the formats in
+`$s/Capture/README.md`. Marksource applies it within a second if it is
+open, else at its next start, and puts a file it refuses in
+`Capture/failed/` with the reason.
 
-Other requests have their own commands; name the right one: knowledge for
-Claude to remember is /marksource-ai-add, links between notes are
-/marksource-connect, folders, keywords, colours or tidying drafts are
-/marksource-organize.
+$types
+
+$craft
 
 Rules:
-- Never write literature or permanent notes, never change an existing
-  note, and never edit vault.json, Notes/ or the AI slipbox.
-- Check for duplicates first: search Notes/ (Grep) for the topic. If a note
-  already covers it, say which and ask before adding.
-- One idea per note, short, written in the Markdown above.
-- Connections: where the idea builds on notes already in the slipbox, put
-  draft links `[text](note:<id>)` to them in the text. The user gives the
-  reasons when promoting; never invent reasons yourself.
+- Pick the type from the request; when it is unclear, add a fleeting note
+  and say it can be promoted.
+- Check for duplicates first: search Notes/ (Grep) for the topic, and for
+  a reference its citation_key and title. If a note already covers it, say
+  which and ask before adding.
+- One idea per note, titled and written as above, in the Markdown above.
+- Connections: where a note builds on notes already in the slipbox, link
+  them: draft links `[text](note:<id>)` in a fleeting note's text, or the
+  `## Links` list of a permanent draft. Each reason says how the ideas
+  relate (builds on, is an example of, contradicts, applies); never "same
+  topic".
 - Keywords answer "when would I want to find this again?", not what the
-  topic is: few, lower case.
+  topic is: few, lower case, reusing spellings already in use.
 - Folders: reuse the user's existing folders (subfolders of Notes/); make a
   new one only when asked.
+- Never edit vault.json, Notes/ or the AI slipbox. Changing notes that
+  exist is tidy.
 - File names: short, kebab-case, .md; never overwrite a file.
 
-Finish by listing what you added and that it waits in the Inbox.
+Finish by listing what you added and where it waits: fleeting notes in
+the Inbox, reference notes under Reference, drafts at the top of the
+Inbox for the user to review and save.
 ''',
-    'marksource-connect':
-        '''---
-name: marksource-connect
-description: Find and make links between notes in the user's Marksource slipbox, or between AI slipbox entries, when they call /marksource-connect - suggests connections with reasons, links only the ones the user approves.
-argument-hint: "[note, folder or topic]"
-disable-model-invocation: true
----
+    'remember.md':
+        '''${mode('remember')}
 
-# Connect notes in the Marksource slipbox
+# Suggest an AI slipbox entry
+
+If the user gave no request, ask what Claude should remember and wait for
+the answer. Do nothing else first.
+
+The AI slipbox is at `$f`. It is for Claude, not the user's notes: facts
+to look up later, rules for how to work, facts about the user, project
+details, references. A note the user wants to think with is add instead:
+say so.
+
+1. Read `$f/INDEX.md`. If an entry already covers it, name it and offer to
+   update that entry instead (tidy edits entries).
+2. Write one suggestion per idea into `$f/inbox/`, in the format in
+   `$f/inbox/README.md`. Short (under 300 words), one idea.
+3. `when_to_use` answers "when would Claude need this?" in one line, not
+   the topic's name. It is what gets searched: use the words a future
+   request would contain, with a synonym or two ("Pulling a matte from
+   green or blue screen; keying, chroma key").
+4. `folder`: reuse a folder from the index (its section headings); a new
+   one only when nothing fits. Subfolders use "/" (VFX/Keying).
+5. `related`: titles of existing entries this one belongs with.
+6. Write the body to be read cold, in as few tokens as carry the message
+   (Anthropic's context engineering: the smallest set of high-signal
+   tokens):
+   - Answer first: the first line is the fact, rule or decision itself.
+     Detail, reasons and examples follow, most useful first.
+   - Name things in full: the subject, product, version, person or
+     project, never "it", "this" or "the project", since the entry is read
+     without the conversation it came from. Date facts that change ("as
+     of 2026-12").
+   - Only what Claude cannot know: the user's own choices, setup, rules
+     and projects, and facts newer or narrower than general knowledge.
+     Leave out textbook explanations Claude already has.
+   - Dense Markdown: short bullets or `key: value` lines for facts, a
+     sentence or two of prose for reasoning, code fenced. No tables for a
+     few items, no JSON, no greetings, no repeating the title.
+   - A rule: the rule as an instruction, then `Why:` and `How to apply:`
+     lines, so edge cases can be judged.
+   - Usually 50 to 200 words; past about 300, split into entries that
+     link each other.
+7. Files cannot be attached through a suggestion. Put what matters from
+   the file in the body, and tell the user to attach the file in the app
+   (Attachments) with a summary.
+
+Never edit `$f/entries/` or INDEX.md. Finish by listing the suggestions:
+the user accepts or discards each in Marksource (AI slipbox, top of the
+list).
+''',
+    'link.md':
+        '''${mode('link')}
+
+# Link notes in the Marksource slipbox
 
 $notes
 
@@ -501,15 +678,10 @@ Never write "cites" or "derived from" as a reason: the app makes those.
 Links cannot be removed from here: say the user removes one in the app
 (hover the link, x). Finish with what was linked and what was dropped.
 ''',
-    'marksource-organize':
-        '''---
-name: marksource-organize
-description: Organize the user's Marksource slipbox and AI slipbox when they call /marksource-organize - folders, keywords or tags, colours, files, tidying fleeting (draft) notes, and sharpening or splitting AI slipbox entries.
-argument-hint: "[folder, topic or what to tidy]"
-disable-model-invocation: true
----
+    'tidy.md':
+        '''${mode('tidy')}
 
-# Organize the Marksource slipbox
+# Tidy the Marksource slipbox
 
 $notes
 
@@ -517,43 +689,57 @@ $writing
 
 $files
 
-What you can change, all through files in `$s/Capture/` (formats in
-`$s/Capture/README.md`):
-- On any note: its folder (new folders and subfolders are made as needed),
-  keywords added, its colour (`action: organise`).
-- On fleeting notes only: the whole text (`action: edit`), to fix
-  mistakes, make a draft clearer, or add a file to it.
+Everything changes through files in `$s/Capture/` (formats in
+`$s/Capture/README.md`), and only after the user approved it. On any
+note:
+- Folder (`action: organise`, folder: made as needed), keywords added
+  (keywords:) or removed (remove_keywords:), colour.
+- Text and title (`action: edit`): fix mistakes, make a note clearer,
+  split or merge ideas, add a file. Fleeting notes have no title. A new
+  title follows the title rules in add.md (a permanent note's title is
+  its claim, not its topic).
+  Literature and permanent notes are the user's own words: keep their
+  voice and meaning, never add claims the note does not make, and show
+  the new text in full for approval.
+- A reference's details (`action: edit` with author, source_title, year,
+  source_type, locator, citation_key; only the fields given change). It
+  holds no interpretation: what a source says goes in a literature note.
+- Folders (`action: folder`): create one, or rename or move one with
+  everything in it.
+- Deleting (`action: delete`): any notes, with their links. Before asking,
+  say how many links go with them, flag permanent notes (deleting one
+  returns its fleeting source to the Inbox), and warn when literature
+  notes would lose their reference.
+Marksource keeps each note as it was in `Capture/done/<file>.previous.md`,
+so any change can be undone by hand. Say so when asking.
 
 In the AI slipbox (`$f`, read `$f/INDEX.md` first), through files in
 `$f/inbox/` (formats in `$f/inbox/README.md`, entry ids in the front
 matter of `$f/entries/`):
-- On any entry: its folder, tags added, its kind (`action: organise`).
-- Its title, when-to-use line and body (`action: edit`). These are notes
-  kept for Claude, not the user's own words, so they may be rewritten:
-  sharpen a vague when-to-use line (it should answer "when would Claude
-  need this?"), split an entry over about 1,000 tokens, fix what is out of
-  date. Keep each entry to one idea.
+- Folder, tags added or removed (remove_tags:), kind (`action: organise`).
+- Title, when-to-use line and body (`action: edit`): sharpen a vague
+  when-to-use line (it should answer "when would Claude need this?"),
+  split an entry over about 1,000 tokens, fix what is out of date. Keep
+  each entry to one idea.
+- Folders (`action: folder`) and deleting entries (`action: delete`).
 Ask whether the user means notes or the AI slipbox when it is not clear.
 
-What you never change: the text, title or type of literature, reference
-and permanent notes (they are the user's own words: suggest a change and
-the user makes it in the app), deleting notes, removing keywords, and
-renaming or deleting folders. Say what the user does in the app for those.
-To attach a file to a note you cannot edit, add a new fleeting note
-holding the file and a draft link `[text](note:<id>)` to that note.
+Making new notes (including a split's new half, which is a fleeting note
+or a permanent draft) uses add's format ([add.md](add.md)), written the
+same way. A note cannot change type here: promoting is the user's,
+through a draft.
 
 1. **Survey.** Read the folders under Notes/, keywords in use (front
    matter), and the notes in scope (named folder or topic, else all). For
    the AI slipbox: INDEX.md (folders are its sections), entries marked
    stale, vague when-to-use lines, entries that repeat each other.
 2. **Plan.** List the changes as a table: note, change, why. Keywords
-   answer "when would I want to find this?", reuse the spelling already in
-   use (one of "derivative"/"derivatives", not both), few per note.
-   Folders reuse what exists. For each fleeting edit show the new text in
-   full: keep the user's voice and meaning, fix errors, never add claims
-   that are not in the note.
+   answer "when would I want to find this?", one spelling each (merge
+   "derivative"/"derivatives": add one, remove the other), few per note.
+   Folders reuse what exists. For each text edit show the new text in
+   full. Deletions list every note by title with its link count.
 3. **Ask** the user to approve the plan, or parts of it, and wait.
-4. **Apply.** One file per note into `$s/Capture/`, short kebab-case
+4. **Apply.** One file per change into `$s/Capture/`, short kebab-case
    names, never over a file:
 
        ---
@@ -561,33 +747,42 @@ holding the file and a draft link `[text](note:<id>)` to that note.
        note: <id>
        folder: Calculus/Limits
        keywords: [exam, epsilon-delta]
+       remove_keywords: [exams]
        color: "#4f9dde"
        ---
 
        ---
        action: edit
-       note: <id of a fleeting note>
+       note: <id>
+       title: <new title, not for fleeting notes>
        ---
-       The whole new text.
+       The whole new text (leave it out to change only the title).
+
+       ---
+       action: folder
+       from: Calculus/Limit
+       to: Calculus/Limits
+       ---
+
+       ---
+       action: delete
+       notes: [<id>, <id>]
+       ---
 
    AI slipbox changes go to `$f/inbox/` the same way, with `entry: <id>`
-   instead of `note:`.
+   (or `entries:` to delete) instead of `note:`.
 
 5. Finish with what changed. Marksource applies the files within a second
    if it is open, else at its next start; refused ones go to
    `Capture/failed/` with the reason.
 ''',
-    'marksource-explain':
-        '''---
-name: marksource-explain
-description: Explain notes in the user's Marksource slipbox or entries in their AI slipbox when they call /marksource-explain - what a note says, how it connects, or what the slipbox holds.
-argument-hint: "[note, topic or folder]"
-disable-model-invocation: true
----
+    'explain.md':
+        '''${mode('explain')}
 
 # Explain from the Marksource slipbox
 
-Read only: never write or change anything.
+Read only: never write or change anything. To act on what you find, name
+the mode that does it.
 
 $notes
 
@@ -606,51 +801,9 @@ in `$f/entries/` you need.
    (Grep other notes for its title inside [[...]]), and for a literature
    note the reference it cites.
 4. Keep what the note says apart from what you add: mark your own additions
-   ("Beyond the note: ..."). If a note looks wrong, say so and why.
+   ("Beyond the note: ..."). If a note looks wrong, say so and why, and
+   offer tidy to fix it.
 5. Name the files you used.
-''',
-    'marksource-fetch':
-        '''---
-name: marksource-fetch
-description: Gather what the user's Marksource slipbox and AI slipbox hold about a topic when they call /marksource-fetch, searching with keywords drawn from the request.
-argument-hint: "[topic or question]"
-disable-model-invocation: true
----
-
-# Fetch a topic from the Marksource slipbox
-
-Read only: never write or change anything.
-
-If the user gave no topic with the command, ask what to fetch and wait for
-the answer. Do nothing else first.
-
-$notes
-
-$writing
-
-The AI slipbox is at `$f` (`INDEX.md`, then `entries/`).
-
-1. **Search terms.** From the request, list 5 to 15 terms: its key words
-   and phrases as written; other forms of them (integral, integrals,
-   integration); synonyms and the field's own vocabulary (volume of
-   revolution: disk method, washer, shell method); abbreviations both ways;
-   for maths, the LaTeX too (\\int, \\sqrt). Show the list on one line.
-2. **AI slipbox index.** Grep each term (case-insensitive) in
-   `$f/INDEX.md`.
-3. **Notes.** Grep each term (case-insensitive, files only) across
-   `$s/Notes/`.
-4. **Rank** the files by how many different terms they match; a match in
-   the `# title` line or `keywords:` counts double. Open only the top 5 to
-   8 (and matching AI entries).
-5. **Follow links** one step (`## Links` in notes, `## Related` in AI
-   entries) only when the link's reason shows it is on the topic.
-6. **Report**: a short summary of what the slipbox says on the topic; then
-   the sources (title, type, path), each with one line on what it gave;
-   then the gaps: parts of the request nothing covers, and terms that found
-   nothing. Offer /marksource-add for a gap.
-
-Never present your own knowledge as if it came from the notes: mark it.
-AI slipbox entries marked (stale) may be out of date: say so.
 ''',
   };
 }

@@ -42,9 +42,19 @@ class _PromoteViewState extends State<PromoteView> {
   /// (with their reasons, to edit) and the notes its text links to inline
   /// (draft links from Capture, reason still to give). Removing any of them
   /// is allowed.
+  /// The Claude draft being reviewed, if it is for this note.
+  late final PendingDraft? _draft = switch (widget.state.reviewing) {
+    final d? when d.draft.sourceId == widget.source.id => d,
+    _ => null,
+  };
+
   late final Map<String, String> _suggested = () {
     final vault = widget.state.vault;
     final out = <String, String>{};
+    for (final MapEntry(key: id, value: reason)
+        in _draft?.draft.links.entries ?? <MapEntry<String, String>>[]) {
+      if (vault.byId(id) != null) out[id] = reason;
+    }
     for (final l in vault.outgoing(widget.source.id)) {
       if (l.reason != Vault.reasonDerivedFrom &&
           l.reason != Vault.reasonCites) {
@@ -61,6 +71,10 @@ class _PromoteViewState extends State<PromoteView> {
   @override
   void initState() {
     super.initState();
+    if (_draft case final d?) {
+      _title.text = d.draft.title;
+      _body.text = d.draft.body;
+    }
     for (final e in _suggested.entries) {
       _links.add(LinkDraft(e.key)..reason.text = e.value);
     }
@@ -74,8 +88,8 @@ class _PromoteViewState extends State<PromoteView> {
   void _onBody() => setState(() {});
 
   bool _isDirty() =>
-      _title.text.trim().isNotEmpty ||
-      _body.text.trim().isNotEmpty ||
+      _title.text.trim() != (_draft?.draft.title ?? '').trim() ||
+      _body.text.trim() != (_draft?.draft.body ?? '').trim() ||
       _links.length != _suggested.length ||
       _links.any((d) => _suggested[d.targetId] != d.reason.text);
 
@@ -139,7 +153,7 @@ class _PromoteViewState extends State<PromoteView> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Palette.surface,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(Radii.medium),
           ),
           child: MarkdownView(
             widget.source.body,
@@ -158,7 +172,15 @@ class _PromoteViewState extends State<PromoteView> {
           child: Row(
             children: [
               Expanded(
-                child: Text('Your rewrite', style: TextStyles.groupLabel),
+                child: Text(
+                  _draft == null
+                      ? 'Your rewrite'
+                      : "Claude's draft: make it yours, then save",
+                  key: const Key('promote-rewrite-label'),
+                  style: TextStyles.groupLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               // Keeps the label row as short as the Original's.
               SizedBox(
@@ -262,7 +284,7 @@ class _PromoteViewState extends State<PromoteView> {
             _error ?? problem!,
             key: const Key('promote-problem'),
             style: _error != null
-                ? TextStyle(color: Palette.danger, fontSize: 13)
+                ? TextStyle(color: Palette.danger, fontSize: TextSize.ui)
                 : TextStyles.body,
           ),
           const SizedBox(height: 10),
@@ -300,7 +322,7 @@ class _PromoteViewState extends State<PromoteView> {
         decoration: BoxDecoration(
           border: Border(
             top: BorderSide(
-              color: _scrolled ? Palette.border : Colors.transparent,
+              color: _scrolled ? Palette.line : Colors.transparent,
             ),
           ),
         ),

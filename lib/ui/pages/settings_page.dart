@@ -10,6 +10,7 @@ import 'package:marksource/ui/app/guide.dart';
 import 'package:marksource/ui/app/tour.dart';
 import 'package:marksource/ui/app/hotkeys.dart';
 import 'package:marksource/ui/app/slipbox_switcher.dart';
+import 'package:marksource/ui/look/ai_mark.dart';
 import 'package:marksource/ui/look/brand.dart';
 import 'package:marksource/ui/look/colors.dart';
 import 'package:marksource/ui/look/format.dart';
@@ -24,7 +25,7 @@ enum _Category {
   display('Display', Icons.desktop_windows_outlined),
   keywords('Keywords', Icons.tag),
   files('Slipbox', Icons.folder_outlined),
-  ai('AI slipbox', Icons.auto_awesome),
+  ai('AI slipbox', aiSlipboxIcon),
   hotkeys('Hotkeys', Icons.keyboard_outlined),
   about('About', Icons.info_outline);
 
@@ -68,7 +69,7 @@ class _ChoiceMenu<T> extends StatelessWidget {
             controller.isOpen ? controller.close() : controller.open(),
         style: OutlinedButton.styleFrom(
           foregroundColor: Palette.text,
-          side: BorderSide(color: Palette.border),
+          side: BorderSide(color: Palette.line),
           padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
         ),
         child: Row(
@@ -163,7 +164,7 @@ class _SliderSettingState extends State<_SliderSetting> {
             key: Key('${widget.id}-value'),
             maxLines: 1,
             textAlign: TextAlign.right,
-            style: TextStyle(color: Palette.text, fontSize: 13),
+            style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
           ),
         ),
       ],
@@ -222,7 +223,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
       return InkWell(
         key: Key('keyword-note-${n.id}'),
         onTap: () => _openNote(n.id),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 6, 8, 6),
           child: Row(
@@ -234,7 +235,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
                   n.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Palette.text, fontSize: 13),
+                  style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
                 ),
               ),
               const SizedBox(width: 8),
@@ -265,7 +266,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
               Expanded(
                 child: InkWell(
                   key: Key('keyword-row-$k'),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(Radii.medium),
                   onTap: () => setState(
                     () => _open.contains(k) ? _open.remove(k) : _open.add(k),
                   ),
@@ -289,7 +290,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: Palette.text,
-                              fontSize: 14,
+                              fontSize: TextSize.large,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -345,7 +346,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
           key: const Key('keyword-search'),
           controller: _query,
           onChanged: (_) => setState(() {}),
-          style: const TextStyle(fontSize: 13),
+          style: const TextStyle(fontSize: TextSize.ui),
           decoration: InputDecoration(
             hintText: 'Search keywords...',
             prefixIcon: Icon(Icons.search, size: 16, color: Palette.faint),
@@ -375,7 +376,7 @@ class _KeywordsPanelState extends State<_KeywordsPanel> {
             child: Text('No keyword matches.', style: TextStyles.body),
           ),
         for (var i = 0; i < keywords.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: Palette.border),
+          if (i > 0) Divider(height: 1, color: Palette.line),
           keywordRow(keywords[i]),
         ],
       ],
@@ -393,8 +394,8 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(6),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.medium),
+      border: Border.all(color: Palette.line),
     ),
     child: Text(text, maxLines: 1, style: TextStyles.meta),
   );
@@ -459,16 +460,16 @@ class _SettingsPageState extends State<SettingsPage> {
 
   ButtonStyle get _segment => SegmentedButton.styleFrom(
     visualDensity: VisualDensity.compact,
-    textStyle: const TextStyle(fontSize: 12.5),
+    textStyle: const TextStyle(fontSize: TextSize.meta),
     selectedBackgroundColor: Palette.selected,
     selectedForegroundColor: Palette.text,
     foregroundColor: Palette.muted,
-    side: BorderSide(color: Palette.border),
+    side: BorderSide(color: Palette.line),
   );
 
   ButtonStyle get _button => OutlinedButton.styleFrom(
     foregroundColor: Palette.text,
-    side: BorderSide(color: Palette.border),
+    side: BorderSide(color: Palette.line),
     visualDensity: VisualDensity.compact,
   );
 
@@ -529,27 +530,26 @@ class _SettingsPageState extends State<SettingsPage> {
     final expected = buildClaudeSkills(store.dir.path, store.aiDir.path);
     final status = files == null
         ? SkillStatus.foreign
-        : skillsStatus(files, expected, legacy: legacySkillFile());
+        : skillsStatus(files, expected, legacy: legacySkillFiles());
     // The one file in the way when the status is foreign.
     final blocked = files?.values.where(
       (f) => skillStatus(f, '') == SkillStatus.foreign,
     );
     final (text, action) = switch (status) {
       SkillStatus.missing => (
-        'Not connected. Install adds the ${skillNames.length} commands '
-            'below to Claude Code; restart Claude Code after.',
+        'Not connected. Install adds /$skillName and its modes below to '
+            'Claude Code; restart Claude Code after.',
         'Install',
       ),
       SkillStatus.current => (
-        'Connected to this slipbox: the ${skillNames.length} commands '
-            'below work in Claude Code (restart it if it does not offer them '
-            'yet).',
+        'Connected to this slipbox: /$skillName and its modes below work in '
+            'Claude Code (restart it if it does not offer them yet).',
         'Reinstall',
       ),
       SkillStatus.stale => (
-        'Connected to another slipbox, an older version, or missing some '
-            'commands. Update installs the ${skillNames.length} below for '
-            'this slipbox; restart Claude Code after.',
+        'Connected to another slipbox, an older version, or the old '
+            '/marksource commands. Update installs /$skillName for this '
+            'slipbox and removes the old ones; restart Claude Code after.',
         'Update',
       ),
       SkillStatus.foreign => (
@@ -594,7 +594,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ClipboardData(
                   text: [
                     for (final MapEntry(:key, :value) in expected.entries)
-                      '# ~/.claude/skills/$key/SKILL.md\n\n$value',
+                      '# ~/.claude/skills/$skillName/$key\n\n$value',
                   ].join('\n\n'),
                 ),
               );
@@ -644,14 +644,15 @@ class _SettingsPageState extends State<SettingsPage> {
         content: SizedBox(
           width: 460,
           child: Text(
-            'This writes ${skillNames.length} skills to '
-            '${files[skillName]?.parent.parent.path ?? 'your Claude skills folder'} '
-            '($_skillList), pointing them at ${store.dir.path}. '
-            'They change your notes only through the Capture folder: new '
-            'fleeting notes, links you approved, folders, keywords and '
-            'colours, and the text of fleeting notes. Literature and '
-            'permanent notes are never rewritten. AI slipbox additions are '
-            'suggestions you accept in the app. '
+            'This writes the /$skillName skill to '
+            '${files['SKILL.md']?.parent.path ?? 'your Claude skills folder'}, '
+            'pointing it at ${store.dir.path}, and removes the old '
+            '/marksource commands this app installed. Claude may use it on '
+            'its own to read your notes, but asks you in chat before writing '
+            'anything. Changes go only through the Capture folder: new '
+            'notes, links you approved, and edits you approved. Literature '
+            'and permanent notes arrive as drafts you save yourself. AI '
+            'slipbox additions are suggestions you accept in the app. '
             'Nothing else in your Claude settings changes. Restart Claude '
             'Code afterwards: it reads skills only when a session starts.',
             style: TextStyles.body,
@@ -675,15 +676,15 @@ class _SettingsPageState extends State<SettingsPage> {
     final error = installClaudeSkills(
       files,
       buildClaudeSkills(store.dir.path, store.aiDir.path),
-      legacy: legacySkillFile(),
+      legacy: legacySkillFiles(),
     );
     setState(() {}); // the status line follows
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           error ??
-              'Installed. Restart Claude Code, then try /marksource-fetch '
-                  'and a topic.',
+              'Installed. Restart Claude Code, then try /$skillName and a '
+                  'question.',
         ),
       ),
     );
@@ -1004,6 +1005,18 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       _Item(
         _Category.display,
+        'Animations',
+        'Fades, sliding panes and the graph easing into place. Off makes '
+            'every change instant.',
+        Switch(
+          key: const Key('setting-animations'),
+          value: state.animations,
+          onChanged: state.setAnimations,
+        ),
+        group: 'Interface',
+      ),
+      _Item(
+        _Category.display,
         'Box around formulas',
         'Formulas on their own line and worked solutions sit in a box, so '
             'they look the same in every note.',
@@ -1115,7 +1128,8 @@ class _SettingsPageState extends State<SettingsPage> {
           'Back up',
           'Copies this slipbox (notes, files, Markdown and AI slipbox) to a '
               'dated folder in Documents\\${VaultStore.backupsFolder}. Nothing '
-              'here changes.',
+              'here changes. A copy is also made once a day when the slipbox '
+              'opens; the last 7 of those are kept.',
           OutlinedButton.icon(
             key: const Key('setting-backup'),
             onPressed: _backUp,
@@ -1123,6 +1137,35 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: const Icon(Icons.backup_outlined, size: 18),
             label: const Text('Back up now'),
           ),
+        ),
+      // The ms command line (tool/ms_cli): what each command does, copyable.
+      for (final (cmd, does) in const [
+        (
+          'ms add "text"',
+          'Adds a fleeting note to the Inbox from Command Prompt. It shows '
+              'here within a second; with the app closed, at its next start.',
+        ),
+        (
+          'ms find word',
+          'Lists the notes whose text contains the word, any case, from the '
+              'Markdown copy.',
+        ),
+      ])
+        _Item(
+          _Category.files,
+          cmd,
+          does,
+          IconButton(
+            key: Key('cli-copy-${cmd.split(' ')[1]}'),
+            tooltip: 'Copy the command',
+            icon: Icon(Icons.copy_outlined, size: 18, color: Palette.muted),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: cmd));
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text('Copied: $cmd')));
+            },
+          ),
+          group: 'Command line',
         ),
       ..._aiItems(),
       _Item(
@@ -1156,20 +1199,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _Keycap(keys),
           group: 'Fixed (part of how the editors work)',
         ),
-      _Item(_Category.about, appName, '', _AboutHero(state: state), wide: true),
-      _Item(
-        _Category.about,
-        'Guide',
-        'How the method works and how to use the app.',
-        OutlinedButton.icon(
-          key: const Key('about-guide'),
-          onPressed: () => showGuide(context, widget.state),
-          style: _button,
-          icon: const Icon(Icons.help_outline, size: 18),
-          label: const Text('Open guide'),
-        ),
-        group: 'Help',
-      ),
+      // Untitled: the hero names the app itself.
+      _Item(_Category.about, '', '', _AboutHero(state: state), wide: true),
       _Item(
         _Category.about,
         'Version details',
@@ -1183,31 +1214,25 @@ class _SettingsPageState extends State<SettingsPage> {
               const SnackBar(content: Text('Version details copied.')),
             );
           },
-          icon: const Icon(Icons.copy, size: 18),
+          icon: const Icon(Icons.copy, size: 16),
         ),
-        group: 'Help',
       ),
       _Item(
         _Category.about,
         'Your data',
-        'Stays on this computer, in folders you choose: plain JSON '
-            '(slipbox format ${Vault.formatVersion}) plus a Markdown copy of '
-            'every note. No account, no tracking, nothing sent anywhere.',
+        'Stays on this computer as plain JSON and Markdown. No account, no '
+            'tracking.',
         const SizedBox.shrink(),
-        group: 'Help',
       ),
       _Item(
         _Category.about,
         'Open-source licences',
-        '$appName is built with Flutter and open-source packages: Markdown, '
-            'math, PDF reading, file pickers and the window frame.',
-        OutlinedButton(
+        'Built with Flutter and open-source packages.',
+        TextButton(
           key: const Key('about-licences'),
           onPressed: () => showLicences(context),
-          style: _button,
-          child: const Text('View licences'),
+          child: const Text('View', maxLines: 1),
         ),
-        group: 'Help',
       ),
     ];
   }
@@ -1249,7 +1274,7 @@ class _SettingsPageState extends State<SettingsPage> {
             key: const Key('settings-search'),
             controller: _search,
             onChanged: (_) => setState(() {}),
-            style: const TextStyle(fontSize: 13),
+            style: const TextStyle(fontSize: TextSize.ui),
             decoration: InputDecoration(
               hintText: 'Search settings...',
               prefixIcon: Icon(Icons.search, size: 16, color: Palette.faint),
@@ -1290,7 +1315,7 @@ class _SettingsPageState extends State<SettingsPage> {
         for (final g in groups) ...[
           if (g != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(left: 18, bottom: 6),
               child: Text(g, style: TextStyles.groupLabel),
             ),
           _Card(items: here.where((i) => i.group == g).toList()),
@@ -1323,7 +1348,7 @@ class _SettingsPageState extends State<SettingsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           nav(c.maxWidth < 760 ? 180 : 230),
-          VerticalDivider(width: 1, thickness: 1, color: Palette.border),
+          VerticalDivider(width: 1, thickness: 1, color: Palette.line),
           Expanded(
             child: ListView(
               // Each category opens at its top, not where the last one
@@ -1367,20 +1392,16 @@ class _CategoryTile extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 1),
     child: Material(
       color: selected ? Palette.selected : Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(Radii.medium),
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         hoverColor: Palette.hover,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           child: Row(
             children: [
-              Icon(
-                category.icon,
-                size: 17,
-                color: selected ? Palette.accent : Palette.muted,
-              ),
+              sectionGlyph(category.icon, size: 16, color: Palette.accent),
               const SizedBox(width: 10),
               Flexible(
                 child: Text(
@@ -1388,9 +1409,9 @@ class _CategoryTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected ? Palette.text : Palette.muted,
-                    fontSize: 13.5,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: Palette.text,
+                    fontSize: TextSize.ui,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),
@@ -1402,7 +1423,9 @@ class _CategoryTile extends StatelessWidget {
   );
 }
 
-/// A rounded group of setting rows with dividers between them.
+/// A group of setting rows as an inset card, in the manner of macOS System
+/// Settings (user decision, December 2026): raised and rounded on the page,
+/// hairlines between rows inset from the left.
 class _Card extends StatelessWidget {
   const _Card({required this.items});
 
@@ -1410,15 +1433,22 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: Palette.paper,
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: Palette.border),
+      color: Palette.raised,
+      borderRadius: BorderRadius.circular(Radii.large),
+      border: Border.all(color: Palette.line),
     ),
     child: Column(
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: Palette.border),
+          if (i > 0)
+            Divider(
+              height: 1,
+              indent: 18,
+              // Dark themes' hairline nearly matches the card's fill.
+              color: Palette.isDark ? Palette.border : Palette.line,
+            ),
           _Row(item: items[i]),
         ],
       ],
@@ -1441,7 +1471,7 @@ class _Row extends StatelessWidget {
           item.title,
           style: TextStyle(
             color: Palette.text,
-            fontSize: 14,
+            fontSize: TextSize.ui,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -1451,6 +1481,12 @@ class _Row extends StatelessWidget {
         ],
       ],
     );
+    if (item.wide && item.title.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: item.control,
+      );
+    }
     if (item.wide) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -1496,78 +1532,46 @@ class _AboutHero extends StatelessWidget {
   final AppState state;
 
   @override
-  Widget build(BuildContext context) {
-    const steps = ['Capture', 'Process', 'Read', 'Promote', 'Link', 'Write'];
-    return Column(
-      key: const Key('about-hero'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Palette.border),
-              ),
-              child: BrandMark(size: 38, fill: Palette.surface),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    appName,
-                    style: TextStyles.pageTitle.copyWith(fontSize: 22),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Version $appVersion',
-                    key: const Key('about-version'),
-                    style: TextStyles.meta,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'A slipbox that keeps the method: capture fast, empty the inbox, '
-          'write literature notes in your own words, and promote ideas to '
-          'permanent notes linked with reasons.',
-          style: TextStyles.body.copyWith(color: Palette.text, fontSize: 13.5),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (var i = 0; i < steps.length; i++) ...[
-              if (i > 0) Icon(Icons.east, size: 13, color: Palette.faint),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Palette.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  steps[i],
+  Widget build(BuildContext context) => Column(
+    key: const Key('about-hero'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          BrandMark(size: 36, fill: Palette.surface),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  appName,
                   maxLines: 1,
-                  style: TextStyle(color: Palette.text, fontSize: 12),
+                  style: TextStyles.pageTitle.copyWith(fontSize: 20),
                 ),
-              ),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
+                Text(
+                  'Version $appVersion',
+                  key: const Key('about-version'),
+                  maxLines: 1,
+                  style: TextStyles.meta,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Text(
+        'A slipbox that keeps the method.',
+        style: TextStyles.body.copyWith(color: Palette.text),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Capture  ·  Process  ·  Read  ·  Promote  ·  Link  ·  Write',
+        style: TextStyles.meta,
+      ),
+    ],
+  );
 }
 
 /// One changeable shortcut: its key (click to record a new one) and, once
@@ -1595,7 +1599,7 @@ class _HotkeyControl extends StatelessWidget {
           message: 'Click, then press the new keys',
           child: InkWell(
             key: Key('hotkey-${action.name}'),
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(Radii.small),
             onTap: () => showDialog<void>(
               context: context,
               builder: (_) => _RecordHotkeyDialog(state: state, action: action),
@@ -1607,12 +1611,15 @@ class _HotkeyControl extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: Palette.border),
+                      borderRadius: BorderRadius.circular(Radii.small),
+                      border: Border.all(color: Palette.line),
                     ),
                     child: Text(
                       'Set key',
-                      style: TextStyle(color: Palette.faint, fontSize: 12),
+                      style: TextStyle(
+                        color: Palette.faint,
+                        fontSize: TextSize.meta,
+                      ),
                     ),
                   )
                 : _Keycap(Hotkeys.label(action)),
@@ -1700,9 +1707,9 @@ class _RecordHotkeyDialogState extends State<_RecordHotkeyDialog> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Palette.surface,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(Radii.medium),
                   border: Border.all(
-                    color: keys == null ? Palette.border : Palette.accent,
+                    color: keys == null ? Palette.line : Palette.accent,
                   ),
                 ),
                 child: Text(
@@ -1722,14 +1729,20 @@ class _RecordHotkeyDialogState extends State<_RecordHotkeyDialog> {
                 Text(
                   problem,
                   key: const Key('hotkey-problem'),
-                  style: TextStyle(color: Palette.danger, fontSize: 12.5),
+                  style: TextStyle(
+                    color: Palette.danger,
+                    fontSize: TextSize.meta,
+                  ),
                 )
               else if (taken != null)
                 Text(
                   'Used by "${taken.label}". Saving moves it here and leaves '
                   'that one without a key.',
                   key: const Key('hotkey-taken'),
-                  style: TextStyle(color: Palette.warning, fontSize: 12.5),
+                  style: TextStyle(
+                    color: Palette.warning,
+                    fontSize: TextSize.meta,
+                  ),
                 ),
             ],
           ),
@@ -1770,10 +1783,13 @@ class _Keycap extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     decoration: BoxDecoration(
       color: Palette.raised,
-      borderRadius: BorderRadius.circular(5),
-      border: Border.all(color: Palette.border),
+      borderRadius: BorderRadius.circular(Radii.small),
+      border: Border.all(color: Palette.line),
     ),
-    child: Text(keys, style: TextStyle(color: Palette.text, fontSize: 12)),
+    child: Text(
+      keys,
+      style: TextStyle(color: Palette.text, fontSize: TextSize.meta),
+    ),
   );
 }
 
@@ -1826,16 +1842,16 @@ class _SettingsWindowState extends State<SettingsWindow> {
             child: Material(
               key: const Key('settings-window'),
               color: Palette.surface,
-              elevation: 24,
-              shadowColor: Colors.black,
-              borderRadius: BorderRadius.circular(10),
+              elevation: 8,
+              shadowColor: Colors.black.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(Radii.large),
               clipBehavior: Clip.antiAlias,
               child: Container(
                 width: width,
                 height: height,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Palette.border),
+                  borderRadius: BorderRadius.circular(Radii.large),
+                  border: Border.all(color: Palette.line),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1850,7 +1866,7 @@ class _SettingsWindowState extends State<SettingsWindow> {
                               'Settings - ${state.vaultName} - $appName',
                               style: TextStyle(
                                 color: Palette.muted,
-                                fontSize: 12.5,
+                                fontSize: TextSize.meta,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1867,7 +1883,7 @@ class _SettingsWindowState extends State<SettingsWindow> {
                         ],
                       ),
                     ),
-                    Divider(height: 1, color: Palette.border),
+                    Divider(height: 1, color: Palette.line),
                     Expanded(child: SettingsPage(state: state)),
                   ],
                 ),
@@ -1919,7 +1935,7 @@ class _ThemeTile extends StatelessWidget {
       child: InkWell(
         key: Key('setting-theme-${t.id}'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.medium),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1928,14 +1944,14 @@ class _ThemeTile extends StatelessWidget {
               height: 38,
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(Radii.medium),
                 border: Border.all(
-                  color: selected ? Palette.accent : Palette.border,
+                  color: selected ? Palette.accent : Palette.line,
                   width: selected ? 2 : 1,
                 ),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(Radii.small),
                 child: Row(
                   children: [
                     Container(width: 12, color: t.rail),
@@ -1964,7 +1980,7 @@ class _ThemeTile extends StatelessWidget {
               t.name,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: TextSize.tiny,
                 color: selected ? Palette.text : Palette.muted,
               ),
             ),
@@ -1974,6 +1990,3 @@ class _ThemeTile extends StatelessWidget {
     );
   }
 }
-
-/// Every installed command, for the Claude Code settings rows.
-final _skillList = skillNames.map((n) => '/$n').join(', ');

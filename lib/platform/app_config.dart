@@ -2,27 +2,51 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Where the slipbox lives, and every slipbox the app knows, remembered
-/// outside the slipboxes themselves so it survives moving one: `%APPDATA%\Zettel\config.json` on Windows,
-/// `~/.config/zettel/config.json` elsewhere. Broken or missing config means
-/// the default location; it never stops the app starting.
+/// outside the slipboxes themselves so it survives moving one:
+/// `%APPDATA%\Marksource\config.json` on Windows,
+/// `~/.config/marksource/config.json` elsewhere. Broken or missing config
+/// means the default location; it never stops the app starting.
 class AppConfig {
   AppConfig(this.file);
 
   final File file;
 
-  /// The platform's config file, or null if no home folder is known.
+  /// The platform's config file, or null if no home folder is known. Before
+  /// 1.4 it lived under `Zettel` (`zettel` elsewhere); see [adoptLegacy].
   static AppConfig? system() {
     final env = Platform.environment;
     final String? base;
+    final String? legacyBase;
     if (Platform.isWindows) {
       final appData = env['APPDATA'];
-      base = appData == null ? null : '$appData\\Zettel';
+      base = appData == null ? null : '$appData\\Marksource';
+      legacyBase = appData == null ? null : '$appData\\Zettel';
     } else {
       final home = env['HOME'];
-      base = home == null ? null : '$home/.config/zettel';
+      base = home == null ? null : '$home/.config/marksource';
+      legacyBase = home == null ? null : '$home/.config/zettel';
     }
     if (base == null || base.isEmpty) return null;
-    return AppConfig(File('$base${Platform.pathSeparator}config.json'));
+    final sep = Platform.pathSeparator;
+    final config = AppConfig(File('$base${sep}config.json'));
+    if (legacyBase != null) {
+      config.adoptLegacy(File('$legacyBase${sep}config.json'));
+    }
+    return config;
+  }
+
+  /// Copies [legacy] (the config from before the rename) to [file] once,
+  /// when [file] does not exist yet. A copy, not a move, so an older version
+  /// of the app still finds its own. Failing to copy is ignored: the app
+  /// then starts with defaults, as with any missing config.
+  void adoptLegacy(File legacy) {
+    try {
+      if (file.existsSync() || !legacy.existsSync()) return;
+      file.parent.createSync(recursive: true);
+      legacy.copySync(file.path);
+    } on Object {
+      // Leave it: a missing config means defaults.
+    }
   }
 
   Map<String, Object?> _read() {

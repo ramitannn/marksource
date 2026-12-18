@@ -81,7 +81,12 @@ class LiveMarkdownEditor extends StatefulWidget {
     this.autofocus = false,
     this.tags = false,
     this.restFocus,
+    this.lineNumbers = true,
   });
+
+  /// False hides the gutter whatever the setting says (Capture: a quick
+  /// thought needs no line 1).
+  final bool lineNumbers;
 
   /// Where focus goes when Esc finishes a paragraph, so the owner's
   /// shortcuts (Ctrl+Enter on Capture) keep working. Null lets it fall to
@@ -471,7 +476,7 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
     // Line numbers: each paragraph's first line as in the Markdown (Source
     // view and the .md file); the paragraph being typed in numbers every
     // line.
-    final numbered = widget.state.lineNumbers;
+    final numbered = widget.lineNumbers && widget.state.lineNumbers;
     final starts = blockStartLines(_blocks);
     final gutter = lineGutterWidth(
       _blocks.isEmpty ? 1 : starts.last + lineCount(_blocks.last) - 1,
@@ -557,9 +562,9 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
       key: const Key('live-editor'),
       decoration: BoxDecoration(
         color: Palette.paper,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.medium),
         border: Border.all(
-          color: _active != null ? Palette.accent : Palette.border,
+          color: _active != null ? Palette.accent : Palette.line,
         ),
       ),
       child: GestureDetector(
@@ -826,7 +831,7 @@ class MarkdownSyntaxController extends TextEditingController {
   static TextStyle get _math => TextStyle(
     fontFamily: TextStyles.mono,
     fontFamilyFallback: TextStyles.monoFallback,
-    fontSize: 15,
+    fontSize: TextSize.large,
     color: Palette.math,
   );
 
@@ -834,12 +839,14 @@ class MarkdownSyntaxController extends TextEditingController {
 
   /// `(note:1795950525874754)`: faint and small, so the id is there (the
   /// link needs it) but reads as a footnote, not as words.
-  static TextStyle get noteIdStyle =>
-      TextStyle(color: Palette.faint.withValues(alpha: 0.7), fontSize: 10.5);
+  static TextStyle get noteIdStyle => TextStyle(
+    color: Palette.faint.withValues(alpha: 0.7),
+    fontSize: TextSize.tiny,
+  );
   static TextStyle get _mono => TextStyle(
     fontFamily: TextStyles.mono,
     fontFamilyFallback: TextStyles.monoFallback,
-    fontSize: 15,
+    fontSize: TextSize.large,
   );
 
   /// A line of a code block: monospaced at the code box's line height.

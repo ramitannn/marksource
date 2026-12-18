@@ -55,7 +55,7 @@ void main() {
       ..select(Section.inbox)
       ..open(f.id)
       ..setLinksExpanded(true);
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

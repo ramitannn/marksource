@@ -66,7 +66,7 @@ class ColorMenu extends StatelessWidget {
     return MenuAnchor(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Palette.raised),
-        side: WidgetStatePropertyAll(BorderSide(color: Palette.border)),
+        side: WidgetStatePropertyAll(BorderSide(color: Palette.line)),
         padding: WidgetStatePropertyAll(EdgeInsets.all(10)),
       ),
       builder: (context, controller, _) => trigger(

@@ -36,7 +36,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final tmp = Directory.systemTemp.createTempSync('zettel_slipboxes');
+    final tmp = Directory.systemTemp.createTempSync('marksource_slipboxes');
     addTearDown(() => tmp.deleteSync(recursive: true));
     String sub(String name) => '${tmp.path}${Platform.pathSeparator}$name';
 
@@ -54,7 +54,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    AppState open() => tester.widget<ZettelApp>(find.byType(ZettelApp)).state;
+    AppState open() =>
+        tester.widget<MarksourceApp>(find.byType(MarksourceApp)).state;
     expect(config.slipboxes, hasLength(1), reason: 'the open one is listed');
 
     Future<void> menu() async {
@@ -125,7 +126,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final tmp = Directory.systemTemp.createTempSync('zettel_shared_prefs');
+    final tmp = Directory.systemTemp.createTempSync('marksource_shared_prefs');
     addTearDown(() => tmp.deleteSync(recursive: true));
     String sub(String name) => '${tmp.path}${Platform.pathSeparator}$name';
 
@@ -157,7 +158,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    AppState open() => tester.widget<ZettelApp>(find.byType(ZettelApp)).state;
+    AppState open() =>
+        tester.widget<MarksourceApp>(find.byType(MarksourceApp)).state;
 
     open().notifyListeners(); // a setting change writes the shared part
     expect(config.preferences['theme'], 'ember');

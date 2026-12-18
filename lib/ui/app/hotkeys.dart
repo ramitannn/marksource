@@ -85,7 +85,7 @@ const fixedHotkeys = [
 ];
 
 /// The shortcuts in use: the user's changes over the defaults. Applied by
-/// `ZettelApp` from `AppState.hotkeys`, like the theme, and read at build
+/// `MarksourceApp` from `AppState.hotkeys`, like the theme, and read at build
 /// time by every `CallbackShortcuts` and every hint that names a key.
 abstract final class Hotkeys {
   /// Action name -> encoded shortcut ('' = none). Missing = default.

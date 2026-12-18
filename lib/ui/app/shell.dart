@@ -16,12 +16,13 @@ import 'package:marksource/ui/note/pdf_reader.dart';
 import 'package:marksource/ui/pages/add_source_dialog.dart';
 import 'package:marksource/ui/pages/ai_vault_page.dart';
 import 'package:marksource/ui/pages/capture_page.dart';
+import 'package:marksource/ui/pages/drafts_page.dart';
 import 'package:marksource/ui/pages/folders_page.dart';
 import 'package:marksource/ui/pages/graph_page.dart';
 import 'package:marksource/ui/pages/list_page.dart';
-import 'package:marksource/ui/pages/placeholder_page.dart';
 import 'package:marksource/ui/pages/search_page.dart';
 import 'package:marksource/ui/pages/settings_page.dart';
+import 'package:marksource/ui/widgets/note_drafts.dart';
 import 'package:marksource/ui/widgets/resize_handle.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -126,7 +127,7 @@ class Shell extends StatelessWidget {
                             final divider = VerticalDivider(
                               width: 1,
                               thickness: 1,
-                              color: Palette.border,
+                              color: Palette.line,
                             );
 
                             final row = Row(
@@ -252,7 +253,7 @@ class Shell extends StatelessWidget {
                                   ),
                                 if (state.settingsOpen) ...[
                                   ModalBarrier(
-                                    color: const Color(0x99000000),
+                                    color: Palette.scrim,
                                     onDismiss: state.closeSettings,
                                   ),
                                   Center(child: SettingsWindow(state: state)),
@@ -271,9 +272,9 @@ class Shell extends StatelessWidget {
                                   ),
                                 ],
                                 if (state.pendingDiscard != null) ...[
-                                  const ModalBarrier(
+                                  ModalBarrier(
                                     dismissible: false,
-                                    color: Color(0x99000000),
+                                    color: Palette.scrim,
                                   ),
                                   Center(child: _DiscardPrompt(state: state)),
                                 ],
@@ -309,6 +310,7 @@ class Shell extends StatelessWidget {
         onDiscard: vault.discard,
         showPromote: true,
         folders: Section.inbox,
+        top: NoteDrafts(state: state),
       ),
       Section.sources => ListPage(
         state: state,
@@ -342,11 +344,7 @@ class Shell extends StatelessWidget {
       Section.graph => GraphPage(state: state),
       // Settings opens as a window over the app, never as a page.
       Section.settings => const SizedBox.shrink(),
-      Section.drafts => const PlaceholderPage(
-        title: 'Drafts',
-        subtitle: 'Pick a starting note, gather what it links to, and arrange it into a draft.',
-        text: 'Not built yet.',
-      ),
+      Section.drafts => DraftsPage(state: state),
       Section.search => SearchPage(state: state),
     };
   }
@@ -402,7 +400,7 @@ class _SaveErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Palette.dangerSurface,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(Radii.medium),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
@@ -412,7 +410,7 @@ class _SaveErrorBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 '$message Your latest changes are not saved yet.',
-                style: TextStyle(color: Palette.text, fontSize: 13),
+                style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
               ),
             ),
           ],
@@ -436,12 +434,12 @@ class _NoticeBanner extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: Material(
         color: Palette.raised,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.medium),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Palette.border),
+            borderRadius: BorderRadius.circular(Radii.medium),
+            border: Border.all(color: Palette.line),
           ),
           child: Row(
             children: [
@@ -450,7 +448,7 @@ class _NoticeBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   message,
-                  style: TextStyle(color: Palette.text, fontSize: 13),
+                  style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
                 ),
               ),
               if (onClose != null)

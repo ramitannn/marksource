@@ -13,7 +13,23 @@ Future<AppState> _capture(WidgetTester tester, String text) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final state = AppState(Vault())..captureDraft = text;
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
+  await tester.pumpAndSettle();
+  return state;
+}
+
+/// A note open for editing: Capture's Live view has no numbers.
+Future<AppState> _editing(WidgetTester tester, String text) async {
+  tester.view.physicalSize = const Size(1500, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final vault = Vault();
+  final note = vault.capture(text);
+  final state = AppState(vault)
+    ..select(Section.inbox)
+    ..open(note.id);
+  await tester.pumpWidget(MarksourceApp(state: state));
+  state.startEdit();
   await tester.pumpAndSettle();
   return state;
 }
@@ -26,7 +42,7 @@ void main() {
 
   testWidgets('Live numbers each paragraph by its first line, and every '
       'line of the paragraph being typed in', (tester) async {
-    await _capture(tester, '# Volume\n\nMethods\nRectangular\n\nLet R');
+    await _editing(tester, '# Volume\n\nMethods\nRectangular\n\nLet R');
     expect(_number(1), findsOneWidget);
     expect(_number(3), findsOneWidget);
     expect(_number(4), findsNothing, reason: 'inside a rendered paragraph');
@@ -68,8 +84,16 @@ void main() {
     expect(_number(5), findsNothing);
   });
 
-  testWidgets('Settings switch turns them off everywhere', (tester) async {
+  testWidgets('Capture Live has none: a quick thought needs no line 1', (
+    tester,
+  ) async {
     final state = await _capture(tester, 'one\n\ntwo');
+    expect(state.lineNumbers, isTrue);
+    expect(_number(1), findsNothing);
+  });
+
+  testWidgets('Settings switch turns them off everywhere', (tester) async {
+    final state = await _editing(tester, 'one\n\ntwo');
     expect(_number(1), findsOneWidget);
     state.setLineNumbers(false);
     await tester.pumpAndSettle();

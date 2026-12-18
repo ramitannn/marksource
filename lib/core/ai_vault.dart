@@ -174,7 +174,7 @@ class AiEntry {
   /// Accepted from a suggestion the assistant wrote to the inbox.
   final bool fromAssistant;
 
-  /// Folder path ("Zettel app/Code"), null for none. Groups the index and
+  /// Folder path ("Marksource/Code"), null for none. Groups the index and
   /// the files in AI/entries/ by topic.
   final String? folder;
 

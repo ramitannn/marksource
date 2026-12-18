@@ -328,7 +328,7 @@ class TableGridState extends State<TableGrid> {
       textAlign: TextAlign.center,
       maxLines: 1,
       style: TextStyle(
-        fontSize: 11.5,
+        fontSize: TextSize.tiny,
         color: active ? Palette.accent : Palette.faint,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
@@ -383,7 +383,7 @@ class TableGridState extends State<TableGrid> {
           style: TextButton.styleFrom(
             foregroundColor: Palette.muted,
             visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: 12.5),
+            textStyle: const TextStyle(fontSize: TextSize.meta),
           ),
           icon: Icon(icon, size: 16),
           label: Text(label, maxLines: 1, softWrap: false),
@@ -441,7 +441,7 @@ class TableGridState extends State<TableGrid> {
                   style: TextButton.styleFrom(
                     foregroundColor: Palette.danger,
                     visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: 12.5),
+                    textStyle: const TextStyle(fontSize: TextSize.meta),
                   ),
                   icon: const Icon(Icons.delete_outline, size: 16),
                   label: const Text(

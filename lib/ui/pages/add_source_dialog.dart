@@ -27,7 +27,7 @@ class AddSourceButton extends StatelessWidget {
       label: const Text('Add reference note'),
       style: OutlinedButton.styleFrom(
         foregroundColor: Palette.text,
-        side: BorderSide(color: Palette.border),
+        side: BorderSide(color: Palette.line),
         visualDensity: VisualDensity.compact,
       ),
     );
@@ -160,7 +160,10 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
               if (_error != null)
                 Text(
                   _error!,
-                  style: TextStyle(color: Palette.danger, fontSize: 13),
+                  style: TextStyle(
+                    color: Palette.danger,
+                    fontSize: TextSize.ui,
+                  ),
                 ),
             ],
           ),
@@ -195,8 +198,8 @@ class _PdfRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       decoration: BoxDecoration(
         color: Palette.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Palette.border),
+        borderRadius: BorderRadius.circular(Radii.medium),
+        border: Border.all(color: Palette.line),
       ),
       child: Row(
         children: [

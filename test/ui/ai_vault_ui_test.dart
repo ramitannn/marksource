@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marksource/app_state.dart';
-import 'package:marksource/core/ai_export.dart';
 import 'package:marksource/core/ai_vault.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/main.dart';
@@ -51,7 +50,7 @@ Future<void> _pump(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1500, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
 }
 
@@ -133,7 +132,7 @@ void main() {
   testWidgets("Claude's suggestion: shown, accepted, filed away", (
     tester,
   ) async {
-    final tmp = Directory.systemTemp.createTempSync('zettel_ai_ui');
+    final tmp = Directory.systemTemp.createTempSync('marksource_ai_ui');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final store = VaultStore(
       Directory('${tmp.path}${Platform.pathSeparator}V'),
@@ -181,59 +180,19 @@ void main() {
   });
 
   test('skill install never overwrites a file it did not write', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_skill');
+    final tmp = Directory.systemTemp.createTempSync('marksource_skill');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final f = File('${tmp.path}${Platform.pathSeparator}SKILL.md');
-    expect(installClaudeSkill(f, '---\nname: marksource\n---\nv1'), isNull);
-    expect(installClaudeSkill(f, '---\nname: marksource\n---\nv2'), isNull);
+    expect(installClaudeSkill(f, '---\nname: ms\n---\nv1'), isNull);
+    expect(installClaudeSkill(f, '---\nname: ms\n---\nv2'), isNull);
     expect(f.readAsStringSync(), endsWith('v2'));
     f.writeAsStringSync('someone else');
     expect(installClaudeSkill(f, 'x'), contains('left alone'));
     expect(f.readAsStringSync(), 'someone else');
   });
 
-  test('skill status: missing, current, another slipbox, not ours', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_skill_status');
-    addTearDown(() => tmp.deleteSync(recursive: true));
-    final f = File('${tmp.path}${Platform.pathSeparator}SKILL.md');
-    final here = buildClaudeSkill('C:/Here/AI');
-    expect(skillStatus(f, here), SkillStatus.missing);
-    installClaudeSkill(f, buildClaudeSkill('C:/Elsewhere/AI'));
-    expect(skillStatus(f, here), SkillStatus.stale);
-    installClaudeSkill(f, here);
-    expect(skillStatus(f, here), SkillStatus.current);
-    f.writeAsStringSync('someone else');
-    expect(skillStatus(f, here), SkillStatus.foreign);
-  });
-
-  test('the old /zettel-vault skill is replaced by /marksource', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_skill_rename');
-    addTearDown(() => tmp.deleteSync(recursive: true));
-    final sep = Platform.pathSeparator;
-    final skill = File('${tmp.path}${sep}marksource${sep}SKILL.md');
-    final old = File('${tmp.path}${sep}zettel-vault${sep}SKILL.md')
-      ..createSync(recursive: true)
-      ..writeAsStringSync(
-        buildClaudeSkill('C:/Here/AI')
-            .replaceFirst('name: marksource\n', 'name: zettel-vault\n'),
-      );
-    final here = buildClaudeSkill('C:/Here/AI');
-    // Only the old copy: offered as an update, not a fresh install.
-    expect(skillStatus(skill, here, legacy: old), SkillStatus.stale);
-    expect(installClaudeSkill(skill, here, legacy: old), isNull);
-    expect(skillStatus(skill, here, legacy: old), SkillStatus.current);
-    expect(old.parent.existsSync(), isFalse);
-
-    // An old-name folder someone else made is left alone.
-    old
-      ..createSync(recursive: true)
-      ..writeAsStringSync('someone else');
-    expect(installClaudeSkill(skill, here, legacy: old), isNull);
-    expect(old.readAsStringSync(), 'someone else');
-  });
-
   test('back up copies the slipbox to a dated folder, never over one', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_backup');
+    final tmp = Directory.systemTemp.createTempSync('marksource_backup');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final store = VaultStore(
       Directory('${tmp.path}${Platform.pathSeparator}Box'),

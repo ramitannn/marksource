@@ -142,7 +142,7 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
                   height: 36,
                   decoration: BoxDecoration(
                     color: _hsv.toColor(),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(Radii.medium),
                     border: Border.all(color: Palette.border),
                   ),
                 ),

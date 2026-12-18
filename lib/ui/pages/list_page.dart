@@ -22,7 +22,11 @@ class ListPage extends StatelessWidget {
     this.action,
     this.inbox = false,
     this.folders,
+    this.top,
   });
+
+  /// Shown between the header and the list (the Inbox's note drafts).
+  final Widget? top;
 
   /// Shows the notes as a folder tree, folded state kept per this section
   /// (Sources, Literature), with a New folder button.
@@ -81,6 +85,7 @@ class ListPage extends StatelessWidget {
                   icon: const Icon(Icons.create_new_folder_outlined, size: 19),
                 ),
         ),
+        ?top,
         Expanded(
           child: notes.isEmpty && (folders == null || !_hasEmptyFolder)
               ? EmptyMessage(empty)
@@ -335,7 +340,8 @@ class _NoteListState extends State<NoteList> {
         };
         final row = _NoteRow(
           key: Key('note-row-${n.id}'),
-          indent: depth * 18.0,
+          indent: depth * 14.0,
+          compact: tree != null,
           note: n,
           color: state.vault.displayColor(n),
           colorHint: _colorHint(n),
@@ -459,9 +465,9 @@ class _TypeRow extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
     child: Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(Radii.medium),
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         hoverColor: Palette.hover,
         onTap: onTap,
         child: Padding(
@@ -474,20 +480,15 @@ class _TypeRow extends StatelessWidget {
                 color: Palette.faint,
               ),
               const SizedBox(width: 4),
-              Icon(item.type.icon, size: 17, color: Palette.accent),
-              const SizedBox(width: 8),
+              // Quiet, so headings do not compete with the notes.
               Expanded(
                 child: Text(
-                  item.label,
+                  '${item.label.toUpperCase()}  ·  ${item.count}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyles.groupLabel.copyWith(
-                    color: Palette.text,
-                    fontSize: 13,
-                  ),
+                  style: TextStyles.meta.copyWith(letterSpacing: 0.6),
                 ),
               ),
-              Text('${item.count}', maxLines: 1, style: TextStyles.meta),
             ],
           ),
         ),
@@ -524,14 +525,14 @@ class _FolderRow extends StatelessWidget {
             color: over
                 ? Palette.accent.withValues(alpha: 0.14)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(Radii.medium),
             child: InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: onTap,
               onSecondaryTapUp: (d) => onMenu(d.globalPosition),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(6 + item.depth * 18.0, 6, 4, 6),
+                padding: EdgeInsets.fromLTRB(6 + item.depth * 14.0, 6, 4, 6),
                 child: Row(
                   children: [
                     Icon(
@@ -555,7 +556,7 @@ class _FolderRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Palette.text,
-                          fontSize: 13.5,
+                          fontSize: TextSize.ui,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -633,9 +634,9 @@ class _FolderDrop extends StatelessWidget {
                 Palette.raised,
               )
             : Palette.raised,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.medium),
         border: Border.all(
-          color: hovering.isNotEmpty ? Palette.accent : Palette.border,
+          color: hovering.isNotEmpty ? Palette.accent : Palette.line,
         ),
       ),
       child: Row(
@@ -667,7 +668,7 @@ class _DragChip extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: Palette.raised,
     elevation: 4,
-    borderRadius: BorderRadius.circular(6),
+    borderRadius: BorderRadius.circular(Radii.medium),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 260),
       child: Padding(
@@ -682,7 +683,7 @@ class _DragChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Palette.text, fontSize: 13),
+                style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
               ),
             ),
           ],
@@ -709,10 +710,16 @@ class _NoteRow extends StatefulWidget {
     this.open = false,
     this.showAge = false,
     this.indent = 0,
+    this.compact = false,
   });
 
   /// Left inset inside a folder tree.
   final double indent;
+
+  /// One line (every list page, not search): label and date (or Promote
+  /// and Discard on hover), no preview or type icon; the preview moves to a
+  /// tooltip and a dot shows the note's own colour.
+  final bool compact;
 
   /// The note shown in the pane: an accent bar on the row's left edge.
   final bool open;
@@ -783,6 +790,45 @@ class _NoteRowState extends State<_NoteRow> {
     );
   }
 
+  Widget _compactRow(String preview, Color? color, Widget meta) {
+    final row = Row(
+      children: [
+        SizedBox(
+          width: 14,
+          child: color == null
+              ? null
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+        ),
+        Expanded(
+          child: Text(
+            note.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
+          ),
+        ),
+        const SizedBox(width: 8),
+        meta,
+      ],
+    );
+    if (preview.isEmpty) return row;
+    return Tooltip(
+      message: preview,
+      waitDuration: const Duration(milliseconds: 600),
+      child: row,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
@@ -798,7 +844,7 @@ class _NoteRowState extends State<_NoteRow> {
           ignoring: !visible,
           child: AnimatedOpacity(
             opacity: visible ? 1 : 0,
-            duration: const Duration(milliseconds: 120),
+            duration: motion(context, 120),
             child: child,
           ),
         );
@@ -810,7 +856,7 @@ class _NoteRowState extends State<_NoteRow> {
         padding: EdgeInsets.fromLTRB(8 + widget.indent, 2, 8, 2),
         child: Material(
           color: selected ? Palette.selected : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.medium),
           clipBehavior: Clip.antiAlias,
           child: Container(
             // The open note: a slim accent bar on the left edge.
@@ -823,12 +869,14 @@ class _NoteRowState extends State<_NoteRow> {
               ),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.medium),
               hoverColor: Palette.hover,
               onTap: widget.onTap,
               onSecondaryTapUp: (d) => widget.onMenu(d.globalPosition),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+                padding: widget.compact
+                    ? const EdgeInsets.fromLTRB(10, 7, 8, 7)
+                    : const EdgeInsets.fromLTRB(12, 11, 8, 11),
                 // Narrow pane: date and actions move under the text, so the
                 // text keeps the full width instead of breaking mid-word.
                 child: LayoutBuilder(
@@ -842,7 +890,7 @@ class _NoteRowState extends State<_NoteRow> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Palette.text,
-                            fontSize: 14,
+                            fontSize: TextSize.large,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -907,6 +955,9 @@ class _NoteRowState extends State<_NoteRow> {
                         ),
                       ],
                     );
+                    if (widget.compact) {
+                      return _compactRow(preview, color, meta);
+                    }
                     final icon = Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Tooltip(

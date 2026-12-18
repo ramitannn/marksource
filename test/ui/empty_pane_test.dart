@@ -10,7 +10,7 @@ Future<AppState> _pump(WidgetTester tester, Vault vault) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final state = AppState(vault)..select(Section.inbox);
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
   return state;
 }
@@ -25,7 +25,8 @@ void main() {
     expect(find.text('Select a note to read it here.'), findsNothing);
     expect(find.text('2 waiting'), findsOneWidget);
     expect(find.text('Ctrl+N'), findsOneWidget);
-    expect(find.text('Ctrl+K'), findsOneWidget);
+    // Once here and once in the sidebar's search box.
+    expect(find.text('Ctrl+K'), findsNWidgets(2));
     expect(find.text('Ctrl+Shift+N'), findsOneWidget);
 
     // One width for every pill: a block, not a staircase.

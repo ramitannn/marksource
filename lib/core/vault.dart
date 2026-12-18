@@ -8,6 +8,15 @@ import 'package:marksource/core/note_links.dart';
 
 enum NoteType { fleeting, literature, reference, permanent }
 
+/// "Sonke Ahrens" + "2017" -> "ahrens2017". Last word of the author, letters
+/// only, lower case. Empty if there is no author yet.
+String suggestCitationKey(String author, String year) {
+  final words = author.trim().split(RegExp(r'\s+'));
+  final surname = words.last.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  if (surname.isEmpty) return '';
+  return '$surname${year.trim()}';
+}
+
 /// Bibliographic record carried only by reference notes. No interpretation.
 class Citation {
   final String author;
@@ -31,7 +40,11 @@ class Note {
   final String id;
   final NoteType type;
   final DateTime created;
-  final Citation? citation;
+
+  /// Bibliographic record; reference notes only. Changes only through
+  /// [Vault.editCitation].
+  Citation? get citation => _citation;
+  Citation? _citation;
   final Set<String> _keywords = {};
 
   // Title and body change only through Vault.editNote. Body is Markdown.
@@ -45,7 +58,7 @@ class Note {
     this._title = '',
     this._body = '',
     required this.created,
-    this.citation,
+    this._citation,
   });
 
   String get title => _title;
@@ -82,6 +95,30 @@ class Link {
   final String reason;
 
   const Link(this.fromId, this.toId, this.reason);
+}
+
+/// One step of an outline: a permanent note, and the bridge written before
+/// it (how the text gets from the previous note to this one).
+class OutlinePart {
+  OutlinePart._(this.noteId, [this._bridge = '']);
+
+  final String noteId;
+  String _bridge;
+  String get bridge => _bridge;
+}
+
+/// A draft in the making (Drafts page; the method's reassemble step):
+/// permanent notes in the order the writing will follow. It points at the
+/// notes and never changes them; the text is built on export.
+class Outline {
+  Outline._(this.id, this._title, this.created);
+
+  final String id;
+  final DateTime created;
+  String _title;
+  String get title => _title;
+  final List<OutlinePart> _parts = [];
+  List<OutlinePart> get parts => UnmodifiableListView(_parts);
 }
 
 /// Thrown when an action would break a Zettelkasten method rule.
@@ -137,6 +174,7 @@ class Vault {
   final List<Note> _notes = [];
   final Map<String, Note> _byId = {}; // index over _notes, kept in step
   final List<Link> _links = [];
+  final List<Outline> _outlines = [];
   final Map<String, int> _keywordColors = {};
 
   /// Every folder, parents included, so empty folders exist too.
@@ -250,6 +288,9 @@ class Vault {
     _notes.removeWhere((n) => set.contains(n.id));
     set.forEach(_byId.remove);
     _links.removeWhere((l) => set.contains(l.fromId) || set.contains(l.toId));
+    for (final o in _outlines) {
+      o._parts.removeWhere((p) => set.contains(p.noteId));
+    }
     _unlinkGone();
     _changed();
   }
@@ -493,6 +534,32 @@ class Vault {
     // A link to a note deleted while this one was open for editing.
     note._body = unlinkNotes(body, (id) => !_byId.containsKey(id));
     if (title != null) note._title = title.trim();
+    note._updated = DateTime.now();
+    _changed();
+  }
+
+  /// Corrects a reference note's bibliographic record (author, title,
+  /// year, pages). The citation key stays unique: one source, one
+  /// reference note. The note's title follows the source's title.
+  void editCitation(String id, Citation citation) {
+    final note = _require(id);
+    if (note.type != NoteType.reference) {
+      throw VaultRuleError('Only reference notes have bibliographic details');
+    }
+    if (citation.title.trim().isEmpty) {
+      throw VaultRuleError("A reference needs the source's title");
+    }
+    if (citation.citationKey.trim().isEmpty) {
+      throw VaultRuleError('A reference needs a citation key');
+    }
+    final same = findReference(citation.citationKey);
+    if (same != null && same.id != id) {
+      throw VaultRuleError(
+        'Reference ${citation.citationKey} already exists; one source, one reference note',
+      );
+    }
+    note._citation = citation;
+    note._title = citation.title.trim();
     note._updated = DateTime.now();
     _changed();
   }
@@ -932,9 +999,94 @@ class Vault {
     return result;
   }
 
-  /// Joins bodies in the user's chosen order into a draft.
-  String draft(List<String> orderedIds) =>
-      orderedIds.map((id) => _require(id).body).join('\n\n');
+  // Outlines (drafts). Only permanent notes go in: writing is reassembled
+  // from finished ideas, not from inbox scraps or summaries of one source.
+
+  List<Outline> get outlines => UnmodifiableListView(_outlines);
+
+  Outline? outlineById(String id) =>
+      _outlines.where((o) => o.id == id).firstOrNull;
+
+  Outline _requireOutline(String id) =>
+      outlineById(id) ?? (throw VaultRuleError('No draft with id $id'));
+
+  Note _requirePermanent(String id) {
+    final n = _require(id);
+    if (n.type != NoteType.permanent) {
+      throw VaultRuleError(
+        'Only permanent notes go into a draft; promote this note first',
+      );
+    }
+    return n;
+  }
+
+  /// A new outline starting from [startId], titled after it unless [title]
+  /// is given.
+  Outline newOutline(String startId, {String? title}) {
+    final start = _requirePermanent(startId);
+    final name = (title ?? '').trim();
+    final o = Outline._(
+      _newId(),
+      name.isEmpty ? start.title : name,
+      DateTime.now(),
+    ).._parts.add(OutlinePart._(start.id));
+    _outlines.add(o);
+    _changed();
+    return o;
+  }
+
+  void renameOutline(String id, String title) {
+    final t = title.trim();
+    if (t.isEmpty) throw VaultRuleError('A draft needs a title');
+    final o = _requireOutline(id);
+    if (o._title == t) return;
+    o._title = t;
+    _changed();
+  }
+
+  /// Adds [noteId] at [at] (default: the end). A note goes in once.
+  void addToOutline(String id, String noteId, {int? at}) {
+    final o = _requireOutline(id);
+    _requirePermanent(noteId);
+    if (o._parts.any((p) => p.noteId == noteId)) {
+      throw VaultRuleError('That note is already in this draft');
+    }
+    final i = (at ?? o._parts.length).clamp(0, o._parts.length);
+    o._parts.insert(i, OutlinePart._(noteId));
+    _changed();
+  }
+
+  void removeFromOutline(String id, int index) {
+    final o = _requireOutline(id);
+    if (index < 0 || index >= o._parts.length) return;
+    o._parts.removeAt(index);
+    _changed();
+  }
+
+  /// Moves the part at [from] so it ends up at [to] (both in the list as it
+  /// is before the move).
+  void moveInOutline(String id, int from, int to) {
+    final o = _requireOutline(id);
+    if (from < 0 || from >= o._parts.length) return;
+    final part = o._parts.removeAt(from);
+    o._parts.insert(to.clamp(0, o._parts.length), part);
+    _changed();
+  }
+
+  void setBridge(String id, int index, String bridge) {
+    final o = _requireOutline(id);
+    if (index < 0 || index >= o._parts.length) return;
+    final b = bridge.trim();
+    if (o._parts[index]._bridge == b) return;
+    o._parts[index]._bridge = b;
+    _changed();
+  }
+
+  void deleteOutline(String id) {
+    final before = _outlines.length;
+    _outlines.removeWhere((o) => o.id == id);
+    if (_outlines.length != before) _changed();
+  }
 
   void dispose() => _changes.close();
 
@@ -949,8 +1101,11 @@ class Vault {
   //               "color"?, "folder"? }],
   //   "links": [{ "from", "to", "reason" }],
   //   "keywordColors"?: { "keyword": "#rrggbb" },
-  //   "folders"?: ["Calculus", "Calculus/Limits"]
+  //   "folders"?: ["Calculus", "Calculus/Limits"],
+  //   "outlines"?: [{ "id", "title", "created",
+  //                   "parts": [{ "note", "bridge"? }] }]
   // }
+  // Outlines (drafts) are optional; a part whose note is gone is dropped.
   // Folders are "/"-separated paths. Like colours they are optional; a
   // folder name that is not valid on disk is dropped on load.
   // Colours are "#rrggbb". They are optional and cosmetic, so a malformed
@@ -997,6 +1152,22 @@ class Vault {
         for (final e in _keywordColors.entries) e.key: _hex(e.value),
       },
     if (_folders.isNotEmpty) 'folders': folders,
+    if (_outlines.isNotEmpty)
+      'outlines': [
+        for (final o in _outlines)
+          {
+            'id': o.id,
+            'title': o._title,
+            'created': o.created.toIso8601String(),
+            'parts': [
+              for (final p in o._parts)
+                {
+                  'note': p.noteId,
+                  if (p._bridge.isNotEmpty) 'bridge': p._bridge,
+                },
+            ],
+          },
+      ],
   };
 
   static String? _tryFolder(Object? raw) {
@@ -1119,6 +1290,33 @@ class Vault {
     if (fs is List) {
       for (final f in fs.map(_tryFolder).nonNulls) {
         v._ensureFolder(f);
+      }
+    }
+    final os = json['outlines'];
+    if (os is List) {
+      for (final (i, raw) in os.indexed) {
+        if (raw is! Map<String, Object?>) {
+          throw VaultFormatError('draft $i: not an object');
+        }
+        final where = 'draft $i';
+        final id = field<String>(raw, 'id', where);
+        final created = DateTime.tryParse(field<String>(raw, 'created', where));
+        if (created == null) throw VaultFormatError('$where: bad created date');
+        final o = Outline._(id, field<String>(raw, 'title', where), created);
+        for (final p in field<List>(raw, 'parts', where)) {
+          if (p is! Map<String, Object?>) {
+            throw VaultFormatError('$where: part not an object');
+          }
+          final note = p['note'];
+          if (note is! String || !ids.contains(note)) continue;
+          final bridge = p['bridge'];
+          o._parts.add(OutlinePart._(note, bridge is String ? bridge : ''));
+        }
+        v._outlines.add(o);
+        final micros = int.tryParse(id);
+        if (micros != null && micros > v._lastIdMicros) {
+          v._lastIdMicros = micros;
+        }
       }
     }
     // Dead inline links left by deletions before they were cleaned up.

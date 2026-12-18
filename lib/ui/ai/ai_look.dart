@@ -3,6 +3,7 @@
 library;
 
 import 'package:marksource/core/ai_vault.dart';
+import 'package:marksource/ui/look/ai_mark.dart';
 import 'package:marksource/ui/look/colors.dart';
 import 'package:marksource/ui/look/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,10 +34,10 @@ Color? aiTagColor(AiVault ai, String tag) => switch (ai.tagColor(tag)) {
   null => null,
 };
 
-/// The AI vault's mark: a sparkle in a rounded square. Neutral on purpose;
-/// the Claude logo is Anthropic's trademark and is not used here.
-class AiMark extends StatelessWidget {
-  const AiMark({super.key, this.size = 28});
+/// The AI slipbox's badge: [AiMark] in a rounded square. The app's own
+/// drawing; the Claude logo is Anthropic's trademark and is not used here.
+class AiBadge extends StatelessWidget {
+  const AiBadge({super.key, this.size = 28});
 
   final double size;
 
@@ -47,9 +48,11 @@ class AiMark extends StatelessWidget {
     decoration: BoxDecoration(
       color: Palette.raised,
       borderRadius: BorderRadius.circular(size * 0.28),
-      border: Border.all(color: Palette.border),
+      border: Border.all(color: Palette.line),
     ),
-    child: Icon(Icons.auto_awesome, size: size * 0.58, color: Palette.accent),
+    child: Center(
+      child: AiMark(size: size * 0.62, color: Palette.accent),
+    ),
   );
 }
 

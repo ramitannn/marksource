@@ -19,11 +19,15 @@ class LocalGraph extends StatelessWidget {
     required this.state,
     required this.centreId,
     required this.depth,
+    this.quiet = false,
   });
 
   final AppState state;
   final String centreId;
   final int depth;
+
+  /// Dots and lines only: see [ForceGraph.quiet].
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +58,7 @@ class LocalGraph extends StatelessWidget {
       centreId: centreId,
       emptyText: 'No links yet, so nothing sits around this note.',
       hint: 'Click a note to open it. Drag to rearrange.',
+      quiet: quiet,
     );
   }
 }
@@ -91,8 +96,8 @@ typedef GraphLink = (String, String);
 /// Force-directed graph of [items] and [links], drawn with a hand-rolled
 /// simulation (no package).
 ///
-/// Repulsion is all-pairs up to 150 nodes, then neighbouring grid cells
-/// only, so a few thousand nodes stay smooth.
+/// Layout is [GraphSim] (graph_sim.dart). A graph opens already settled
+/// as far as a short time budget allows, so it does not swirl into place.
 class ForceGraph extends StatefulWidget {
   const ForceGraph({
     super.key,
@@ -106,6 +111,7 @@ class ForceGraph extends StatefulWidget {
     this.paintKey,
     this.emptyText = 'Nothing to show.',
     this.hint = 'Click to open.',
+    this.quiet = false,
   });
 
   final List<GraphItem> items;
@@ -128,6 +134,10 @@ class ForceGraph extends StatefulWidget {
   final Key? paintKey;
   final String emptyText;
   final String hint;
+
+  /// Dots and lines only, for a small graph beside other content: no hint
+  /// line and no labels, except the name of the dot under the pointer.
+  final bool quiet;
 
   /// Large graphs lay out on a worker isolate. Tests that drive a large
   /// graph frame by frame turn this off, since a worker answers in real
@@ -152,6 +162,7 @@ class NoteGraph extends StatelessWidget {
     this.paintKey,
     this.emptyText = 'Nothing to show.',
     this.hint = 'Click a note to open it.',
+    this.quiet = false,
   });
 
   final AppState state;
@@ -163,6 +174,7 @@ class NoteGraph extends StatelessWidget {
   final Key? paintKey;
   final String emptyText;
   final String hint;
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +204,7 @@ class NoteGraph extends StatelessWidget {
       centreId: centreId,
       selectedId: selectedId,
       interactive: interactive,
+      quiet: quiet,
       paintKey: paintKey,
       emptyText: emptyText,
       hint: hint,
@@ -224,8 +237,7 @@ class _Edge {
   final _Node b;
 }
 
-class _ForceGraphState extends State<ForceGraph>
-    with SingleTickerProviderStateMixin {
+class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
   /// The layout (graph_sim.dart): run here for graphs up to
   /// [GraphSim.largeGraph] nodes, on a worker isolate ([_worker]) above, so
   /// a large graph settling never holds up hovering, panning or the rest of
@@ -237,6 +249,14 @@ class _ForceGraphState extends State<ForceGraph>
   double _reheatTo = 0;
 
   late final Ticker _ticker = createTicker((_) => _step());
+
+  /// Eases [_scale] towards [_targetScale] after a wheel or trackpad
+  /// scroll, keeping [_zoomWorld] under [_zoomAt], as Obsidian's graph does.
+  late final Ticker _zoomTicker = createTicker(_zoomFrame);
+  double _targetScale = 1;
+  Offset _zoomAt = Offset.zero;
+  Offset _zoomWorld = Offset.zero;
+  Duration _zoomLast = Duration.zero;
   final Map<String, _Node> _nodes = {};
   List<_Node> _list = const [];
 
@@ -250,6 +270,7 @@ class _ForceGraphState extends State<ForceGraph>
   double _scale = 1;
   Offset _pan = Offset.zero;
   bool _userView = false; // zoomed or panned by hand: stop auto-fitting
+  bool _fitted = false; // first fit snaps; later ones ease
   bool _reduceMotion = false;
   bool _started = false;
   String? _hovered;
@@ -276,6 +297,7 @@ class _ForceGraphState extends State<ForceGraph>
   @override
   void dispose() {
     _ticker.dispose();
+    _zoomTicker.dispose();
     _worker?.dispose();
     for (final tp in _labels.values) {
       tp.dispose();
@@ -301,6 +323,7 @@ class _ForceGraphState extends State<ForceGraph>
     _byId = byId;
 
     final previous = Map.of(_nodes);
+    final kept = ids.where(previous.containsKey).length;
     _nodes.clear();
     final depths = widget.depths;
     if (depths != null) {
@@ -361,20 +384,39 @@ class _ForceGraphState extends State<ForceGraph>
       eb[e] = _edges[e].b.index;
     }
     final pinned = _nodes[widget.centreId]?.index ?? -1;
-    _alpha = 1;
+    // Most notes already placed (one added, a filter changed): warm the
+    // layout a little instead of shaking all of it.
+    _alpha = kept > 0 && kept * 2 >= n ? 0.3 : 1;
     _reheatTo = 0;
     if (n > GraphSim.largeGraph &&
         ForceGraph.layoutOnWorker &&
         !_reduceMotion &&
         !(_worker?.failed ?? false)) {
       _sim = null;
-      (_worker ??= GraphSimWorker(
-        onStep: _applyStep,
-      )).start(xs, ys, ea, eb, pinned: pinned);
+      (_worker ??= GraphSimWorker(onStep: _applyStep)).start(
+        xs,
+        ys,
+        ea,
+        eb,
+        pinned: pinned,
+        alpha: _alpha,
+        settle: _workerSettle,
+      );
     } else {
       _worker?.dispose();
       _worker = null;
-      _sim = GraphSim(x: xs, y: ys, edgeA: ea, edgeB: eb, pinned: pinned);
+      final sim = _sim = GraphSim(
+        x: xs,
+        y: ys,
+        edgeA: ea,
+        edgeB: eb,
+        pinned: pinned,
+        alpha: _alpha,
+      );
+      // Settle before the first frame: a few hundred notes take a few
+      // milliseconds, so the graph opens still rather than bouncing.
+      sim.settle(_settleBudget);
+      _copyPositions(sim);
     }
     if (_reduceMotion) {
       while (_alpha > GraphSim.minAlpha) {
@@ -386,6 +428,12 @@ class _ForceGraphState extends State<ForceGraph>
   }
 
   Map<String, GraphItem> _byId = {};
+
+  /// Time spent settling a graph laid out here before it is first drawn
+  /// (a one-off cost, on the UI thread), and on the worker for a large one
+  /// (off it; the seeded layout shows meanwhile).
+  static const _settleBudget = Duration(milliseconds: 16);
+  static const _workerSettle = Duration(milliseconds: 250);
 
   void _add(String id, Map<String, _Node> previous, Offset seed) {
     final item = _byId[id];
@@ -399,6 +447,10 @@ class _ForceGraphState extends State<ForceGraph>
     if (sim == null) return;
     sim.dragging = _nodes[_dragging]?.index ?? -1;
     sim.step();
+    _copyPositions(sim);
+  }
+
+  void _copyPositions(GraphSim sim) {
     for (final node in _list) {
       node
         ..x = sim.x[node.index]
@@ -500,20 +552,70 @@ class _ForceGraphState extends State<ForceGraph>
           ),
         )
         .clamp(widget.interactive ? 0.1 : 0.3, 1.0);
-    _scale += (target - _scale) * (_reduceMotion ? 1 : 0.15);
+    // The first fit snaps: easing in from 1x on opening read as a bounce.
+    _scale += (target - _scale) * (_reduceMotion || !_fitted ? 1 : 0.15);
+    _fitted = true;
     _pan = Offset.zero;
   }
 
+  static const _minScale = 0.1, _maxScale = 3.0;
+
+  /// Zoom by [factor] around [at]. Sets a target the view eases to, so a
+  /// burst of wheel notches reads as one smooth glide rather than jumps.
   void _zoom(Offset at, double factor) {
-    final world = _toWorld(at);
+    if (!_zoomTicker.isActive) _targetScale = _scale;
+    _targetScale = (_targetScale * factor).clamp(_minScale, _maxScale);
+    _zoomAt = at;
+    // The world point under the pointer as drawn now, so the glide pivots
+    // on what the user is looking at even mid-animation.
+    _zoomWorld = _toWorld(at);
+    _userView = true;
+    if (_reduceMotion) {
+      _applyZoom(_targetScale);
+      return;
+    }
+    if (!_zoomTicker.isActive) {
+      _zoomLast = Duration.zero;
+      _zoomTicker.start();
+    }
+  }
+
+  void _applyZoom(double scale) {
     setState(() {
-      _userView = true;
-      _scale = (_scale * factor).clamp(0.1, 3.0);
-      _pan = at - _origin - world * _scale;
+      _scale = scale;
+      _pan = _zoomAt - _origin - _zoomWorld * _scale;
     });
   }
 
-  void _fit() => setState(() => _userView = false);
+  void _zoomFrame(Duration elapsed) {
+    final dt = (elapsed - _zoomLast).inMicroseconds / 1e6;
+    _zoomLast = elapsed;
+    // Exponential ease, frame-rate independent: about 90% of the way in
+    // 0.2 s. Eased in log space so zooming in and out feel the same.
+    final k = 1 - math.exp(-dt / 0.085);
+    final now = math.log(_scale), goal = math.log(_targetScale);
+    if ((goal - now).abs() < 0.002) {
+      _zoomTicker.stop();
+      _applyZoom(_targetScale);
+      return;
+    }
+    _applyZoom(math.exp(now + (goal - now) * k));
+  }
+
+  void _fit() {
+    _zoomTicker.stop();
+    setState(() => _userView = false);
+  }
+
+  /// How visible labels are at the current zoom: none zoomed out, fading
+  /// in between [_labelFadeFrom] and [_labelFadeTo], full beyond.
+  static const _labelFadeFrom = 0.55, _labelFadeTo = 0.9;
+  double get _labelOpacity {
+    if (!widget.interactive) return 1;
+    final t = ((_scale - _labelFadeFrom) / (_labelFadeTo - _labelFadeFrom))
+        .clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t); // smoothstep
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -561,19 +663,24 @@ class _ForceGraphState extends State<ForceGraph>
             _dragging = null;
             _panning = false;
           },
-          child: CustomPaint(
-            key: widget.paintKey,
-            size: size,
-            painter: _GraphPainter(
-              nodes: _list,
-              edges: _edges,
-              centreId: widget.centreId,
-              selectedId: widget.selectedId,
-              hovered: _hovered,
-              origin: _origin + _pan,
-              scale: _scale,
-              allLabels: !widget.interactive || _scale >= 0.75,
-              labels: _labels,
+          // The graph repaints every frame while it moves or is hovered;
+          // the boundary keeps that from repainting the rest of the window.
+          child: RepaintBoundary(
+            child: CustomPaint(
+              key: widget.paintKey,
+              size: size,
+              painter: _GraphPainter(
+                nodes: _list,
+                edges: _edges,
+                centreId: widget.centreId,
+                selectedId: widget.selectedId,
+                hovered: _hovered,
+                origin: _origin + _pan,
+                scale: _scale,
+                labelOpacity: _labelOpacity,
+                labels: _labels,
+                quiet: widget.quiet,
+              ),
             ),
           ),
         );
@@ -581,7 +688,10 @@ class _ForceGraphState extends State<ForceGraph>
           canvas = Listener(
             onPointerSignal: (e) {
               if (e is PointerScrollEvent) {
-                _zoom(e.localPosition, e.scrollDelta.dy > 0 ? 0.9 : 1 / 0.9);
+                // A mouse notch is about 100 px (a 14% step); trackpads
+                // send many small deltas and zoom in proportion.
+                final dy = e.scrollDelta.dy.clamp(-300.0, 300.0);
+                _zoom(e.localPosition, math.exp(-dy * 0.0015));
               }
             },
             child: canvas,
@@ -601,24 +711,25 @@ class _ForceGraphState extends State<ForceGraph>
               onExit: (_) => setState(() => _hovered = null),
               child: canvas,
             ),
-            Positioned(
-              left: 16,
-              bottom: 14,
-              right: 16,
-              child: IgnorePointer(
-                child: Text(
-                  _nodes.length <= 1 && widget.centreId != null ||
-                          _nodes.isEmpty
-                      ? widget.emptyText
-                      : hoveredItem != null
-                      ? (hoveredItem.detail ?? hoveredItem.label)
-                      : widget.hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyles.meta,
+            if (!widget.quiet || hoveredItem != null)
+              Positioned(
+                left: 16,
+                bottom: 14,
+                right: 16,
+                child: IgnorePointer(
+                  child: Text(
+                    _nodes.length <= 1 && widget.centreId != null ||
+                            _nodes.isEmpty
+                        ? widget.emptyText
+                        : hoveredItem != null
+                        ? (hoveredItem.detail ?? hoveredItem.label)
+                        : widget.hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyles.meta,
+                  ),
                 ),
               ),
-            ),
             if (widget.interactive && _userView)
               Positioned(
                 right: 12,
@@ -650,9 +761,13 @@ class _GraphPainter extends CustomPainter {
     required this.hovered,
     required this.origin,
     required this.scale,
-    required this.allLabels,
+    required this.labelOpacity,
     required this.labels,
+    this.quiet = false,
   });
+
+  /// Labels only for the hovered dot (the hint line names it).
+  final bool quiet;
 
   final List<_Node> nodes;
   final List<_Edge> edges;
@@ -663,7 +778,10 @@ class _GraphPainter extends CustomPainter {
   /// Screen position of the world origin (centre plus pan).
   final Offset origin;
   final double scale;
-  final bool allLabels;
+
+  /// Opacity of ordinary labels (0 hides them). Labels of the open,
+  /// selected, hovered and hovered-neighbour notes always show in full.
+  final double labelOpacity;
   final Map<String, TextPainter> labels;
 
   /// How far past the edge of the view a node still counts as visible: its
@@ -818,12 +936,31 @@ class _GraphPainter extends CustomPainter {
     // a fainter one the hovered note.
     // Labels drawn this frame; the rest of the cache is released below.
     final used = <String>{};
+    final fadeLabels = labelOpacity > 0.01;
+    final faded = <(TextPainter, Offset)>[];
+    final solid = <(TextPainter, Offset)>[];
     for (final n in visible) {
       final id = n.item.id;
       final isCentre = id == centreId;
       final marked = isCentre || id == selectedId;
       final hot = id == hovered;
-      if (!marked && !hot && !allLabels && !focus.contains(id)) continue;
+      final always = marked || hot || focus.contains(id);
+      if (quiet && !hot) {
+        if (marked) {
+          // Still ring the open note, without its name.
+          final r = _ForceGraphState.radiusOf(n, isCentre) * rScale;
+          canvas.drawCircle(
+            Offset(ox + n.x * s, oy + n.y * s),
+            r + 3,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2
+              ..color = Palette.accent,
+          );
+        }
+        continue;
+      }
+      if (!always && !fadeLabels) continue;
       final r = _ForceGraphState.radiusOf(n, isCentre) * rScale;
       final p = Offset(ox + n.x * s, oy + n.y * s);
       final fade = dimming && !focus.contains(id) ? 0.3 : 1.0;
@@ -844,7 +981,28 @@ class _GraphPainter extends CustomPainter {
       final key = '$id|$label|$bright|$marked|$fade|${Palette.version}';
       final tp = labels[key] ??= _layoutLabel(label, bright, marked, fade);
       used.add(key);
-      tp.paint(canvas, p + Offset(-tp.width / 2, r + 5));
+      final at = p + Offset(-tp.width / 2, r + 5);
+      if (always || labelOpacity >= 0.99) {
+        solid.add((tp, at));
+      } else {
+        faded.add((tp, at));
+      }
+    }
+    // Fading labels share one translucent layer, so the cached layouts are
+    // reused at any opacity and the layer exists only mid-fade.
+    if (faded.isNotEmpty) {
+      canvas.saveLayer(
+        Offset.zero & size,
+        Paint()..color = Color.fromRGBO(0, 0, 0, labelOpacity),
+      );
+      for (final (tp, at) in faded) {
+        tp.paint(canvas, at);
+      }
+      canvas.restore();
+    }
+    // Full-strength labels (open, hovered and their neighbours) on top.
+    for (final (tp, at) in solid) {
+      tp.paint(canvas, at);
     }
     _trimLabels(used);
   }
@@ -878,7 +1036,7 @@ class _GraphPainter extends CustomPainter {
       text: TextSpan(
         text: label.length > 28 ? '${label.substring(0, 27)}...' : label,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: TextSize.meta,
           color: (bright ? Palette.text : Palette.muted).withValues(
             alpha: fade,
           ),

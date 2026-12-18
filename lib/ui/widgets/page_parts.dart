@@ -20,7 +20,7 @@ class PageHeader extends StatelessWidget {
   /// there however narrow the pane (New folder).
   final Widget? titleTrailing;
 
-  /// The count as an accent pill: a queue to work through (the inbox).
+  /// The count in the accent colour: a queue to work through (the inbox).
   final bool countAccent;
 
   final String title;
@@ -55,24 +55,19 @@ class PageHeader extends StatelessWidget {
         if (count != null) ...[
           const SizedBox(width: 8),
           if (countAccent && count! > 0)
-            Container(
+            Text(
+              '$count',
               key: const Key('page-count-pill'),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-              decoration: BoxDecoration(
-                color: Palette.accent.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: Palette.accent,
-                ),
+              style: TextStyles.meta.copyWith(
+                fontSize: TextSize.large,
+                color: Palette.accent,
               ),
             )
           else
-            Text('$count', style: TextStyles.meta.copyWith(fontSize: 14)),
+            Text(
+              '$count',
+              style: TextStyles.meta.copyWith(fontSize: TextSize.large),
+            ),
         ],
       ],
     );

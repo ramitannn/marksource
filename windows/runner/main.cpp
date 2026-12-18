@@ -21,9 +21,12 @@ flutter::GpuPreference ReadGpuPreference() {
   if (_wdupenv_s(&app_data, &length, L"APPDATA") != 0 || app_data == nullptr) {
     return flutter::GpuPreference::NoPreference;
   }
-  std::wstring path = std::wstring(app_data) + L"\\Zettel\\config.json";
+  const std::wstring base(app_data);
   free(app_data);
-  std::ifstream file(path);
+  // %APPDATA%\Marksource since 1.4. Until the app has run once and copied
+  // its config there, the old %APPDATA%\Zettel copy holds the setting.
+  std::ifstream file(base + L"\\Marksource\\config.json");
+  if (!file) file.open(base + L"\\Zettel\\config.json");
   if (!file) return flutter::GpuPreference::NoPreference;
   std::stringstream buffer;
   buffer << file.rdbuf();
@@ -97,7 +100,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   flutter::DartProject project(L"data");
 
   // Settings > General > Graphics processor, saved by the app in
-  // %APPDATA%\Zettel\config.json as "gpu": "auto" | "low" | "high".
+  // %APPDATA%\Marksource\config.json as "gpu": "auto" | "low" | "high".
   project.set_gpu_preference(ReadGpuPreference());
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));

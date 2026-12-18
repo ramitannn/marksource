@@ -325,7 +325,7 @@ class _Shade extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final all = Path()..addRect(Offset.zero & size);
     final h = hole;
-    final shade = Paint()..color = const Color(0x99000000);
+    final shade = Paint()..color = Palette.scrim;
     if (h == null) {
       canvas.drawPath(all, shade);
       return;
@@ -418,7 +418,7 @@ class _Card extends StatelessWidget {
     key: const Key('tour-card'),
     color: Palette.raised,
     elevation: 8,
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: BorderRadius.circular(Radii.large),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(18, 8, 8, 10),
       child: Column(
@@ -435,7 +435,7 @@ class _Card extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Palette.text,
-                    fontSize: 16,
+                    fontSize: TextSize.lead,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

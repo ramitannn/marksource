@@ -140,7 +140,7 @@ const _months = [
 ];
 
 /// How dates are written, chosen in Settings > Display. Applied by
-/// `ZettelApp` like the theme. (id, example)
+/// `MarksourceApp` like the theme. (id, example)
 abstract final class Dates {
   static String format = defaultFormat;
 
@@ -239,13 +239,4 @@ String fileLinkMarkdown(String path) {
   final dot = name.lastIndexOf('.');
   final kind = dot > 0 ? name.substring(dot + 1).toUpperCase() : 'File';
   return '[$kind: $name](${Uri.file(path)})';
-}
-
-/// "Sonke Ahrens" + "2017" -> "ahrens2017". Last word of the author, letters
-/// only, lower case. Empty if there is no author yet.
-String suggestCitationKey(String author, String year) {
-  final words = author.trim().split(RegExp(r'\s+'));
-  final surname = words.last.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
-  if (surname.isEmpty) return '';
-  return '$surname${year.trim()}';
 }

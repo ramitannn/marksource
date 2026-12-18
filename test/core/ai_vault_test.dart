@@ -121,7 +121,7 @@ void main() {
   });
 
   test('store: save, export, read and finish inbox suggestions', () {
-    final tmp = Directory.systemTemp.createTempSync('zettel_ai');
+    final tmp = Directory.systemTemp.createTempSync('marksource_ai');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final store = VaultStore(
       Directory('${tmp.path}${Platform.pathSeparator}V'),
@@ -148,11 +148,5 @@ void main() {
       ).existsSync(),
       isTrue,
     );
-  });
-
-  test('the Claude Code skill points at the vault', () {
-    final skill = buildClaudeSkill(r'C:\Users\me\Documents\Zettel\AI');
-    expect(skill, startsWith('---\nname: marksource\ndescription: '));
-    expect(skill, contains('C:/Users/me/Documents/Zettel/AI/INDEX.md'));
   });
 }

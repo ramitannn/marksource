@@ -83,7 +83,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final state = AppState(Vault());
-    await tester.pumpWidget(ZettelApp(state: state));
+    await tester.pumpWidget(MarksourceApp(state: state));
     await tester.pumpAndSettle();
     final input = find.byKey(const Key('live-block-input'));
     await tester.showKeyboard(input);

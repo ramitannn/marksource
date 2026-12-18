@@ -115,7 +115,7 @@ class AiGraphPane extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
           child: Row(
             children: [
-              const AiMark(size: 24),
+              const AiBadge(size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -138,7 +138,7 @@ class AiGraphPane extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: AiKindLegend(),
         ),
-        Divider(height: 1, color: Palette.border),
+        Divider(height: 1, color: Palette.line),
         Expanded(
           child: AiForceGraph(
             state: state,

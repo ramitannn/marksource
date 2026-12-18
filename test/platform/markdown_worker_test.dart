@@ -8,7 +8,7 @@ import 'package:marksource/platform/store.dart';
 
 void main() {
   late Directory tmp;
-  setUp(() => tmp = Directory.systemTemp.createTempSync('zettel_worker'));
+  setUp(() => tmp = Directory.systemTemp.createTempSync('marksource_worker'));
   tearDown(() => tmp.deleteSync(recursive: true));
 
   /// Every .md under `Notes/`, by path relative to it, with its text.

@@ -331,7 +331,7 @@ class MathSymbolGrid extends StatelessWidget {
                       message: '$label: $tex',
                       child: InkWell(
                         key: Key('math-snippet-$label'),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(Radii.medium),
                         hoverColor: Palette.hover,
                         onTap: () => onPick(insert),
                         child: SizedBox.fromSize(
@@ -343,7 +343,7 @@ class MathSymbolGrid extends StatelessWidget {
                                 child: mathView(
                                   tex,
                                   display: false,
-                                  fontSize: 15,
+                                  fontSize: TextSize.large,
                                 ),
                               ),
                             ),
@@ -623,7 +623,9 @@ List<SlashCommand> markdownSlashCommands(
       label: label,
       detail: tex,
       where: SlashWhere.math,
-      leading: FittedBox(child: mathView(tex, display: false, fontSize: 13)),
+      leading: FittedBox(
+        child: mathView(tex, display: false, fontSize: TextSize.ui),
+      ),
       run: () => a.mathSnippet(insert),
     ),
 ];
@@ -763,7 +765,7 @@ class MarkdownToolbar extends StatelessWidget {
     final attachStyle = TextButton.styleFrom(
       foregroundColor: Palette.muted,
       visualDensity: VisualDensity.compact,
-      textStyle: const TextStyle(fontSize: 12.5),
+      textStyle: const TextStyle(fontSize: TextSize.meta),
     );
 
     // One row that never wraps (wrapping in a narrow pane split labels
@@ -812,7 +814,7 @@ class MarkdownToolbar extends StatelessWidget {
                 width: 1,
                 height: 20,
                 margin: const EdgeInsets.symmetric(horizontal: 6),
-                color: Palette.border,
+                color: Palette.line,
               ),
               if (_canLink)
                 attach(
@@ -920,7 +922,7 @@ class _MathMenu extends StatelessWidget {
     return MenuAnchor(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Palette.raised),
-        side: WidgetStatePropertyAll(BorderSide(color: Palette.border)),
+        side: WidgetStatePropertyAll(BorderSide(color: Palette.line)),
         padding: WidgetStatePropertyAll(EdgeInsets.all(8)),
       ),
       builder: (context, controller, _) {
@@ -957,7 +959,7 @@ class _MathMenu extends StatelessWidget {
           onPressed: () => onEdit(insertDisplayMath),
           child: const Text(r'Formula on its own line   $$ ... $$'),
         ),
-        Divider(height: 12, color: Palette.border),
+        Divider(height: 12, color: Palette.line),
         Builder(
           builder: (context) => MathSymbolGrid(
             onPick: (insert) {

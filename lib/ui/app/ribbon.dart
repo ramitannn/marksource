@@ -33,7 +33,7 @@ class Ribbon extends StatelessWidget {
       width: width,
       decoration: BoxDecoration(
         color: Palette.rail,
-        border: Border(right: BorderSide(color: Palette.border)),
+        border: Border(right: BorderSide(color: Palette.line)),
       ),
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(

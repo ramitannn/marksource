@@ -5,6 +5,7 @@ import 'package:marksource/core/ai_export.dart';
 import 'package:marksource/core/ai_vault.dart';
 import 'package:marksource/core/capture_drops.dart'
     show captureReadme, parseFrontMatter;
+import 'package:marksource/core/draft_export.dart';
 import 'package:marksource/core/markdown_export.dart';
 import 'package:marksource/core/vault.dart';
 import 'package:marksource/platform/markdown_mirror.dart';
@@ -26,7 +27,7 @@ class VaultStore {
   Directory get filesDir => Directory(_join(dir.path, 'files'));
 
   /// `Capture/`: notes and tidy-ups dropped in as Markdown files (Claude
-  /// Code's /marksource-add writes here); see core/capture_drops.dart.
+  /// Code's /ms add writes here); see core/capture_drops.dart.
   Directory get captureDir => Directory(_join(dir.path, 'Capture'));
 
   /// Makes [captureDir] with a README explaining the format, if missing.
@@ -71,28 +72,74 @@ class VaultStore {
 
   /// Moves a handled drop into `done/` (or `failed/`, with [reason] written
   /// beside it), so it is never applied twice. A name already taken gets a
-  /// number.
-  void finishDrop(File file, {String? reason, Directory? into}) {
+  /// number. [previous], the text of what the drop changed, is kept beside
+  /// it as `<name>.previous.md` so the change can be undone by hand.
+  void finishDrop(
+    File file, {
+    String? reason,
+    Directory? into,
+    String? previous,
+  }) {
     final sub = Directory(
       _join((into ?? captureDir).path, reason == null ? 'done' : 'failed'),
     );
     try {
       sub.createSync(recursive: true);
-      final name = file.uri.pathSegments.last;
-      final stem = name.replaceAll(RegExp(r'\.md$', caseSensitive: false), '');
-      var target = File(_join(sub.path, name));
-      for (var n = 2; target.existsSync(); n++) {
-        target = File(_join(sub.path, '$stem $n.md'));
-      }
+      final target = _freeName(sub, file.uri.pathSegments.last);
       file.renameSync(target.path);
+      final stem = target.path.replaceAll(RegExp(r'\.md$'), '');
       if (reason != null) {
-        File(target.path.replaceAll(RegExp(r'\.md$'), '.reason.txt'))
-            .writeAsStringSync('$reason\n');
+        File('$stem.reason.txt').writeAsStringSync('$reason\n');
+      }
+      if (previous != null) {
+        File('$stem.previous.md').writeAsStringSync(previous);
       }
     } on FileSystemException {
       // Left where it is; the next look tries again.
     }
   }
+
+  /// [name] in [dir], with a number added while that name is taken.
+  static File _freeName(Directory dir, String name) {
+    final stem = name.replaceAll(RegExp(r'\.md$', caseSensitive: false), '');
+    var target = File(_join(dir.path, name));
+    for (var n = 2; target.existsSync(); n++) {
+      target = File(_join(dir.path, '$stem $n.md'));
+    }
+    return target;
+  }
+
+  /// `Writing/`: drafts exported from the Drafts page.
+  Directory get writingDir => Directory(_join(dir.path, writingRoot));
+
+  /// Writes [text] as [name] in [writingDir], never over a file already
+  /// there (the user may have rewritten an earlier export). Returns it.
+  File exportDraft(String name, String text) {
+    writingDir.createSync(recursive: true);
+    final target = _freeName(writingDir, name);
+    target.writeAsStringSync(text);
+    return target;
+  }
+
+  /// `Capture/drafts/`: permanent and literature notes Claude drafted,
+  /// waiting for the owner to review and save them in the app.
+  Directory get draftsDir => Directory(_join(captureDir.path, 'drafts'));
+
+  /// Replaces the drop [file] with a draft holding [text] (its ids
+  /// resolved) in [draftsDir]. Returns the draft file.
+  File parkDraft(File file, String text) {
+    draftsDir.createSync(recursive: true);
+    final target = _freeName(draftsDir, file.uri.pathSegments.last);
+    target.writeAsStringSync(text);
+    file.deleteSync();
+    return target;
+  }
+
+  /// The drafts waiting, oldest first.
+  List<File> pendingDrafts() => pendingDrops(from: draftsDir);
+
+  /// Files a draft away in `done/` once it was saved or dropped.
+  void finishDraft(File file) => finishDrop(file);
 
   /// Folder name, shown as the vault's name.
   String get name =>
@@ -343,6 +390,60 @@ class VaultStore {
       }
     } on FileSystemException catch (e) {
       return 'Could not copy the slipbox: ${e.message} (${e.path})';
+    }
+    return null;
+  }
+
+  /// The daily automatic backup: copies the slipbox in [from] (folder
+  /// [name]) to `[backups]/[name] auto yyyy-mm-dd`, once a day, and keeps
+  /// the newest [keep] of those. Only folders of exactly that form are
+  /// deleted, never a manual backup. Copies to `.part` first, so a failed
+  /// copy never counts as today's. Returns an error message, or null (also
+  /// when today's copy exists). Pure `dart:io`, so it can run on an isolate.
+  static String? autoBackup(
+    Directory from,
+    String name,
+    DateTime now, {
+    Directory? backups,
+    int keep = 7,
+  }) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final root = backups ?? backupsDir();
+    final today = Directory(
+      _join(
+        root.path,
+        '$name auto ${now.year}-${two(now.month)}-${two(now.day)}',
+      ),
+    );
+    if (today.existsSync()) return null;
+    final part = Directory('${today.path}.part');
+    try {
+      if (part.existsSync()) part.deleteSync(recursive: true);
+      final error = copyVault(from, part);
+      if (error != null) {
+        if (part.existsSync()) part.deleteSync(recursive: true);
+        return error;
+      }
+      part.renameSync(today.path);
+      final mine = RegExp(
+        '^${RegExp.escape(name)} auto \\d{4}-\\d\\d-\\d\\d\$',
+      );
+      final autos =
+          root
+              .listSync()
+              .whereType<Directory>()
+              .where(
+                (d) => mine.hasMatch(
+                  d.uri.pathSegments.lastWhere((s) => s.isNotEmpty),
+                ),
+              )
+              .toList()
+            ..sort((a, b) => b.path.compareTo(a.path));
+      for (final old in autos.skip(keep)) {
+        old.deleteSync(recursive: true);
+      }
+    } on FileSystemException catch (e) {
+      return 'Automatic backup failed: ${e.message} (${e.path})';
     }
     return null;
   }

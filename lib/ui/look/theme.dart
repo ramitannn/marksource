@@ -21,6 +21,7 @@ class AppTheme {
     required this.warning,
     required this.math,
     this.fonts,
+    this.line,
   });
 
   /// Interface and text fonts the theme is designed around, or null for
@@ -44,7 +45,31 @@ class AppTheme {
   final Color warning; // weak hooks, costly entries
   final Color math; // LaTeX while it is typed
 
+  /// Hairline rules between panes and around cards, or null for a blend
+  /// of [border] into [surface]. High-contrast themes keep the full border,
+  /// since their rail and surface are too close to separate panes.
+  final Color? line;
+
   bool get isDark => brightness == Brightness.dark;
+
+  static const ink = AppTheme(
+    id: 'ink',
+    name: 'Ink',
+    brightness: Brightness.dark,
+    rail: Color(0xFF1D1E21),
+    surface: Color(0xFF1D1E21),
+    paper: Color(0xFF1D1E21),
+    raised: Color(0xFF2A2B2F),
+    border: Color(0xFF35373C),
+    text: Color(0xFFE8E8E6),
+    muted: Color(0xFF9A9B9F),
+    faint: Color(0xFF75767B),
+    accent: Color(0xFFD9B26A),
+    danger: Color(0xFFE08A7A),
+    warning: Color(0xFFE5C07B),
+    math: Color(0xFF8CC8C0),
+    line: Color(0xFF2C2D31),
+  );
 
   static const grey = AppTheme(
     id: 'grey',
@@ -116,6 +141,28 @@ class AppTheme {
     danger: Color(0xFFE38A78),
     warning: Color(0xFFE3C27A),
     math: Color(0xFF9CC4B6),
+  );
+
+  /// The default, in the manner of macOS (user decision, December 2026):
+  /// neutral greys, a sidebar a step darker than the page (standing in for
+  /// translucency), white reading pane and cards, one system-style blue.
+  static const paperLight = AppTheme(
+    id: 'paper',
+    name: 'Paper',
+    brightness: Brightness.light,
+    rail: Color(0xFFEBEBED),
+    surface: Color(0xFFF5F5F7),
+    paper: Color(0xFFFFFFFF),
+    raised: Color(0xFFFFFFFF),
+    border: Color(0xFFD2D2D7),
+    text: Color(0xFF1D1D1F),
+    muted: Color(0xFF6E6E73),
+    faint: Color(0xFF86868B),
+    accent: Color(0xFF0071E3),
+    danger: Color(0xFFC9302C),
+    warning: Color(0xFF9A5B00),
+    math: Color(0xFF2B7569),
+    line: Color(0xFFE3E3E8),
   );
 
   static const daylight = AppTheme(
@@ -206,6 +253,7 @@ class AppTheme {
     danger: Color(0xFFFF7B72),
     warning: Color(0xFFF2CC60),
     math: Color(0xFF7FDBCA),
+    line: Color(0xFF5A5A5A),
   );
 
   /// A terminal look: pure black, phosphor green, monospace throughout.
@@ -225,6 +273,7 @@ class AppTheme {
     danger: Color(0xFFFF5F56),
     warning: Color(0xFFE8D44D),
     math: Color(0xFF7CF0C0),
+    line: Color(0xFF155215),
     fonts: ('Consolas', 'Consolas'),
   );
 
@@ -266,6 +315,7 @@ class AppTheme {
 
   /// Dark themes first, then the light ones.
   static const all = [
+    ink,
     grey,
     midnight,
     slate,
@@ -275,21 +325,22 @@ class AppTheme {
     plum,
     contrast,
     terminal,
+    paperLight,
     daylight,
     parchment,
     mist,
   ];
 
   static AppTheme byId(String? id) =>
-      all.where((t) => t.id == id).firstOrNull ?? grey;
+      all.where((t) => t.id == id).firstOrNull ?? paperLight;
 }
 
 /// The colours in use. Read at build time, so a theme change shows when the
-/// tree rebuilds (`ZettelApp` rebuilds everything on a change). Keep these
+/// tree rebuilds (`MarksourceApp` rebuilds everything on a change). Keep these
 /// out of cached top-level values; anything that caches drawn colours
 /// checks [version].
 abstract final class Palette {
-  static AppTheme _theme = AppTheme.grey;
+  static AppTheme _theme = AppTheme.paperLight;
   static Color? _accent;
 
   /// Bumped on every change.
@@ -322,6 +373,15 @@ abstract final class Palette {
   static Color get warning => _theme.warning;
   static Color get math => _theme.math;
 
+  /// The quiet rule: pane seams, card outlines, dividers. [border] stays for
+  /// what must read at a glance (tables, swatch rings, an idle field).
+  static Color get line =>
+      _theme.line ?? Color.lerp(_theme.border, _theme.surface, 0.45)!;
+
+  /// Dimming behind dialogs, the tour and the drop target.
+  static Color get scrim =>
+      isDark ? const Color(0x99000000) : const Color(0x59000000);
+
   /// Background washes: white on dark themes, black on light ones.
   static Color get hover =>
       isDark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
@@ -338,11 +398,41 @@ abstract final class Palette {
       Color.alphaBlend(danger.withValues(alpha: isDark ? 0.22 : 0.14), surface);
 }
 
+/// Corner radii, soft in the manner of macOS. Three steps only: tags and
+/// small controls, buttons, fields and menus, then cards and dialogs. Pills
+/// use `StadiumBorder`.
+abstract final class Radii {
+  static const double small = 6;
+  static const double medium = 8;
+  static const double large = 12;
+}
+
+/// The interface type scale. Every font size outside [TextStyles] picks one
+/// of these, so screens share one rhythm instead of near-miss sizes.
+abstract final class TextSize {
+  /// Badges, counts, hints in the margin.
+  static const double tiny = 11;
+
+  /// Dates, captions, secondary lines.
+  static const double meta = 12;
+
+  /// Lists, menus, buttons, body copy of the interface.
+  static const double ui = 13;
+
+  /// Emphasised interface text: section heads, citation lines.
+  static const double large = 14;
+
+  /// Lead lines in dialogs and the tour.
+  static const double lead = 16;
+}
+
 /// The fonts in use, chosen in Settings > Display > Fonts. Like [Palette],
-/// read at build time and applied by `ZettelApp`; a change bumps
+/// read at build time and applied by `MarksourceApp`; a change bumps
 /// [Palette.version] so cached styles are rebuilt.
 abstract final class Fonts {
-  /// Interface font; empty means the system's (Segoe UI on Windows).
+  /// Interface font; empty means the system's: Segoe UI Variable on
+  /// Windows 11 (the nearest to Apple's SF, which may not be bundled),
+  /// else Segoe UI ([systemInterface]).
   static String interface = '';
 
   /// What you read and write.
@@ -350,6 +440,8 @@ abstract final class Fonts {
 
   /// Code, LaTeX source and the index line.
   static String code = defaultCode;
+
+  static const systemInterface = ['Segoe UI Variable Text', 'Segoe UI'];
 
   static const defaultText = 'Georgia';
   static const defaultCode = 'Consolas';
@@ -420,8 +512,8 @@ abstract final class TextStyles {
   static TextStyle get noteTitle => TextStyle(
     fontFamily: _serif,
     fontFamilyFallback: _serifFallback,
-    fontSize: 26,
-    height: 1.25,
+    fontSize: 32,
+    height: 1.2,
     fontWeight: FontWeight.w600,
     color: Palette.text,
   );
@@ -435,17 +527,34 @@ abstract final class TextStyles {
     color: Palette.text,
   );
 
-  static TextStyle get pageTitle =>
-      TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Palette.text);
+  /// Page headings stay in the interface face: the reading face runs wider
+  /// and truncated "Permanent n..." in a narrow list pane.
+  /// Large and bold with tight tracking, as Apple's large titles.
+  static TextStyle get pageTitle => TextStyle(
+    fontSize: 24,
+    height: 1.2,
+    letterSpacing: -0.3,
+    fontWeight: FontWeight.w700,
+    color: Palette.text,
+  );
   static TextStyle get groupLabel => TextStyle(
-    fontSize: 12,
+    fontSize: TextSize.meta,
+    letterSpacing: 0.2,
     fontWeight: FontWeight.w600,
     color: Palette.muted,
   );
   static TextStyle get body =>
-      TextStyle(fontSize: 13, color: Palette.muted, height: 1.4);
-  static TextStyle get meta => TextStyle(fontSize: 12, color: Palette.faint);
+      TextStyle(fontSize: TextSize.ui, color: Palette.muted, height: 1.4);
+  static TextStyle get meta =>
+      TextStyle(fontSize: TextSize.meta, color: Palette.faint);
 }
+
+/// [ms] long, or no time at all when animations are off (Settings >
+/// Display > Animations, applied as `MediaQuery.disableAnimations`).
+Duration motion(BuildContext context, int ms) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : Duration(milliseconds: ms);
 
 ThemeData buildTheme() {
   final scheme =
@@ -458,20 +567,29 @@ ThemeData buildTheme() {
         surface: Palette.surface,
         onSurface: Palette.text,
         outline: Palette.border,
-        outlineVariant: Palette.border,
+        outlineVariant: Palette.line,
       );
   final base = ThemeData(
     colorScheme: scheme,
-    fontFamily: Fonts.interface.isEmpty ? null : Fonts.interface,
+    fontFamily: Fonts.interface.isEmpty
+        ? Fonts.systemInterface.first
+        : Fonts.interface,
+    fontFamilyFallback: Fonts.systemInterface.skip(1).toList(),
   );
-  final radius = BorderRadius.circular(8);
+  final radius = BorderRadius.circular(Radii.medium);
+  final hairline = BorderSide(color: Palette.line);
+  final card = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(Radii.large),
+    side: hairline,
+  );
 
   return base.copyWith(
     // No ink ripple: it is a touch-screen effect that trails the pointer on
     // desktop. Hover and pressed shading still show.
     splashFactory: NoSplash.splashFactory,
     scaffoldBackgroundColor: Palette.surface,
-    dividerColor: Palette.border,
+    dividerColor: Palette.line,
+    dividerTheme: DividerThemeData(color: Palette.line, thickness: 1),
     textTheme: base.textTheme.apply(
       bodyColor: Palette.text,
       displayColor: Palette.text,
@@ -480,6 +598,7 @@ ThemeData buildTheme() {
       cursorColor: Palette.accent,
       selectionColor: Palette.accent.withValues(alpha: 0.3),
     ),
+    // Fields: paper with a hairline; the accent marks only the one in use.
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Palette.paper,
@@ -490,7 +609,7 @@ ThemeData buildTheme() {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: radius,
-        borderSide: BorderSide(color: Palette.border),
+        borderSide: BorderSide(color: Palette.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: radius,
@@ -499,20 +618,39 @@ ThemeData buildTheme() {
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 400),
-      textStyle: TextStyle(color: Palette.text, fontSize: 12),
+      textStyle: TextStyle(color: Palette.text, fontSize: TextSize.meta),
       decoration: BoxDecoration(
         color: Palette.raised,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Palette.border),
+        borderRadius: BorderRadius.circular(Radii.small),
+        border: Border.all(color: Palette.line),
       ),
     ),
+    // One solid button per screen at most: the accent is for the main step.
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: Palette.accent,
         foregroundColor: Palette.onAccent,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        textStyle: const TextStyle(
+          fontSize: TextSize.ui,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Palette.text,
+        side: hairline,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        textStyle: const TextStyle(fontSize: TextSize.ui),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        textStyle: const TextStyle(fontSize: TextSize.ui),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -523,24 +661,41 @@ ThemeData buildTheme() {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: Palette.surface,
-      side: BorderSide(color: Palette.border),
-      labelStyle: TextStyle(color: Palette.muted, fontSize: 12),
+      side: hairline,
+      labelStyle: TextStyle(color: Palette.muted, fontSize: TextSize.meta),
       padding: EdgeInsets.symmetric(horizontal: 4),
     ),
-    // Menus: neutral grey with a border. The default mixes the gold accent
-    // into the surface, which read as yellow.
+    // Dialogs: a sheet of paper. Without this, those that set no colour
+    // get Material's accent-tinted surface.
+    dialogTheme: DialogThemeData(
+      backgroundColor: Palette.paper,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shape: card,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: Palette.raised,
+      surfaceTintColor: Colors.transparent,
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: radius, side: hairline),
+      textStyle: TextStyle(color: Palette.text, fontSize: TextSize.ui),
+    ),
+    // Menus: neutral, a hairline and a low shadow. The default mixes the
+    // accent into the surface, which read as yellow.
     menuTheme: MenuThemeData(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Palette.raised),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        shadowColor: const WidgetStatePropertyAll(Colors.black),
-        elevation: const WidgetStatePropertyAll(8),
-        side: WidgetStatePropertyAll(BorderSide(color: Palette.border)),
+        shadowColor: WidgetStatePropertyAll(
+          Colors.black.withValues(alpha: Palette.isDark ? 0.6 : 0.25),
+        ),
+        elevation: const WidgetStatePropertyAll(3),
+        side: WidgetStatePropertyAll(hairline),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          RoundedRectangleBorder(borderRadius: radius),
         ),
         padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(vertical: 6),
+          EdgeInsets.symmetric(vertical: 4),
         ),
       ),
     ),
@@ -550,13 +705,19 @@ ThemeData buildTheme() {
         iconColor: Palette.muted,
         overlayColor: Palette.text,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        textStyle: const TextStyle(fontSize: 13.5),
+        textStyle: const TextStyle(fontSize: TextSize.ui),
       ),
     ),
+    // Thin and quiet until the pointer is near.
     scrollbarTheme: ScrollbarThemeData(
-      thumbColor: WidgetStatePropertyAll(Palette.border),
-      thickness: WidgetStatePropertyAll(6),
-      radius: Radius.circular(3),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) =>
+            s.contains(WidgetState.hovered) || s.contains(WidgetState.dragged)
+            ? Palette.faint
+            : Palette.border,
+      ),
+      thickness: WidgetStatePropertyAll(5),
+      radius: Radius.circular(Radii.small),
     ),
   );
 }

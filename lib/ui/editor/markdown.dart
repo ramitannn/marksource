@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 TextStyle get _mono => TextStyle(
   fontFamily: TextStyles.mono,
   fontFamilyFallback: TextStyles.monoFallback,
-  fontSize: 14.5,
+  fontSize: TextSize.large,
   color: Palette.text,
 );
 
@@ -52,11 +52,11 @@ MarkdownStyleSheet _buildSheet() => MarkdownStyleSheet(
   codeblockPadding: const EdgeInsets.all(14),
   codeblockDecoration: BoxDecoration(
     color: Palette.rail,
-    borderRadius: BorderRadius.circular(6),
-    border: Border.all(color: Palette.border),
+    borderRadius: BorderRadius.circular(Radii.medium),
+    border: Border.all(color: Palette.line),
   ),
   horizontalRuleDecoration: BoxDecoration(
-    border: Border(top: BorderSide(color: Palette.border)),
+    border: Border(top: BorderSide(color: Palette.line)),
   ),
   checkbox: TextStyles.reading.copyWith(color: Palette.muted),
   tableHead: TextStyles.reading.copyWith(fontWeight: FontWeight.w700),
@@ -258,7 +258,10 @@ class NoteImage extends StatelessWidget {
     }
     final framed = ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _maxHeight),
-      child: ClipRRect(borderRadius: BorderRadius.circular(6), child: image),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Radii.medium),
+        child: image,
+      ),
     );
     final c = caption?.trim() ?? '';
     return Padding(
@@ -290,8 +293,8 @@ class NoteImage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Palette.border),
+        borderRadius: BorderRadius.circular(Radii.medium),
+        border: Border.all(color: Palette.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -14,7 +14,7 @@ Future<AppState> _pump(WidgetTester tester, {Vault? vault}) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final state = AppState(vault ?? Vault());
-  await tester.pumpWidget(ZettelApp(state: state));
+  await tester.pumpWidget(MarksourceApp(state: state));
   await tester.pumpAndSettle();
   return state;
 }
@@ -31,7 +31,7 @@ void main() {
     tester,
   ) async {
     final state = await _pump(tester);
-    expect(Palette.theme, AppTheme.grey);
+    expect(Palette.theme, AppTheme.paperLight);
     state.openSettings();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings-cat-display')));
@@ -88,9 +88,9 @@ void main() {
     expect(state.interfaceFont, 'Consolas');
   });
 
-  test('unknown theme ids fall back to Grey', () {
-    expect(AppTheme.byId('nope'), AppTheme.grey);
-    expect(AppTheme.byId(null), AppTheme.grey);
+  test('unknown theme ids fall back to Paper, the default', () {
+    expect(AppTheme.byId('nope'), AppTheme.paperLight);
+    expect(AppTheme.byId(null), AppTheme.paperLight);
   });
 
   testWidgets('every section renders in every theme', (tester) async {
@@ -206,5 +206,26 @@ void main() {
     expect(inFormat('mdy'), '03/07/2020 | 03/07/2020');
     expect(inFormat('iso'), '2020-03-07 | 2020-03-07');
     Dates.format = Dates.defaultFormat;
+  });
+
+  testWidgets('Display: Animations off makes the app reduce motion', (
+    tester,
+  ) async {
+    final state = await _pump(tester);
+    bool reduced() => MediaQuery.disableAnimationsOf(
+      tester.element(find.byKey(const Key('nav-inbox'))),
+    );
+    expect(reduced(), isFalse);
+    state.openSettings();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-cat-display')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('setting-animations')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setting-animations')));
+    await tester.pumpAndSettle();
+    expect(state.animations, isFalse);
+    expect(state.settingsToJson()['animations'], isFalse);
+    expect(reduced(), isTrue);
   });
 }

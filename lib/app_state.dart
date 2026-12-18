@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
-import 'dart:io' show FileSystemException;
+import 'dart:io' show File, FileSystemException;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +13,7 @@ import 'package:marksource/core/inline_tags.dart';
 import 'package:marksource/core/markdown_export.dart' show MarkdownExport;
 import 'package:marksource/core/note_links.dart';
 import 'package:marksource/core/vault.dart';
+import 'package:marksource/core/draft_export.dart';
 import 'package:marksource/platform/files.dart';
 import 'package:marksource/platform/markdown_worker.dart';
 import 'package:marksource/platform/store.dart';
@@ -198,10 +199,13 @@ class AppState extends ChangeNotifier {
         continue; // still being written; the next look gets it
       }
       String? reason;
+      String? previous;
       try {
         final change = AiChange.parse(text);
         if (change == null) continue; // a suggestion, listed below
-        done.add(change.applyTo(ai));
+        final result = change.applyTo(ai);
+        done.add(result.summary);
+        previous = result.previous;
       } on FormatException catch (e) {
         reason = e.message;
       } on AiVaultError catch (e) {
@@ -210,7 +214,7 @@ class AppState extends ChangeNotifier {
       if (reason != null) {
         failed.add('${file.uri.pathSegments.last} ($reason)');
       }
-      s.finishDrop(file, reason: reason, into: s.aiInbox);
+      s.finishDrop(file, reason: reason, into: s.aiInbox, previous: previous);
     }
     if (done.isEmpty && failed.isEmpty) return;
     showNotice(
@@ -388,16 +392,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Applies the notes and tidy-ups waiting in the slipbox's `Capture/`
-  /// folder (Claude Code's /marksource-add writes them), each through the
-  /// Vault, then moves the file to `Capture/done/`, or `Capture/failed/`
-  /// with the reason. What happened shows in the notice banner. Returns how
-  /// many were applied.
+  /// Applies the notes and changes waiting in the slipbox's `Capture/`
+  /// folder (Claude Code's /ms skill write them), each through
+  /// the Vault, then moves the file to `Capture/done/` (with the previous
+  /// text of what it changed beside it), or `Capture/failed/` with the
+  /// reason. A permanent or literature draft is parked in `Capture/drafts/`
+  /// for the owner to review ([noteDrafts]). What happened shows in the
+  /// notice banner. Returns how many were applied.
   int importDrops() {
     final s = store;
     if (s == null || holdSaves != null) return 0;
-    final applied = <DropAction, int>{};
+    final done = <String>[];
     final failed = <String>[];
+    var drafted = 0;
     for (final file in s.pendingDrops()) {
       final String text;
       try {
@@ -407,40 +414,118 @@ class AppState extends ChangeNotifier {
       }
       final name = file.uri.pathSegments.last;
       String? reason;
+      DropResult? result;
       try {
-        final drop = CaptureDrop.parse(text);
-        drop.applyTo(vault);
-        applied[drop.action] = (applied[drop.action] ?? 0) + 1;
+        result = CaptureDrop.parse(text).applyTo(vault);
       } on VaultRuleError catch (e) {
         reason = e.message;
       } on FormatException catch (e) {
         reason = e.message;
       }
+      if (result?.draft case final draft?) {
+        try {
+          s.parkDraft(file, draft.toText());
+          drafted++;
+        } on FileSystemException {
+          continue; // the next look tries again
+        }
+        continue;
+      }
       if (reason != null) failed.add('$name ($reason)');
-      s.finishDrop(file, reason: reason);
+      if (result != null) done.add(result.summary);
+      s.finishDrop(file, reason: reason, previous: result?.previous);
     }
-    final total = applied.values.fold(0, (a, b) => a + b);
-    if (total + failed.length == 0) return 0;
-    String count(int n, String one, String many) => n == 1 ? one : '$n $many';
-    final done = [
-      for (final MapEntry(key: a, value: n) in applied.entries)
-        switch (a) {
-          DropAction.add =>
-            'added ${count(n, 'a note', 'notes')} to your inbox',
-          DropAction.organise => 'organised ${count(n, 'a note', 'notes')}',
-          DropAction.link => 'made ${count(n, 'a link', 'links')}',
-          DropAction.edit =>
-            'edited ${count(n, 'a fleeting note', 'fleeting notes')}',
-        },
-    ];
+    refreshDrafts();
+    if (done.length + drafted + failed.length == 0) return 0;
+    final summary = done.length <= 3
+        ? done.join('; ')
+        : '${done.length} changes (listed in Capture/done)';
     showNotice(
       [
-        if (done.isNotEmpty) 'From Capture: ${done.join(' and ')}.',
+        if (done.isNotEmpty) 'From Capture: $summary.',
+        if (drafted > 0)
+          drafted == 1
+              ? 'A note draft waits for you at the top of the Inbox.'
+              : '$drafted note drafts wait for you at the top of the Inbox.',
         if (failed.isNotEmpty)
           'Not applied (kept in Capture/failed): ${failed.join('; ')}.',
       ].join(' '),
     );
-    return total;
+    return done.length;
+  }
+
+  // Note drafts
+
+  /// Permanent and literature notes Claude drafted (`Capture/drafts/`),
+  /// oldest first. Nothing is in the vault until the owner saves one.
+  List<PendingDraft> noteDrafts = const [];
+
+  /// The draft open in Promote, if any; [PromoteView] starts from it.
+  PendingDraft? reviewing;
+
+  /// Rereads `Capture/drafts/`. A draft whose note is gone is filed in
+  /// `Capture/failed/` with the reason.
+  void refreshDrafts() {
+    final s = store;
+    if (s == null) return;
+    final list = <PendingDraft>[];
+    for (final file in s.pendingDrafts()) {
+      NoteDraft? draft;
+      try {
+        draft = NoteDraft.parse(file.readAsStringSync());
+      } on Exception {
+        continue;
+      }
+      final source = draft == null ? null : vault.byId(draft.sourceId);
+      if (draft == null || source == null) {
+        s.finishDrop(
+          file,
+          reason: draft == null
+              ? 'Not a note draft'
+              : 'The note it was drafted from is gone',
+        );
+        continue;
+      }
+      list.add(PendingDraft(file.path, draft));
+    }
+    noteDrafts = List.unmodifiable(list);
+    if (reviewing != null && !list.any((d) => d.path == reviewing!.path)) {
+      reviewing = null;
+    }
+    notifyListeners();
+  }
+
+  /// Opens a permanent-note draft in Promote, filled in. Literature drafts
+  /// open in the literature dialog, which the UI shows.
+  void reviewDraft(PendingDraft d) {
+    if (d.draft.kind != DraftKind.permanent) return;
+    if (!_guard(() => reviewDraft(d))) return;
+    startPromote(d.draft.sourceId);
+    if (promotingNoteId == d.draft.sourceId) {
+      reviewing = d;
+      notifyListeners();
+    }
+  }
+
+  /// Files [d] away: saved (its keywords and folder go to [saved]) or
+  /// dropped (null).
+  void finishNoteDraft(PendingDraft d, {Note? saved}) {
+    if (saved != null) {
+      if (d.draft.keywords.isNotEmpty) {
+        vault.addKeywords(saved.id, d.draft.keywords);
+      }
+      final folder = d.draft.folder;
+      if (folder != null) {
+        try {
+          vault.moveToFolder(saved.id, Vault.normaliseFolder(folder));
+        } on VaultRuleError {
+          // A bad folder name leaves the note where it is.
+        }
+      }
+    }
+    if (reviewing?.path == d.path) reviewing = null;
+    store?.finishDraft(File(d.path));
+    refreshDrafts();
   }
 
   void dismissNotice() {
@@ -654,7 +739,9 @@ class AppState extends ChangeNotifier {
 
   /// Folded folders in the Sources and Literature lists, as
   /// `section:folder`. Not saved between runs.
-  final collapsedListFolders = <String>{};
+  // Fleeting notes start folded on the Folders page: they live in the
+  // inbox and would push the filed notes down.
+  final collapsedListFolders = <String>{'folders:@fleeting'};
 
   bool isListFolderCollapsed(Section s, String folder) =>
       collapsedListFolders.contains('${s.name}:$folder');
@@ -855,6 +942,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Drafts (outlines of permanent notes; the reassemble step)
+
+  /// The draft open on the Drafts page; null shows the list of drafts.
+  String? openOutlineId;
+
+  void openOutline(String? id) {
+    openOutlineId = id;
+    notifyListeners();
+  }
+
+  /// Writes the draft to `Writing/` and shows it in the file manager.
+  /// Returns the file's path, or null with no slipbox folder (tests, demo).
+  String? exportOutline(String id) {
+    final o = vault.outlineById(id);
+    final s = store;
+    if (o == null || s == null) return null;
+    final file = s.exportDraft(draftFileName(o), buildDraftMarkdown(vault, o));
+    files.reveal(file.path);
+    return file.path;
+  }
+
   // Selection in note lists
 
   /// Notes picked with Ctrl or Shift in a list, for the right-click menu.
@@ -978,6 +1086,7 @@ class AppState extends ChangeNotifier {
 
   void cancelPromote() {
     promotingNoteId = null;
+    reviewing = null; // the draft stays in the Inbox
     notifyListeners();
   }
 
@@ -997,6 +1106,9 @@ class AppState extends ChangeNotifier {
     );
     promotingNoteId = null;
     _dropDraft(); // saved, so nothing to protect
+    if (reviewing case final d? when d.draft.sourceId == sourceId) {
+      finishNoteDraft(d, saved: note);
+    }
     open(note.id);
     return note;
   }
@@ -1157,6 +1269,7 @@ class AppState extends ChangeNotifier {
     openNoteId = id;
     _leaveEdit();
     promotingNoteId = null;
+    reviewing = null;
     _recent
       ..remove(id)
       ..insert(0, id);
@@ -1169,6 +1282,7 @@ class AppState extends ChangeNotifier {
     openNoteId = null;
     _leaveEdit();
     promotingNoteId = null;
+    reviewing = null;
     notifyListeners();
   }
 
@@ -1218,8 +1332,8 @@ class AppState extends ChangeNotifier {
   /// Colour theme by id (`AppTheme.all` in ui/theme.dart; unknown ids fall
   /// back to the default there) and an accent that overrides the theme's
   /// own, as 0xRRGGBB. Kept as plain values so this file stays free of UI
-  /// imports; `ZettelApp` applies them.
-  String themeId = 'grey';
+  /// imports; `MarksourceApp` applies them.
+  String themeId = 'paper';
   int? accent;
 
   void setTheme(String id) {
@@ -1293,6 +1407,14 @@ class AppState extends ChangeNotifier {
 
   void setLineNumbers(bool on) {
     lineNumbers = on;
+    notifyListeners();
+  }
+
+  /// Off: no animations anywhere (Settings > Display > Animations). App-wide.
+  bool animations = true;
+
+  void setAnimations(bool on) {
+    animations = on;
     notifyListeners();
   }
 
@@ -1410,6 +1532,7 @@ class AppState extends ChangeNotifier {
     'showRibbon': showRibbon,
     'lineNumbers': lineNumbers,
     'boxFormulas': boxFormulas,
+    'animations': animations,
     'textWidth': textWidth,
     'dateFormat': dateFormat,
     'hotkeys': hotkeys,
@@ -1480,6 +1603,7 @@ class AppState extends ChangeNotifier {
     showRibbon = flag('showRibbon') ?? showRibbon;
     lineNumbers = flag('lineNumbers') ?? lineNumbers;
     boxFormulas = flag('boxFormulas') ?? boxFormulas;
+    animations = flag('animations') ?? animations;
     if (json['textWidth'] case final String w
         when textWidths.any((t) => t.$1 == w)) {
       textWidth = w;
@@ -1533,6 +1657,7 @@ class AppState extends ChangeNotifier {
     'showRibbon',
     'lineNumbers',
     'boxFormulas',
+    'animations',
     'textWidth',
     'dateFormat',
     'hotkeys',
@@ -1620,4 +1745,13 @@ abstract class SlipboxHub {
 
   /// Takes [path] off the list. Its folder and notes are left alone.
   void forget(String path);
+}
+
+/// A note draft waiting in `Capture/drafts/` ([AppState.noteDrafts]).
+class PendingDraft {
+  const PendingDraft(this.path, this.draft);
+
+  /// The draft file, filed away once the draft is saved or dropped.
+  final String path;
+  final NoteDraft draft;
 }
