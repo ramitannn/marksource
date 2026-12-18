@@ -407,7 +407,7 @@ void main() {
     final state = AppState(vault)..open(p.id);
     await _pump(tester, state);
 
-    expect(find.text('Links 1  ·  Backlinks 0'), findsOneWidget);
+    expect(find.text('Links 1  ·  Linked from 0'), findsOneWidget);
     expect(find.text('Grows from it'), findsNothing);
     await _tapVisible(tester, find.byKey(const Key('links-toggle')));
     expect(find.text('Grows from it'), findsOneWidget);
@@ -507,7 +507,7 @@ void main() {
     expect(state.openNoteId, b.id);
   });
 
-  testWidgets('title, then keywords, then content: reading and editing', (
+  testWidgets('reading: title, content, keywords; editing: keywords on top', (
     tester,
   ) async {
     final vault = Vault();
@@ -523,8 +523,11 @@ void main() {
     double top(Finder f) => tester.getTopLeft(f).dy;
     final keyword = find.byKey(const Key('keyword-exam'));
 
-    expect(top(find.text('A title').last), lessThan(top(keyword)));
-    expect(top(keyword), lessThan(top(find.text('The body text.').last)));
+    expect(
+      top(find.text('A title').last),
+      lessThan(top(find.text('The body text.').last)),
+    );
+    expect(top(find.text('The body text.').last), lessThan(top(keyword)));
 
     state.startEdit();
     await tester.pumpAndSettle();

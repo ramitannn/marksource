@@ -85,13 +85,14 @@ class _KeywordEditorState extends State<KeywordEditor> {
                 key: Key('keyword-$k'),
                 hoverColor: Palette.hover,
                 onTap: () => widget.state.searchFor('#$k'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 2,
-                    vertical: 6,
-                  ),
+                // Centred in the full chip height, not padded: fixed
+                // padding clipped descenders once the font grew.
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: Text(
                     k,
+                    maxLines: 1,
                     style: TextStyle(
                       color: color ?? Palette.muted,
                       fontSize: TextSize.meta,

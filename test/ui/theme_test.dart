@@ -31,7 +31,7 @@ void main() {
     tester,
   ) async {
     final state = await _pump(tester);
-    expect(Palette.theme, AppTheme.grey);
+    expect(Palette.theme, AppTheme.paperLight);
     state.openSettings();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings-cat-display')));
@@ -88,9 +88,9 @@ void main() {
     expect(state.interfaceFont, 'Consolas');
   });
 
-  test('unknown theme ids fall back to Grey', () {
-    expect(AppTheme.byId('nope'), AppTheme.grey);
-    expect(AppTheme.byId(null), AppTheme.grey);
+  test('unknown theme ids fall back to Paper, the default', () {
+    expect(AppTheme.byId('nope'), AppTheme.paperLight);
+    expect(AppTheme.byId(null), AppTheme.paperLight);
   });
 
   testWidgets('every section renders in every theme', (tester) async {

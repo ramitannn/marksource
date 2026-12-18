@@ -52,6 +52,25 @@ class AppTheme {
 
   bool get isDark => brightness == Brightness.dark;
 
+  static const ink = AppTheme(
+    id: 'ink',
+    name: 'Ink',
+    brightness: Brightness.dark,
+    rail: Color(0xFF1D1E21),
+    surface: Color(0xFF1D1E21),
+    paper: Color(0xFF1D1E21),
+    raised: Color(0xFF2A2B2F),
+    border: Color(0xFF35373C),
+    text: Color(0xFFE8E8E6),
+    muted: Color(0xFF9A9B9F),
+    faint: Color(0xFF75767B),
+    accent: Color(0xFFD9B26A),
+    danger: Color(0xFFE08A7A),
+    warning: Color(0xFFE5C07B),
+    math: Color(0xFF8CC8C0),
+    line: Color(0xFF2C2D31),
+  );
+
   static const grey = AppTheme(
     id: 'grey',
     name: 'Grey',
@@ -122,6 +141,28 @@ class AppTheme {
     danger: Color(0xFFE38A78),
     warning: Color(0xFFE3C27A),
     math: Color(0xFF9CC4B6),
+  );
+
+  /// The default: warm off-white paper, near-black ink, one blue for
+  /// links and the open note. Sidebar and page share a tone, parted by a
+  /// hairline, so the text is the only thing with weight.
+  static const paperLight = AppTheme(
+    id: 'paper',
+    name: 'Paper',
+    brightness: Brightness.light,
+    rail: Color(0xFFF7F6F3),
+    surface: Color(0xFFFAFAF8),
+    paper: Color(0xFFFAFAF8),
+    raised: Color(0xFFFFFFFF),
+    border: Color(0xFFDCDAD4),
+    text: Color(0xFF1C1C1C),
+    muted: Color(0xFF66665F),
+    faint: Color(0xFF8A8A83),
+    accent: Color(0xFF3B5BDB),
+    danger: Color(0xFFB2463A),
+    warning: Color(0xFF94650A),
+    math: Color(0xFF2B7569),
+    line: Color(0xFFE6E4DF),
   );
 
   static const daylight = AppTheme(
@@ -274,6 +315,7 @@ class AppTheme {
 
   /// Dark themes first, then the light ones.
   static const all = [
+    ink,
     grey,
     midnight,
     slate,
@@ -283,13 +325,14 @@ class AppTheme {
     plum,
     contrast,
     terminal,
+    paperLight,
     daylight,
     parchment,
     mist,
   ];
 
   static AppTheme byId(String? id) =>
-      all.where((t) => t.id == id).firstOrNull ?? grey;
+      all.where((t) => t.id == id).firstOrNull ?? paperLight;
 }
 
 /// The colours in use. Read at build time, so a theme change shows when the
@@ -297,7 +340,7 @@ class AppTheme {
 /// out of cached top-level values; anything that caches drawn colours
 /// checks [version].
 abstract final class Palette {
-  static AppTheme _theme = AppTheme.grey;
+  static AppTheme _theme = AppTheme.paperLight;
   static Color? _accent;
 
   /// Bumped on every change.
@@ -464,8 +507,8 @@ abstract final class TextStyles {
   static TextStyle get noteTitle => TextStyle(
     fontFamily: _serif,
     fontFamilyFallback: _serifFallback,
-    fontSize: 26,
-    height: 1.25,
+    fontSize: 32,
+    height: 1.2,
     fontWeight: FontWeight.w600,
     color: Palette.text,
   );
@@ -549,7 +592,7 @@ ThemeData buildTheme() {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: radius,
-        borderSide: BorderSide(color: Palette.border),
+        borderSide: BorderSide(color: Palette.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: radius,

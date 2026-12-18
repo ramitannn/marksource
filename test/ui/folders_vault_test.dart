@@ -55,6 +55,10 @@ void main() {
       final state = AppState(vault)..select(Section.folders);
       await tester.pumpWidget(MarksourceApp(state: state));
       await tester.pumpAndSettle();
+      // Fleeting notes start folded; unfold them.
+      expect(find.byKey(Key('note-row-${n.id}')), findsNothing);
+      await tester.tap(find.byKey(const Key('list-type-fleeting')));
+      await tester.pumpAndSettle();
       // One section per kind, in pipeline order, each holding its notes.
       for (final id in [n.id, ref.id, lit.id]) {
         expect(find.byKey(Key('note-row-$id')), findsOneWidget);

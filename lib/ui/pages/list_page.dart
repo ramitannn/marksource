@@ -340,7 +340,8 @@ class _NoteListState extends State<NoteList> {
         };
         final row = _NoteRow(
           key: Key('note-row-${n.id}'),
-          indent: depth * 18.0,
+          indent: depth * 14.0,
+          compact: tree == Section.folders,
           note: n,
           color: state.vault.displayColor(n),
           colorHint: _colorHint(n),
@@ -479,20 +480,15 @@ class _TypeRow extends StatelessWidget {
                 color: Palette.faint,
               ),
               const SizedBox(width: 4),
-              Icon(item.type.icon, size: 17, color: Palette.accent),
-              const SizedBox(width: 8),
+              // Quiet, so headings do not compete with the notes.
               Expanded(
                 child: Text(
-                  item.label,
+                  '${item.label.toUpperCase()}  ·  ${item.count}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyles.groupLabel.copyWith(
-                    color: Palette.text,
-                    fontSize: TextSize.ui,
-                  ),
+                  style: TextStyles.meta.copyWith(letterSpacing: 0.6),
                 ),
               ),
-              Text('${item.count}', maxLines: 1, style: TextStyles.meta),
             ],
           ),
         ),
@@ -536,7 +532,7 @@ class _FolderRow extends StatelessWidget {
               onTap: onTap,
               onSecondaryTapUp: (d) => onMenu(d.globalPosition),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(6 + item.depth * 18.0, 6, 4, 6),
+                padding: EdgeInsets.fromLTRB(6 + item.depth * 14.0, 6, 4, 6),
                 child: Row(
                   children: [
                     Icon(
@@ -714,10 +710,15 @@ class _NoteRow extends StatefulWidget {
     this.open = false,
     this.showAge = false,
     this.indent = 0,
+    this.compact = false,
   });
 
   /// Left inset inside a folder tree.
   final double indent;
+
+  /// One line (the Folders page): label and date, no preview or type icon;
+  /// the preview moves to a tooltip and a dot shows the note's own colour.
+  final bool compact;
 
   /// The note shown in the pane: an accent bar on the row's left edge.
   final bool open;
@@ -788,6 +789,48 @@ class _NoteRowState extends State<_NoteRow> {
     );
   }
 
+  Widget _compactRow(String preview, Color? color) {
+    final row = Padding(
+      padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 14,
+            child: color == null
+                ? null
+                : Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+          ),
+          Expanded(
+            child: Text(
+              note.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Palette.text, fontSize: TextSize.ui),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _when(),
+        ],
+      ),
+    );
+    if (preview.isEmpty) return row;
+    return Tooltip(
+      message: preview,
+      waitDuration: const Duration(milliseconds: 600),
+      child: row,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
@@ -832,135 +875,138 @@ class _NoteRowState extends State<_NoteRow> {
               hoverColor: Palette.hover,
               onTap: widget.onTap,
               onSecondaryTapUp: (d) => widget.onMenu(d.globalPosition),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
-                // Narrow pane: date and actions move under the text, so the
-                // text keeps the full width instead of breaking mid-word.
-                child: LayoutBuilder(
-                  builder: (context, c) {
-                    final text = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          note.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Palette.text,
-                            fontSize: TextSize.large,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        if (preview.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            preview,
-                            maxLines: note.title.isEmpty ? 1 : 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyles.body.copyWith(
-                              color: Palette.muted,
-                            ),
-                          ),
-                        ],
-                      ],
-                    );
-                    final meta = Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (note.pdfPath != null)
-                          Padding(
-                            padding: EdgeInsets.only(right: 6),
-                            child: Tooltip(
-                              message: 'Has PDF',
-                              child: Icon(
-                                Icons.picture_as_pdf_outlined,
-                                size: 14,
-                                color: Palette.faint,
-                              ),
-                            ),
-                          ),
-                        // Date and actions share one slot, sized to the wider,
-                        // so revealing the actions never reflows the text.
-                        Stack(
-                          alignment: Alignment.centerRight,
-                          children: [
-                            fade(visible: !reveal, child: _when()),
-                            if (hasActions)
-                              fade(
-                                visible: reveal,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (onPromote != null)
-                                      _RowAction(
-                                        tooltip: 'Promote',
-                                        icon: Icons.upgrade,
-                                        onPressed: onPromote,
-                                        color: Palette.accent,
-                                      ),
-                                    if (onDiscard != null)
-                                      _RowAction(
-                                        tooltip: 'Discard',
-                                        icon: Icons.delete_outline,
-                                        onPressed: onDiscard,
-                                        hoverColor: Palette.danger,
-                                      ),
-                                  ],
+              child: widget.compact
+                  ? _compactRow(preview, color)
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+                      // Narrow pane: date and actions move under the text, so the
+                      // text keeps the full width instead of breaking mid-word.
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final text = Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                note.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Palette.text,
+                                  fontSize: TextSize.large,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                          ],
-                        ),
-                      ],
-                    );
-                    final icon = Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Tooltip(
-                        message: widget.colorHint ?? note.type.noun,
-                        waitDuration: const Duration(milliseconds: 500),
-                        child: Icon(
-                          note.type.icon,
-                          size: 16,
-                          color:
-                              color ??
-                              (selected ? Palette.accent : Palette.faint),
-                        ),
-                      ),
-                    );
-                    if (c.maxWidth < 300) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          icon,
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                text,
-                                const SizedBox(height: 4),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: meta,
+                              if (preview.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  preview,
+                                  maxLines: note.title.isEmpty ? 1 : 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyles.body.copyWith(
+                                    color: Palette.muted,
+                                  ),
                                 ),
                               ],
+                            ],
+                          );
+                          final meta = Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (note.pdfPath != null)
+                                Padding(
+                                  padding: EdgeInsets.only(right: 6),
+                                  child: Tooltip(
+                                    message: 'Has PDF',
+                                    child: Icon(
+                                      Icons.picture_as_pdf_outlined,
+                                      size: 14,
+                                      color: Palette.faint,
+                                    ),
+                                  ),
+                                ),
+                              // Date and actions share one slot, sized to the wider,
+                              // so revealing the actions never reflows the text.
+                              Stack(
+                                alignment: Alignment.centerRight,
+                                children: [
+                                  fade(visible: !reveal, child: _when()),
+                                  if (hasActions)
+                                    fade(
+                                      visible: reveal,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (onPromote != null)
+                                            _RowAction(
+                                              tooltip: 'Promote',
+                                              icon: Icons.upgrade,
+                                              onPressed: onPromote,
+                                              color: Palette.accent,
+                                            ),
+                                          if (onDiscard != null)
+                                            _RowAction(
+                                              tooltip: 'Discard',
+                                              icon: Icons.delete_outline,
+                                              onPressed: onDiscard,
+                                              hoverColor: Palette.danger,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          );
+                          final icon = Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Tooltip(
+                              message: widget.colorHint ?? note.type.noun,
+                              waitDuration: const Duration(milliseconds: 500),
+                              child: Icon(
+                                note.type.icon,
+                                size: 16,
+                                color:
+                                    color ??
+                                    (selected ? Palette.accent : Palette.faint),
+                              ),
                             ),
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        icon,
-                        const SizedBox(width: 12),
-                        Expanded(child: text),
-                        const SizedBox(width: 8),
-                        meta,
-                      ],
-                    );
-                  },
-                ),
-              ),
+                          );
+                          if (c.maxWidth < 300) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                icon,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      text,
+                                      const SizedBox(height: 4),
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: meta,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              icon,
+                              const SizedBox(width: 12),
+                              Expanded(child: text),
+                              const SizedBox(width: 8),
+                              meta,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
             ),
           ),
         ),

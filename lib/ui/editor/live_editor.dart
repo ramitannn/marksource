@@ -81,7 +81,12 @@ class LiveMarkdownEditor extends StatefulWidget {
     this.autofocus = false,
     this.tags = false,
     this.restFocus,
+    this.lineNumbers = true,
   });
+
+  /// False hides the gutter whatever the setting says (Capture: a quick
+  /// thought needs no line 1).
+  final bool lineNumbers;
 
   /// Where focus goes when Esc finishes a paragraph, so the owner's
   /// shortcuts (Ctrl+Enter on Capture) keep working. Null lets it fall to
@@ -471,7 +476,7 @@ class LiveMarkdownEditorState extends State<LiveMarkdownEditor> {
     // Line numbers: each paragraph's first line as in the Markdown (Source
     // view and the .md file); the paragraph being typed in numbers every
     // line.
-    final numbered = widget.state.lineNumbers;
+    final numbered = widget.lineNumbers && widget.state.lineNumbers;
     final starts = blockStartLines(_blocks);
     final gutter = lineGutterWidth(
       _blocks.isEmpty ? 1 : starts.last + lineCount(_blocks.last) - 1,

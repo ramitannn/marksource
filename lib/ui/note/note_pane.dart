@@ -42,30 +42,20 @@ class NotePane extends StatelessWidget {
       textStyle: const TextStyle(fontSize: TextSize.meta),
     );
 
-    final meta = Row(
-      children: [
-        Icon(
-          note.type.icon,
-          size: 16,
-          color: vault.displayColor(note) ?? Palette.accent,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            [
-              '${note.type.noun}, ${longDate(note.created)}',
-              if (note.updated != null) 'edited ${shortDate(note.updated!)}',
-              if (note.folder != null) 'in ${note.folder}',
-            ].join(', '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyles.body,
-          ),
-        ),
-      ],
+    // One quiet line: the type leads, since in this method it matters most.
+    final meta = Text(
+      [
+        note.type.noun,
+        longDate(note.created),
+        if (note.updated != null) 'edited ${shortDate(note.updated!)}',
+        if (note.folder != null) 'in ${note.folder}',
+      ].join('  ·  '),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyles.meta,
     );
     final actions = <Widget>[
-      // The main task on a fleeting or literature note: an accent pill.
+      // The main task on a fleeting or literature note: accent text, no box.
       if (!busy && AppState.canPromote(note))
         Padding(
           padding: const EdgeInsets.only(right: 8),
@@ -73,12 +63,12 @@ class NotePane extends StatelessWidget {
             key: const Key('promote-note'),
             onPressed: () => state.startPromote(note.id),
             style: FilledButton.styleFrom(
-              backgroundColor: Palette.accent.withValues(alpha: 0.16),
-              foregroundColor: Palette.text,
+              backgroundColor: Colors.transparent,
+              foregroundColor: Palette.accent,
               visualDensity: VisualDensity.compact,
-              textStyle: const TextStyle(fontSize: TextSize.ui),
-              shape: StadiumBorder(
-                side: BorderSide(color: Palette.accent.withValues(alpha: 0.6)),
+              textStyle: const TextStyle(
+                fontSize: TextSize.ui,
+                fontWeight: FontWeight.w600,
               ),
             ),
             icon: Icon(Icons.upgrade, size: 18, color: Palette.accent),
@@ -177,128 +167,175 @@ class NotePane extends StatelessWidget {
       },
     );
 
+    Future<void> addLink() async {
+      final before = vault.outgoing(note.id).length;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AddLinksDialog(state: state, note: note),
+      );
+      // Show what was just added.
+      if (vault.outgoing(note.id).length > before) {
+        state.setLinksExpanded(true);
+      }
+    }
+
+    final addLinkButton = TextButton.icon(
+      key: const Key('add-link'),
+      onPressed: addLink,
+      style: smallButton,
+      icon: const Icon(Icons.add_link, size: 16),
+      label: const Text('Add link'),
+    );
+
+    List<Widget> linkLists() => [
+      _SectionTitle('Links', outgoing.length),
+      if (outgoing.isEmpty)
+        const _Muted(
+          'No links yet. Use "Add link" to connect this note, with a reason.',
+        ),
+      for (final l in outgoing)
+        _LinkItem(
+          key: ValueKey('out-${l.toId}-${l.reason}'),
+          state: state,
+          link: l,
+          target: vault.byId(l.toId),
+          incoming: false,
+        ),
+      _SectionTitle('Linked from', incoming.length),
+      if (incoming.isEmpty) const _Muted('Nothing links here yet.'),
+      for (final l in incoming)
+        _LinkItem(
+          key: ValueKey('in-${l.fromId}-${l.reason}'),
+          state: state,
+          link: l,
+          target: vault.byId(l.fromId),
+          incoming: true,
+        ),
+    ];
+
+    // Wide pane: links live in a rail on the right, under a small graph of
+    // the note's neighbours. Narrower: under the text, behind a toggle.
+    Widget rail() => DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: Palette.line)),
+      ),
+      child: ListView(
+        key: const Key('links-rail'),
+        padding: const EdgeInsets.fromLTRB(24, 16, 20, 32),
+        children: [
+          if (outgoing.isNotEmpty || incoming.isNotEmpty)
+            SizedBox(
+              height: 180,
+              child: LocalGraph(
+                state: state,
+                centreId: note.id,
+                depth: 1,
+                quiet: true,
+              ),
+            ),
+          Align(alignment: Alignment.centerLeft, child: addLinkButton),
+          ...linkLists(),
+        ],
+      ),
+    );
+
     // Narrow pane (beside the graph): smaller margins and title, so long
     // words keep their line.
     final reading = LayoutBuilder(
-      builder: (context, box) => ListView(
-        padding: box.maxWidth < 620
-            ? const EdgeInsets.fromLTRB(20, 0, 12, 48)
-            : const EdgeInsets.fromLTRB(40, 0, 24, 48),
-        children: [
-          Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              // Settings > Display > Text width: about 70 characters a
-              // line (Readable), wider, or the whole pane.
-              constraints: BoxConstraints(maxWidth: state.textMaxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 18),
-                  if (note.title.isNotEmpty) ...[
-                    Text(
-                      note.title,
-                      style: box.maxWidth < 620
-                          ? TextStyles.noteTitle.copyWith(fontSize: 22)
-                          : TextStyles.noteTitle,
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  if (c != null)
-                    Text(
-                      [
-                        c.author,
-                        if (c.year != null) '${c.year}',
-                        c.sourceType,
-                        if (c.locator != null) c.locator!,
-                      ].join(', '),
-                      style: TextStyles.body.copyWith(fontSize: TextSize.large),
-                    ),
-                  // Title, keywords, then content.
-                  if (c != null) const SizedBox(height: 14),
-                  KeywordEditor(state: state, note: note),
-                  const SizedBox(height: 14),
-                  if (note.type == NoteType.reference) ...[
-                    const SizedBox(height: 16),
-                    SourcePdf(state: state, note: note),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilledButton.icon(
-                        key: const Key('write-literature'),
-                        onPressed: () => showDialog<void>(
-                          context: context,
-                          builder: (_) =>
-                              LiteratureDialog(state: state, reference: note),
+      builder: (context, box) {
+        final withRail = box.maxWidth >= 920;
+        final column = ListView(
+          padding: box.maxWidth < 620
+              ? const EdgeInsets.fromLTRB(20, 0, 12, 48)
+              : const EdgeInsets.fromLTRB(40, 0, 40, 48),
+          children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                // Settings > Display > Text width: about 70 characters a
+                // line (Readable), wider, or the whole pane.
+                constraints: BoxConstraints(maxWidth: state.textMaxWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 28),
+                    if (note.title.isNotEmpty) ...[
+                      Text(
+                        note.title,
+                        style: box.maxWidth < 620
+                            ? TextStyles.noteTitle.copyWith(fontSize: 22)
+                            : TextStyles.noteTitle,
+                      ),
+                      const SizedBox(height: 18),
+                    ],
+                    if (c != null)
+                      Text(
+                        [
+                          c.author,
+                          if (c.year != null) '${c.year}',
+                          c.sourceType,
+                          if (c.locator != null) c.locator!,
+                        ].join(', '),
+                        style: TextStyles.body.copyWith(
+                          fontSize: TextSize.large,
                         ),
-                        icon: const Icon(Icons.format_quote_outlined, size: 18),
-                        label: const Text('Write literature note'),
                       ),
-                    ),
+                    if (c != null) const SizedBox(height: 14),
+                    if (note.type == NoteType.reference) ...[
+                      const SizedBox(height: 16),
+                      SourcePdf(state: state, note: note),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.icon(
+                          key: const Key('write-literature'),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) =>
+                                LiteratureDialog(state: state, reference: note),
+                          ),
+                          icon: const Icon(
+                            Icons.format_quote_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Write literature note'),
+                        ),
+                      ),
+                    ],
+                    if (note.body.isNotEmpty)
+                      MarkdownView(
+                        note.body,
+                        resolvePath: state.resolvePath,
+                        onOpen: state.openLink,
+                      ),
+                    // Title, content, then keywords, as the text reads.
+                    const SizedBox(height: 18),
+                    KeywordEditor(state: state, note: note),
+                    if (!withRail) ...[
+                      _LinksToggle(
+                        outgoing: outgoing.length,
+                        incoming: incoming.length,
+                        expanded: expanded,
+                        onTap: () => state.setLinksExpanded(!expanded),
+                        action: addLinkButton,
+                      ),
+                      if (expanded) ...linkLists(),
+                    ],
                   ],
-                  if (note.body.isNotEmpty)
-                    MarkdownView(
-                      note.body,
-                      resolvePath: state.resolvePath,
-                      onOpen: state.openLink,
-                    ),
-                  _LinksToggle(
-                    outgoing: outgoing.length,
-                    incoming: incoming.length,
-                    expanded: expanded,
-                    onTap: () => state.setLinksExpanded(!expanded),
-                    action: TextButton.icon(
-                      key: const Key('add-link'),
-                      onPressed: () async {
-                        final before = vault.outgoing(note.id).length;
-                        await showDialog<void>(
-                          context: context,
-                          builder: (_) =>
-                              AddLinksDialog(state: state, note: note),
-                        );
-                        // Show what was just added.
-                        if (vault.outgoing(note.id).length > before) {
-                          state.setLinksExpanded(true);
-                        }
-                      },
-                      style: smallButton,
-                      icon: const Icon(Icons.add_link, size: 16),
-                      label: const Text('Add link'),
-                    ),
-                  ),
-                  if (expanded) ...[
-                    _SectionTitle('Links', outgoing.length),
-                    if (outgoing.isEmpty)
-                      const _Muted(
-                        'No links yet. Use "Add link" to connect this note, '
-                        'with a reason.',
-                      ),
-                    for (final l in outgoing)
-                      _LinkItem(
-                        key: ValueKey('out-${l.toId}-${l.reason}'),
-                        state: state,
-                        link: l,
-                        target: vault.byId(l.toId),
-                        incoming: false,
-                      ),
-                    _SectionTitle('Backlinks', incoming.length),
-                    if (incoming.isEmpty)
-                      const _Muted('Nothing links here yet.'),
-                    for (final l in incoming)
-                      _LinkItem(
-                        key: ValueKey('in-${l.fromId}-${l.reason}'),
-                        state: state,
-                        link: l,
-                        target: vault.byId(l.fromId),
-                        incoming: true,
-                      ),
-                  ],
-                ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+        if (!withRail) return column;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: column),
+            SizedBox(width: 300, child: rail()),
+          ],
+        );
+      },
     );
 
     return Column(
@@ -632,7 +669,7 @@ class _LinksToggle extends StatelessWidget {
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(
-                        'Links $outgoing  ·  Backlinks $incoming',
+                        'Links $outgoing  ·  Linked from $incoming',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyles.groupLabel.copyWith(
@@ -758,9 +795,8 @@ class EmptyPane extends StatelessWidget {
   }
 }
 
-/// A pill: icon, label and an optional chip (a shortcut or a count).
-/// [primary] (Process inbox) gets a soft accent fill and border so the eye
-/// lands on the main task first.
+/// A quiet row: icon, label and an optional hint (a shortcut or a count).
+/// [primary] (Process inbox) takes the accent so the eye lands on it first.
 class _StartAction extends StatelessWidget {
   const _StartAction({
     super.key,
@@ -779,15 +815,11 @@ class _StartAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = StadiumBorder(
-      side: BorderSide(
-        color: primary ? Palette.accent.withValues(alpha: 0.7) : Palette.line,
-      ),
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Radii.medium),
     );
     return Material(
-      color: primary
-          ? Palette.accent.withValues(alpha: 0.12)
-          : Colors.transparent,
+      color: Colors.transparent,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -795,16 +827,16 @@ class _StartAction extends StatelessWidget {
         hoverColor: Palette.hover,
         customBorder: shape,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(14, 9, chip == null ? 18 : 8, 9),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: Row(
             children: [
               Icon(
                 icon,
                 size: 18,
-                color: primary ? Palette.accent : Palette.muted,
+                color: primary ? Palette.accent : Palette.faint,
               ),
-              const SizedBox(width: 10),
-              // Takes the spare width, so chips line up on the right; gives
+              const SizedBox(width: 12),
+              // Takes the spare width, so hints line up on the right; gives
               // way first in a narrow pane.
               Expanded(
                 child: Text(
@@ -812,7 +844,7 @@ class _StartAction extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Palette.text,
+                    color: primary ? Palette.accent : Palette.text,
                     fontSize: TextSize.ui,
                     fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
                   ),
@@ -820,26 +852,7 @@ class _StartAction extends StatelessWidget {
               ),
               if (chip != null) ...[
                 const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primary
-                        ? Palette.accent.withValues(alpha: 0.18)
-                        : Palette.raised,
-                    borderRadius: BorderRadius.circular(Radii.large),
-                  ),
-                  child: Text(
-                    chip!,
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: primary ? Palette.text : Palette.muted,
-                      fontSize: TextSize.meta,
-                    ),
-                  ),
-                ),
+                Text(chip!, maxLines: 1, style: TextStyles.meta),
               ],
             ],
           ),

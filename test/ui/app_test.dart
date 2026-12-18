@@ -170,7 +170,7 @@ void main() {
 
     await tester.tap(find.text('A thought'));
     await tester.pumpAndSettle();
-    expect(find.text('Links 0  ·  Backlinks 0'), findsOneWidget);
+    expect(find.text('Links 0  ·  Linked from 0'), findsOneWidget);
     expect(find.text('Nothing links here yet.'), findsNothing);
     await tester.tap(find.byKey(const Key('links-toggle')));
     await tester.pumpAndSettle();
@@ -347,11 +347,11 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(MarksourceApp(state: AppState(Vault())));
-    expect(find.text('Favourites'), findsOneWidget);
+    expect(find.text('Recent'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Collapse sidebar (Ctrl+\\)'));
     await tester.pumpAndSettle();
-    expect(find.text('Favourites'), findsNothing);
+    expect(find.text('Recent'), findsNothing);
     expect(find.byTooltip('Expand sidebar (Ctrl+\\)'), findsOneWidget);
   });
 }

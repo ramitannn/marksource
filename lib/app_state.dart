@@ -392,7 +392,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// Applies the notes and changes waiting in the slipbox's `Capture/`
-  /// folder (Claude Code's /marksource commands write them), each through
+  /// folder (Claude Code's /ms skill write them), each through
   /// the Vault, then moves the file to `Capture/done/` (with the previous
   /// text of what it changed beside it), or `Capture/failed/` with the
   /// reason. A permanent or literature draft is parked in `Capture/drafts/`
@@ -738,7 +738,9 @@ class AppState extends ChangeNotifier {
 
   /// Folded folders in the Sources and Literature lists, as
   /// `section:folder`. Not saved between runs.
-  final collapsedListFolders = <String>{};
+  // Fleeting notes start folded on the Folders page: they live in the
+  // inbox and would push the filed notes down.
+  final collapsedListFolders = <String>{'folders:@fleeting'};
 
   bool isListFolderCollapsed(Section s, String folder) =>
       collapsedListFolders.contains('${s.name}:$folder');
@@ -1309,7 +1311,7 @@ class AppState extends ChangeNotifier {
   /// back to the default there) and an accent that overrides the theme's
   /// own, as 0xRRGGBB. Kept as plain values so this file stays free of UI
   /// imports; `MarksourceApp` applies them.
-  String themeId = 'grey';
+  String themeId = 'paper';
   int? accent;
 
   void setTheme(String id) {

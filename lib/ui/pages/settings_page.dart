@@ -529,27 +529,26 @@ class _SettingsPageState extends State<SettingsPage> {
     final expected = buildClaudeSkills(store.dir.path, store.aiDir.path);
     final status = files == null
         ? SkillStatus.foreign
-        : skillsStatus(files, expected, legacy: legacySkillFile());
+        : skillsStatus(files, expected, legacy: legacySkillFiles());
     // The one file in the way when the status is foreign.
     final blocked = files?.values.where(
       (f) => skillStatus(f, '') == SkillStatus.foreign,
     );
     final (text, action) = switch (status) {
       SkillStatus.missing => (
-        'Not connected. Install adds the ${skillNames.length} commands '
-            'below to Claude Code; restart Claude Code after.',
+        'Not connected. Install adds /$skillName and its modes below to '
+            'Claude Code; restart Claude Code after.',
         'Install',
       ),
       SkillStatus.current => (
-        'Connected to this slipbox: the ${skillNames.length} commands '
-            'below work in Claude Code (restart it if it does not offer them '
-            'yet).',
+        'Connected to this slipbox: /$skillName and its modes below work in '
+            'Claude Code (restart it if it does not offer them yet).',
         'Reinstall',
       ),
       SkillStatus.stale => (
-        'Connected to another slipbox, an older version, or missing some '
-            'commands. Update installs the ${skillNames.length} below for '
-            'this slipbox; restart Claude Code after.',
+        'Connected to another slipbox, an older version, or the old '
+            '/marksource commands. Update installs /$skillName for this '
+            'slipbox and removes the old ones; restart Claude Code after.',
         'Update',
       ),
       SkillStatus.foreign => (
@@ -594,7 +593,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ClipboardData(
                   text: [
                     for (final MapEntry(:key, :value) in expected.entries)
-                      '# ~/.claude/skills/$key/SKILL.md\n\n$value',
+                      '# ~/.claude/skills/$skillName/$key\n\n$value',
                   ].join('\n\n'),
                 ),
               );
@@ -644,14 +643,15 @@ class _SettingsPageState extends State<SettingsPage> {
         content: SizedBox(
           width: 460,
           child: Text(
-            'This writes ${skillNames.length} skills to '
-            '${files[skillName]?.parent.parent.path ?? 'your Claude skills folder'} '
-            '($_skillList), pointing them at ${store.dir.path}. '
-            'They change your notes only through the Capture folder: new '
-            'fleeting notes, links you approved, folders, keywords and '
-            'colours, and the text of fleeting notes. Literature and '
-            'permanent notes are never rewritten. AI slipbox additions are '
-            'suggestions you accept in the app. '
+            'This writes the /$skillName skill to '
+            '${files['SKILL.md']?.parent.path ?? 'your Claude skills folder'}, '
+            'pointing it at ${store.dir.path}, and removes the old '
+            '/marksource commands this app installed. Claude may use it on '
+            'its own to read your notes, but asks you in chat before writing '
+            'anything. Changes go only through the Capture folder: new '
+            'notes, links you approved, and edits you approved. Literature '
+            'and permanent notes arrive as drafts you save yourself. AI '
+            'slipbox additions are suggestions you accept in the app. '
             'Nothing else in your Claude settings changes. Restart Claude '
             'Code afterwards: it reads skills only when a session starts.',
             style: TextStyles.body,
@@ -675,15 +675,15 @@ class _SettingsPageState extends State<SettingsPage> {
     final error = installClaudeSkills(
       files,
       buildClaudeSkills(store.dir.path, store.aiDir.path),
-      legacy: legacySkillFile(),
+      legacy: legacySkillFiles(),
     );
     setState(() {}); // the status line follows
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           error ??
-              'Installed. Restart Claude Code, then try /marksource-fetch '
-                  'and a topic.',
+              'Installed. Restart Claude Code, then try /$skillName and a '
+                  'question.',
         ),
       ),
     );
@@ -1402,7 +1402,7 @@ class _CategoryTile extends StatelessWidget {
   );
 }
 
-/// A rounded group of setting rows with dividers between them.
+/// A group of setting rows with hairlines between them; no box around it.
 class _Card extends StatelessWidget {
   const _Card({required this.items});
 
@@ -1411,9 +1411,10 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: Palette.paper,
-      borderRadius: BorderRadius.circular(Radii.large),
-      border: Border.all(color: Palette.line),
+      border: Border(
+        top: BorderSide(color: Palette.line),
+        bottom: BorderSide(color: Palette.line),
+      ),
     ),
     child: Column(
       children: [
@@ -1844,8 +1845,8 @@ class _SettingsWindowState extends State<SettingsWindow> {
             child: Material(
               key: const Key('settings-window'),
               color: Palette.surface,
-              elevation: 24,
-              shadowColor: Colors.black,
+              elevation: 8,
+              shadowColor: Colors.black.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(Radii.large),
               clipBehavior: Clip.antiAlias,
               child: Container(
@@ -1992,6 +1993,3 @@ class _ThemeTile extends StatelessWidget {
     );
   }
 }
-
-/// Every installed command, for the Claude Code settings rows.
-final _skillList = skillNames.map((n) => '/$n').join(', ');

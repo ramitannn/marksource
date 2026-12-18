@@ -187,7 +187,9 @@ void main() {
   testWidgets('folder right-click: search in folder', (tester) async {
     vault.moveToFolder(inbox[0].id, 'Calc/Limits');
     vault.moveToFolder(inbox[1].id, 'Calc');
-    final state = AppState(vault)..select(Section.folders);
+    final state = AppState(vault)
+      ..collapsedListFolders.clear()
+      ..select(Section.folders);
     await _pump(tester, state);
 
     await _rightClick(

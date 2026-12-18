@@ -19,11 +19,15 @@ class LocalGraph extends StatelessWidget {
     required this.state,
     required this.centreId,
     required this.depth,
+    this.quiet = false,
   });
 
   final AppState state;
   final String centreId;
   final int depth;
+
+  /// Dots and lines only: see [ForceGraph.quiet].
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +58,7 @@ class LocalGraph extends StatelessWidget {
       centreId: centreId,
       emptyText: 'No links yet, so nothing sits around this note.',
       hint: 'Click a note to open it. Drag to rearrange.',
+      quiet: quiet,
     );
   }
 }
@@ -106,6 +111,7 @@ class ForceGraph extends StatefulWidget {
     this.paintKey,
     this.emptyText = 'Nothing to show.',
     this.hint = 'Click to open.',
+    this.quiet = false,
   });
 
   final List<GraphItem> items;
@@ -128,6 +134,10 @@ class ForceGraph extends StatefulWidget {
   final Key? paintKey;
   final String emptyText;
   final String hint;
+
+  /// Dots and lines only, for a small graph beside other content: no hint
+  /// line and no labels, except the name of the dot under the pointer.
+  final bool quiet;
 
   /// Large graphs lay out on a worker isolate. Tests that drive a large
   /// graph frame by frame turn this off, since a worker answers in real
@@ -152,6 +162,7 @@ class NoteGraph extends StatelessWidget {
     this.paintKey,
     this.emptyText = 'Nothing to show.',
     this.hint = 'Click a note to open it.',
+    this.quiet = false,
   });
 
   final AppState state;
@@ -163,6 +174,7 @@ class NoteGraph extends StatelessWidget {
   final Key? paintKey;
   final String emptyText;
   final String hint;
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +204,7 @@ class NoteGraph extends StatelessWidget {
       centreId: centreId,
       selectedId: selectedId,
       interactive: interactive,
+      quiet: quiet,
       paintKey: paintKey,
       emptyText: emptyText,
       hint: hint,
@@ -666,6 +679,7 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
                 scale: _scale,
                 labelOpacity: _labelOpacity,
                 labels: _labels,
+                quiet: widget.quiet,
               ),
             ),
           ),
@@ -697,24 +711,25 @@ class _ForceGraphState extends State<ForceGraph> with TickerProviderStateMixin {
               onExit: (_) => setState(() => _hovered = null),
               child: canvas,
             ),
-            Positioned(
-              left: 16,
-              bottom: 14,
-              right: 16,
-              child: IgnorePointer(
-                child: Text(
-                  _nodes.length <= 1 && widget.centreId != null ||
-                          _nodes.isEmpty
-                      ? widget.emptyText
-                      : hoveredItem != null
-                      ? (hoveredItem.detail ?? hoveredItem.label)
-                      : widget.hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyles.meta,
+            if (!widget.quiet || hoveredItem != null)
+              Positioned(
+                left: 16,
+                bottom: 14,
+                right: 16,
+                child: IgnorePointer(
+                  child: Text(
+                    _nodes.length <= 1 && widget.centreId != null ||
+                            _nodes.isEmpty
+                        ? widget.emptyText
+                        : hoveredItem != null
+                        ? (hoveredItem.detail ?? hoveredItem.label)
+                        : widget.hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyles.meta,
+                  ),
                 ),
               ),
-            ),
             if (widget.interactive && _userView)
               Positioned(
                 right: 12,
@@ -748,7 +763,11 @@ class _GraphPainter extends CustomPainter {
     required this.scale,
     required this.labelOpacity,
     required this.labels,
+    this.quiet = false,
   });
+
+  /// Labels only for the hovered dot (the hint line names it).
+  final bool quiet;
 
   final List<_Node> nodes;
   final List<_Edge> edges;
@@ -926,6 +945,21 @@ class _GraphPainter extends CustomPainter {
       final marked = isCentre || id == selectedId;
       final hot = id == hovered;
       final always = marked || hot || focus.contains(id);
+      if (quiet && !hot) {
+        if (marked) {
+          // Still ring the open note, without its name.
+          final r = _ForceGraphState.radiusOf(n, isCentre) * rScale;
+          canvas.drawCircle(
+            Offset(ox + n.x * s, oy + n.y * s),
+            r + 3,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2
+              ..color = Palette.accent,
+          );
+        }
+        continue;
+      }
       if (!always && !fadeLabels) continue;
       final r = _ForceGraphState.radiusOf(n, isCentre) * rScale;
       final p = Offset(ox + n.x * s, oy + n.y * s);

@@ -161,6 +161,7 @@ class _CapturePageState extends State<CapturePage> {
             autofocus: true,
             tags: true,
             restFocus: _pageFocus,
+            lineNumbers: false,
             commands: commands,
             selectionActions: bubble,
             hint:
@@ -187,41 +188,57 @@ class _CapturePageState extends State<CapturePage> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        PageHeader(
-          title: 'Capture',
-          // Icons only: this page can be squeezed to list width.
-          stackAction: false,
-          action: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _moreMenu(context, actions),
-              IconButton(
-                key: const Key('open-quick-capture'),
-                tooltip:
-                    'Quick capture${Hotkeys.hint(HotkeyAction.quickCapture)}: '
-                    'a one-line box over any screen',
-                onPressed: state.openQuickCapture,
-                icon: const Icon(Icons.bolt, size: 20),
-              ),
-            ],
+        _narrow(
+          PageHeader(
+            title: 'Capture',
+            // Icons only: this page can be squeezed to list width.
+            stackAction: false,
+            action: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _moreMenu(context, actions),
+                IconButton(
+                  key: const Key('open-quick-capture'),
+                  tooltip:
+                      'Quick capture${Hotkeys.hint(HotkeyAction.quickCapture)}: '
+                      'a one-line box over any screen',
+                  onPressed: state.openQuickCapture,
+                  icon: const Icon(Icons.bolt, size: 20),
+                ),
+              ],
+            ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_source) _sourceBar(),
-              editor,
-              _detectedKeywords(),
-              const SizedBox(height: 14),
-              _footer(),
-            ],
+        _narrow(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_source) _sourceBar(),
+                editor,
+                _detectedKeywords(),
+                // A faint hairline tethers the button to the writing above.
+                Divider(height: 29, thickness: 1, color: Palette.line),
+                _footer(),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
+
+  /// A readable line length on a wide window (about 720 of text), centred
+  /// in the pane; the header shares it so its buttons stay over the text's
+  /// right edge.
+  Widget _narrow(Widget child) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 760),
+      child: child,
+    ),
+  );
 
   /// The "..." menu: the inserts for mouse users (and for Source, which
   /// has no paragraphs to format), plus the Source switch.
@@ -382,40 +399,55 @@ class _CapturePageState extends State<CapturePage> {
       // The shortcut sits inside the button when there is room; in a
       // squeezed pane it moves to the tooltip.
       final roomy = c.maxWidth >= 360;
-      final button = FilledButton(
-        key: const Key('capture-save'),
-        onPressed: _save,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Save to inbox', maxLines: 1),
-            if (roomy) ...[
-              const SizedBox(width: 10),
-              Text(
-                Hotkeys.label(HotkeyAction.saveCapture),
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: TextSize.tiny,
-                  fontWeight: FontWeight.w400,
-                  color: Palette.onAccent.withValues(alpha: 0.6),
+      // Quiet (a raised tint, no border) until there is something to save,
+      // so the empty page's loudest thing is not the button.
+      final button = ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _body,
+        builder: (context, value, _) {
+          final empty = value.text.trim().isEmpty;
+          final label = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Save to inbox', maxLines: 1),
+              if (roomy) ...[
+                const SizedBox(width: 10),
+                Text(
+                  Hotkeys.label(HotkeyAction.saveCapture),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: TextSize.tiny,
+                    fontWeight: FontWeight.w400,
+                    color: empty
+                        ? Palette.faint
+                        : Palette.onAccent.withValues(alpha: 0.7),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
-        ),
+          );
+          const key = Key('capture-save');
+          return empty
+              ? FilledButton(
+                  key: key,
+                  onPressed: _save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Palette.raised,
+                    foregroundColor: Palette.text,
+                  ),
+                  child: label,
+                )
+              : FilledButton(key: key, onPressed: _save, child: label);
+        },
       );
-      // Wrap, not Row: this page shrinks when a note is open.
+      // Wrap, not Row: this page shrinks when a note is open. Right-aligned:
+      // you start top left and commit bottom right; the status sits before
+      // the button.
       return Wrap(
+        alignment: WrapAlignment.end,
         spacing: 12,
         runSpacing: 10,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          roomy
-              ? button
-              : Tooltip(
-                  message: Hotkeys.label(HotkeyAction.saveCapture),
-                  child: button,
-                ),
           if (_error != null)
             Text(
               _error!,
@@ -423,6 +455,12 @@ class _CapturePageState extends State<CapturePage> {
             )
           else if (_status != null)
             Text(_status!, style: TextStyles.body),
+          roomy
+              ? button
+              : Tooltip(
+                  message: Hotkeys.label(HotkeyAction.saveCapture),
+                  child: button,
+                ),
         ],
       );
     },
