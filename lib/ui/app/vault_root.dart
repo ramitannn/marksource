@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:marksource/app_state.dart';
 import 'package:marksource/core/vault.dart';
@@ -116,7 +117,25 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
     }
     _watchCapture();
     _watchAiInbox();
+    _autoBackup();
   }
+
+  /// Today's automatic backup of the open slipbox, on an isolate so a large
+  /// one never blocks the window. Off in demo mode and tests (no config).
+  void _autoBackup() {
+    final store = _state.store;
+    if (!widget.watchDisk || widget.config == null || store == null) return;
+    final state = _state;
+    _backUpOff(store.dir, store.name, DateTime.now()).then((error) {
+      if (error != null && mounted && identical(state, _state)) {
+        state.showNotice(error);
+      }
+    }, onError: (Object _) {});
+  }
+
+  // Static, so the isolate's closure captures only these arguments.
+  static Future<String?> _backUpOff(Directory dir, String name, DateTime now) =>
+      Isolate.run(() => VaultStore.autoBackup(dir, name, now));
 
   /// Watches `AI/inbox/`, where /ms remember writes suggestions, so
   /// they appear without opening the AI slipbox page first.
@@ -128,7 +147,7 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
     try {
       store.aiInbox.createSync(recursive: true);
       _aiWatch = store.aiInbox.watch().listen((e) {
-        if (!e.path.toLowerCase().endsWith('.md')) return;
+        if (!_touchesMd(e)) return;
         _aiSettle?.cancel();
         _aiSettle = Timer(
           const Duration(milliseconds: 400),
@@ -153,7 +172,7 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
     try {
       store.ensureCaptureDir();
       _captureWatch = store.captureDir.watch().listen((e) {
-        if (!e.path.toLowerCase().endsWith('.md')) return;
+        if (!_touchesMd(e)) return;
         _captureSettle?.cancel();
         _captureSettle = Timer(
           const Duration(milliseconds: 400),
@@ -167,6 +186,13 @@ class VaultRootState extends State<VaultRoot> implements SlipboxHub {
       if (mounted) _state.importDrops();
     });
   }
+
+  /// A Markdown file appeared or changed, counting a temp file renamed to
+  /// `.md` (how the CLI writes; Windows reports it as a move).
+  static bool _touchesMd(FileSystemEvent e) => [
+    e.path,
+    if (e is FileSystemMoveEvent) e.destination,
+  ].any((p) => p != null && p.toLowerCase().endsWith('.md'));
 
   static bool _isVaultFile(String? path) =>
       path != null &&

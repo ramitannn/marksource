@@ -143,26 +143,26 @@ class AppTheme {
     math: Color(0xFF9CC4B6),
   );
 
-  /// The default: warm off-white paper, near-black ink, one blue for
-  /// links and the open note. Sidebar and page share a tone, parted by a
-  /// hairline, so the text is the only thing with weight.
+  /// The default, in the manner of macOS (user decision, December 2026):
+  /// neutral greys, a sidebar a step darker than the page (standing in for
+  /// translucency), white reading pane and cards, one system-style blue.
   static const paperLight = AppTheme(
     id: 'paper',
     name: 'Paper',
     brightness: Brightness.light,
-    rail: Color(0xFFF7F6F3),
-    surface: Color(0xFFFAFAF8),
-    paper: Color(0xFFFAFAF8),
+    rail: Color(0xFFEBEBED),
+    surface: Color(0xFFF5F5F7),
+    paper: Color(0xFFFFFFFF),
     raised: Color(0xFFFFFFFF),
-    border: Color(0xFFDCDAD4),
-    text: Color(0xFF1C1C1C),
-    muted: Color(0xFF66665F),
-    faint: Color(0xFF8A8A83),
-    accent: Color(0xFF3B5BDB),
-    danger: Color(0xFFB2463A),
-    warning: Color(0xFF94650A),
+    border: Color(0xFFD2D2D7),
+    text: Color(0xFF1D1D1F),
+    muted: Color(0xFF6E6E73),
+    faint: Color(0xFF86868B),
+    accent: Color(0xFF0071E3),
+    danger: Color(0xFFC9302C),
+    warning: Color(0xFF9A5B00),
     math: Color(0xFF2B7569),
-    line: Color(0xFFE6E4DF),
+    line: Color(0xFFE3E3E8),
   );
 
   static const daylight = AppTheme(
@@ -398,12 +398,13 @@ abstract final class Palette {
       Color.alphaBlend(danger.withValues(alpha: isDark ? 0.22 : 0.14), surface);
 }
 
-/// Corner radii. Three steps only: tags and small controls, buttons, fields
-/// and menus, then cards and dialogs. Pills use `StadiumBorder`.
+/// Corner radii, soft in the manner of macOS. Three steps only: tags and
+/// small controls, buttons, fields and menus, then cards and dialogs. Pills
+/// use `StadiumBorder`.
 abstract final class Radii {
-  static const double small = 4;
-  static const double medium = 6;
-  static const double large = 10;
+  static const double small = 6;
+  static const double medium = 8;
+  static const double large = 12;
 }
 
 /// The interface type scale. Every font size outside [TextStyles] picks one
@@ -429,7 +430,9 @@ abstract final class TextSize {
 /// read at build time and applied by `MarksourceApp`; a change bumps
 /// [Palette.version] so cached styles are rebuilt.
 abstract final class Fonts {
-  /// Interface font; empty means the system's (Segoe UI on Windows).
+  /// Interface font; empty means the system's: Segoe UI Variable on
+  /// Windows 11 (the nearest to Apple's SF, which may not be bundled),
+  /// else Segoe UI ([systemInterface]).
   static String interface = '';
 
   /// What you read and write.
@@ -437,6 +440,8 @@ abstract final class Fonts {
 
   /// Code, LaTeX source and the index line.
   static String code = defaultCode;
+
+  static const systemInterface = ['Segoe UI Variable Text', 'Segoe UI'];
 
   static const defaultText = 'Georgia';
   static const defaultCode = 'Consolas';
@@ -524,10 +529,12 @@ abstract final class TextStyles {
 
   /// Page headings stay in the interface face: the reading face runs wider
   /// and truncated "Permanent n..." in a narrow list pane.
+  /// Large and bold with tight tracking, as Apple's large titles.
   static TextStyle get pageTitle => TextStyle(
-    fontSize: 20,
-    height: 1.25,
-    fontWeight: FontWeight.w600,
+    fontSize: 24,
+    height: 1.2,
+    letterSpacing: -0.3,
+    fontWeight: FontWeight.w700,
     color: Palette.text,
   );
   static TextStyle get groupLabel => TextStyle(
@@ -564,7 +571,10 @@ ThemeData buildTheme() {
       );
   final base = ThemeData(
     colorScheme: scheme,
-    fontFamily: Fonts.interface.isEmpty ? null : Fonts.interface,
+    fontFamily: Fonts.interface.isEmpty
+        ? Fonts.systemInterface.first
+        : Fonts.interface,
+    fontFamilyFallback: Fonts.systemInterface.skip(1).toList(),
   );
   final radius = BorderRadius.circular(Radii.medium);
   final hairline = BorderSide(color: Palette.line);

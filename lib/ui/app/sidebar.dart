@@ -61,15 +61,15 @@ class Sidebar extends StatelessWidget {
                   if (expanded) SlipboxHeader(state: state),
                   _SearchBox(state: state, compact: !expanded),
                   const SizedBox(height: 10),
-                  // Text only when open: the words are the navigation.
-                  // Folded, the icons stand in for them.
+                  // An accent icon beside each word, as in a macOS sidebar;
+                  // folded, the icons stand alone.
                   for (final (section, icon, label) in _nav) ...[
                     // A gap parts the work in hand (Capture, Inbox, Drafts)
                     // from the library.
                     if (section == Section.sources) const SizedBox(height: 14),
                     _NavItem(
                       key: Key('nav-${section.name}'),
-                      icon: expanded ? null : icon,
+                      icon: icon,
                       label: label,
                       compact: !expanded,
                       selected: state.section == section,
@@ -152,23 +152,27 @@ class _SearchBox extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      // A filled field with no outline, as macOS draws search; the accent
+      // ring shows only while searching.
       child: Material(
-        color: Palette.raised,
+        color: Palette.selected,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.large),
-          side: BorderSide(color: searching ? Palette.accent : Palette.line),
+          borderRadius: BorderRadius.circular(Radii.medium),
+          side: searching ? BorderSide(color: Palette.accent) : BorderSide.none,
         ),
         child: InkWell(
           key: const Key('nav-search'),
-          borderRadius: BorderRadius.circular(Radii.large),
+          borderRadius: BorderRadius.circular(Radii.medium),
           hoverColor: Palette.hover,
           onTap: () => state.select(Section.search),
           child: SizedBox(
-            height: 40,
+            height: 32,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
                 children: [
+                  Icon(Icons.search, size: 16, color: Palette.muted),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'Search',
@@ -260,7 +264,8 @@ class _NavItem extends StatelessWidget {
     this.badge = 0,
   });
 
-  /// Only in the folded strip, where there is no room for the label.
+  /// The section's icon, in the accent; notes in Favourites and Recent
+  /// have none.
   final IconData? icon;
   final String label;
   final VoidCallback onTap;
@@ -272,8 +277,8 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget glyph = sectionGlyph(
       icon ?? Icons.circle,
-      size: 18,
-      color: selected ? Palette.accent : Palette.muted,
+      size: compact ? 18 : 16,
+      color: Palette.accent,
     );
     if (compact && badge > 0) {
       glyph = Badge.count(
@@ -288,7 +293,8 @@ class _NavItem extends StatelessWidget {
         ? Center(child: glyph)
         : Row(
             children: [
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
+              if (icon != null) ...[glyph, const SizedBox(width: 10)],
               Expanded(
                 child: Text(
                   label,
@@ -297,7 +303,7 @@ class _NavItem extends StatelessWidget {
                   style: TextStyle(
                     color: Palette.text,
                     fontSize: TextSize.ui,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),
@@ -307,7 +313,7 @@ class _NavItem extends StatelessWidget {
           );
 
     final item = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
       child: Material(
         color: selected ? Palette.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(Radii.medium),
@@ -315,7 +321,7 @@ class _NavItem extends StatelessWidget {
           borderRadius: BorderRadius.circular(Radii.medium),
           hoverColor: Palette.hover,
           onTap: onTap,
-          child: SizedBox(height: 34, child: content),
+          child: SizedBox(height: 30, child: content),
         ),
       ),
     );
@@ -349,7 +355,7 @@ class _GroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 22, 12, 6),
+    padding: const EdgeInsets.fromLTRB(20, 18, 12, 4),
     child: Text(label, style: TextStyles.groupLabel),
   );
 }
@@ -361,7 +367,7 @@ class _Hint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 0, 12, 4),
+    padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
     child: Text(text, style: TextStyles.meta),
   );
 }

@@ -1,0 +1,5 @@
+name: ms_cli
+description: Command line for a Marksource slipbox. No dependencies, so no build hooks.
+publish_to: none
+environment:
+  sdk: ^3.14.0

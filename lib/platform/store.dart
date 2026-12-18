@@ -394,6 +394,60 @@ class VaultStore {
     return null;
   }
 
+  /// The daily automatic backup: copies the slipbox in [from] (folder
+  /// [name]) to `[backups]/[name] auto yyyy-mm-dd`, once a day, and keeps
+  /// the newest [keep] of those. Only folders of exactly that form are
+  /// deleted, never a manual backup. Copies to `.part` first, so a failed
+  /// copy never counts as today's. Returns an error message, or null (also
+  /// when today's copy exists). Pure `dart:io`, so it can run on an isolate.
+  static String? autoBackup(
+    Directory from,
+    String name,
+    DateTime now, {
+    Directory? backups,
+    int keep = 7,
+  }) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final root = backups ?? backupsDir();
+    final today = Directory(
+      _join(
+        root.path,
+        '$name auto ${now.year}-${two(now.month)}-${two(now.day)}',
+      ),
+    );
+    if (today.existsSync()) return null;
+    final part = Directory('${today.path}.part');
+    try {
+      if (part.existsSync()) part.deleteSync(recursive: true);
+      final error = copyVault(from, part);
+      if (error != null) {
+        if (part.existsSync()) part.deleteSync(recursive: true);
+        return error;
+      }
+      part.renameSync(today.path);
+      final mine = RegExp(
+        '^${RegExp.escape(name)} auto \\d{4}-\\d\\d-\\d\\d\$',
+      );
+      final autos =
+          root
+              .listSync()
+              .whereType<Directory>()
+              .where(
+                (d) => mine.hasMatch(
+                  d.uri.pathSegments.lastWhere((s) => s.isNotEmpty),
+                ),
+              )
+              .toList()
+            ..sort((a, b) => b.path.compareTo(a.path));
+      for (final old in autos.skip(keep)) {
+        old.deleteSync(recursive: true);
+      }
+    } on FileSystemException catch (e) {
+      return 'Automatic backup failed: ${e.message} (${e.path})';
+    }
+    return null;
+  }
+
   static void _copyDir(Directory from, Directory to) {
     to.createSync(recursive: true);
     for (final entity in from.listSync()) {

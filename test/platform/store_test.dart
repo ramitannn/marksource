@@ -161,4 +161,49 @@ void main() {
       r'D:\Other',
     ]);
   });
+
+  test('autoBackup: once a day, keeps the newest 7, only its own', () {
+    final box = Directory('${tmp.path}/Box')..createSync();
+    VaultStore(box).save(Vault()..capture('Kept safe'));
+    final backups = Directory('${tmp.path}/backups');
+    final manual = Directory('${backups.path}/Box 2026-01-01 0900')
+      ..createSync(recursive: true);
+    final other = Directory('${backups.path}/Boxer auto 2026-01-01')
+      ..createSync(recursive: true);
+    String? run(int day) => VaultStore.autoBackup(
+      box,
+      'Box',
+      DateTime(2026, 1, day),
+      backups: backups,
+    );
+
+    expect(run(1), isNull);
+    final first = Directory('${backups.path}/Box auto 2026-01-01');
+    expect(
+      File('${first.path}/vault.json').readAsStringSync(),
+      contains('Kept safe'),
+    );
+    File('${box.path}/vault.json').writeAsStringSync('changed');
+    expect(run(1), isNull); // same day: left as it was
+    expect(
+      File('${first.path}/vault.json').readAsStringSync(),
+      contains('Kept safe'),
+    );
+
+    for (var day = 2; day <= 9; day++) {
+      expect(run(day), isNull);
+    }
+    final autos =
+        backups
+            .listSync()
+            .map((e) => e.uri.pathSegments.lastWhere((s) => s.isNotEmpty))
+            .where((n) => n.startsWith('Box auto'))
+            .toList()
+          ..sort();
+    expect(autos, hasLength(7));
+    expect(autos.first, 'Box auto 2026-01-03');
+    expect(manual.existsSync(), isTrue);
+    expect(other.existsSync(), isTrue);
+    expect(backups.listSync().any((e) => e.path.endsWith('.part')), isFalse);
+  });
 }

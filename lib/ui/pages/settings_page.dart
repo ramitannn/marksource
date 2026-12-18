@@ -1128,7 +1128,8 @@ class _SettingsPageState extends State<SettingsPage> {
           'Back up',
           'Copies this slipbox (notes, files, Markdown and AI slipbox) to a '
               'dated folder in Documents\\${VaultStore.backupsFolder}. Nothing '
-              'here changes.',
+              'here changes. A copy is also made once a day when the slipbox '
+              'opens; the last 7 of those are kept.',
           OutlinedButton.icon(
             key: const Key('setting-backup'),
             onPressed: _backUp,
@@ -1136,6 +1137,35 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: const Icon(Icons.backup_outlined, size: 18),
             label: const Text('Back up now'),
           ),
+        ),
+      // The ms command line (tool/ms_cli): what each command does, copyable.
+      for (final (cmd, does) in const [
+        (
+          'ms add "text"',
+          'Adds a fleeting note to the Inbox from Command Prompt. It shows '
+              'here within a second; with the app closed, at its next start.',
+        ),
+        (
+          'ms find word',
+          'Lists the notes whose text contains the word, any case, from the '
+              'Markdown copy.',
+        ),
+      ])
+        _Item(
+          _Category.files,
+          cmd,
+          does,
+          IconButton(
+            key: Key('cli-copy-${cmd.split(' ')[1]}'),
+            tooltip: 'Copy the command',
+            icon: Icon(Icons.copy_outlined, size: 18, color: Palette.muted),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: cmd));
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text('Copied: $cmd')));
+            },
+          ),
+          group: 'Command line',
         ),
       ..._aiItems(),
       _Item(
@@ -1285,7 +1315,7 @@ class _SettingsPageState extends State<SettingsPage> {
         for (final g in groups) ...[
           if (g != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(left: 18, bottom: 6),
               child: Text(g, style: TextStyles.groupLabel),
             ),
           _Card(items: here.where((i) => i.group == g).toList()),
@@ -1368,14 +1398,10 @@ class _CategoryTile extends StatelessWidget {
         hoverColor: Palette.hover,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           child: Row(
             children: [
-              sectionGlyph(
-                category.icon,
-                size: 17,
-                color: selected ? Palette.accent : Palette.muted,
-              ),
+              sectionGlyph(category.icon, size: 16, color: Palette.accent),
               const SizedBox(width: 10),
               Flexible(
                 child: Text(
@@ -1383,9 +1409,9 @@ class _CategoryTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected ? Palette.text : Palette.muted,
+                    color: Palette.text,
                     fontSize: TextSize.ui,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),
@@ -1397,7 +1423,9 @@ class _CategoryTile extends StatelessWidget {
   );
 }
 
-/// A group of setting rows with hairlines between them; no box around it.
+/// A group of setting rows as an inset card, in the manner of macOS System
+/// Settings (user decision, December 2026): raised and rounded on the page,
+/// hairlines between rows inset from the left.
 class _Card extends StatelessWidget {
   const _Card({required this.items});
 
@@ -1405,16 +1433,22 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      border: Border(
-        top: BorderSide(color: Palette.line),
-        bottom: BorderSide(color: Palette.line),
-      ),
+      color: Palette.raised,
+      borderRadius: BorderRadius.circular(Radii.large),
+      border: Border.all(color: Palette.line),
     ),
     child: Column(
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: Palette.line),
+          if (i > 0)
+            Divider(
+              height: 1,
+              indent: 18,
+              // Dark themes' hairline nearly matches the card's fill.
+              color: Palette.isDark ? Palette.border : Palette.line,
+            ),
           _Row(item: items[i]),
         ],
       ],
@@ -1437,7 +1471,7 @@ class _Row extends StatelessWidget {
           item.title,
           style: TextStyle(
             color: Palette.text,
-            fontSize: TextSize.large,
+            fontSize: TextSize.ui,
             fontWeight: FontWeight.w500,
           ),
         ),
