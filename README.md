@@ -68,17 +68,16 @@ fleeting -> literature (cites a reference) -> permanent -> keywords -> reassembl
 
 ### AI slipbox and Claude Code
 
-A separate, rule-free store of short entries (knowledge, rules, facts about you, projects, references) written to `AI/` as Markdown with a compact index, so Claude Code reads only what it needs. Marksource installs these Claude Code commands:
+A separate, rule-free store of short entries (knowledge, rules, facts about you, projects, references) written to `AI/` as Markdown with a compact index, so Claude Code reads only what it needs. Marksource installs one Claude Code command, `/ms`, with the mode as its first word. Claude may also use it on its own to read your notes, but asks in chat before writing anything.
 
 | Command | What it does |
 | --- | --- |
-| `/marksource` | Looks things up in your AI slipbox |
-| `/marksource-ai-add` | Suggests new AI slipbox entries for you to accept |
-| `/marksource-add` | Adds fleeting notes through Capture |
-| `/marksource-fetch` | Gathers everything on a topic from your notes and AI slipbox |
-| `/marksource-explain` | Explains a note or entry and how it connects |
-| `/marksource-connect` | Proposes links with reasons, applied only when you approve |
-| `/marksource-organize` | Plans folder, keyword and colour changes and applies them after approval |
+| `/ms <question>` | Answers from your notes and AI slipbox, naming sources and gaps |
+| `/ms add` | Adds fleeting and reference notes, and drafts of literature and permanent notes, through Capture |
+| `/ms remember` | Suggests new AI slipbox entries for you to accept |
+| `/ms link` | Proposes links with reasons, applied only when you approve |
+| `/ms tidy` | Plans folder, keyword, colour, text and delete changes and applies them after approval |
+| `/ms explain` | Explains a note or entry and how it connects |
 
 Claude never rewrites your literature, reference or permanent notes.
 
@@ -138,7 +137,7 @@ dart run bin/try_vault.dart       # headless check of the method rules
 dart run bin/stress_vault.dart    # build a 5,000-note slipbox for speed checks
 ```
 
-Method rules live in `lib/core/vault.dart` in pure Dart, with no Flutter imports. Screens call the vault and never change data directly. See [CLAUDE.md](CLAUDE.md) for the architecture and conventions.
+Method rules live in `lib/core/vault.dart` in pure Dart, with no Flutter imports. Screens call the vault and never change data directly. See [docs/architecture.md](docs/architecture.md) for the architecture and [CLAUDE.md](CLAUDE.md) for the rules and conventions.
 
 ## Roadmap
 
