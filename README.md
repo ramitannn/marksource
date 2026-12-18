@@ -1,99 +1,118 @@
-# Marksource
+<p align="center">
+  <img src="docs/assets/logo.png" alt="Marksource logo" width="96">
+</p>
 
-A Zettelkasten note app for Windows, built with Flutter and Dart. Android is next, then Linux and iOS.
+<h1 align="center">Marksource</h1>
 
-Most note apps are blank canvases. Marksource enforces the Zettelkasten workflow instead: capture fast, process the inbox, rewrite ideas in your own words, link them with reasons, and reassemble them into writing. The friction at the promote step is deliberate. It is what turns a pile of notes into a body of thought.
+<p align="center">
+  <img alt="Version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-0071e3">
+  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-555">
+  <img alt="Built with Flutter" src="https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white">
+  <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14-0175C2?logo=dart&logoColor=white">
+</p>
 
-Notes live in a plain folder on your disk (JSON plus a Markdown copy), so nothing is locked in.
+<p align="center">
+  A Zettelkasten app for Windows that enforces the method, not just stores the notes.
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshot.png" alt="Marksource showing the permanent notes list and an open note" width="860">
+</p>
+
+## Why Marksource
+
+Most note apps are blank canvases. They make capture effortless and then leave you with a pile: an inbox nobody empties, links with no reason, and tags that describe topics instead of helping you find anything.
+
+Marksource takes the opposite approach. It enforces the Zettelkasten workflow: capture fast, process the inbox, rewrite ideas in your own words, link them with a stated reason, and reassemble them into writing. The friction at the promote step is deliberate, because rewriting and linking are what turn notes into a body of thought.
+
+Your notes live in a plain folder on your disk, as JSON with a Markdown copy beside it, so nothing is locked in.
 
 ## The method
 
 ```
-fleeting -> literature (cites a reference) -> permanent -> keywords -> reassemble into writing
+fleeting  ->  literature (cites a reference)  ->  permanent  ->  keywords  ->  writing
 ```
 
-- **Fleeting notes**: instant capture with no required fields. They wait in an inbox, oldest first, and each is either deleted or promoted.
-- **Reference notes**: the bibliographic record only (author, title, year, type, citation key). One source, one note; duplicates are refused. Attach a PDF and read it in the app.
-- **Literature notes**: short, in your own words, tied to one reference. They cannot be saved without that link.
-- **Permanent notes**: one idea per note, in full sentences. Promotion creates a new note, links back to where it came from, and will not save until it has at least one link to an existing note with a stated reason. The only exception is the very first permanent note in an otherwise empty slipbox.
-- **Links**: every note type can link and be linked to, and every link carries a reason.
-- **Keywords**: chosen for retrieval ("when would I want to find this?"), not for describing a topic.
-- **Deleting**: any note can be deleted after a confirmation that counts the links going with it.
+| Note | What it is | The rule |
+|---|---|---|
+| Fleeting | A quick thought, captured in seconds | Waits in the inbox until it is promoted or deleted |
+| Reference | The bibliographic record of one source | One source, one note; duplicates are refused |
+| Literature | A short summary of a source in your own words | Cannot be saved without citing its reference |
+| Permanent | One idea, in full sentences | Needs at least one link to an existing note, with a reason |
+
+Every link carries a reason. Keywords are chosen for retrieval ("when would I want to find this?"), not to describe a topic.
 
 ## Features
 
-### Capture and inbox
+- **Capture and inbox**: quick capture from anywhere with Ctrl+N or the tray icon; an inbox that shows how long each note has waited and turns amber after a week.
+- **Writing**: a Live Markdown editor that shows each paragraph as it will read, with a slash menu for figures, PDFs, note links, LaTeX maths, tables and code blocks.
+- **Promote**: the original beside a blank rewrite, and a link picker that will not save until the new note is connected with a reason.
+- **References**: citation keys, attached PDFs and an in-app reader; literature notes cite their source automatically.
+- **Finding notes**: search with Ctrl+K, keywords, nested folders with drag and drop, and a graph built to stay readable at thousands of notes.
+- **Drafts**: put permanent notes in order with bridge lines between them and export one Markdown document with its sources.
+- **Your files**: auto-save with a backup of the previous version, a daily automatic backup, several slipboxes, and a Markdown copy that opens in Obsidian or Typora.
+- **Claude Code**: an AI slipbox of short entries for Claude, and a `/ms` command that answers from your notes and asks before it writes anything.
+- **Interface**: fourteen themes, editable shortcuts, a guide and a guided tour, and a demo slipbox to explore.
 
-- Quick capture from anywhere with Ctrl+N or the tray icon: type, press Enter, and the thought is in the inbox.
-- A quiet Capture page with no form fields: title, then text that grows as you write.
-- Inbox that shows how long each note has waited, and turns amber after a week.
-- File-manager style selection in every list (Ctrl+click, Shift+click, Ctrl+A) with right-click actions.
+Each feature is described in full in [docs/features](docs/features/README.md).
 
-### Writing
+## Getting started
 
-- Live Markdown editor: paragraphs render as they will read, except the one you are typing in. A plain Source view is one keystroke away (Ctrl+/).
-- Slash menu for figures, PDF links, note links, formulas, headings, lists, quotes, code blocks and tables. A selection bubble offers bold, italic, code and more.
-- LaTeX maths inline and as blocks, with a symbol picker of about 80 symbols and a `/solution` template for worked steps.
-- Tables edited cell by cell, with Tab and Enter navigation.
-- Code blocks with a language label, a copy button, and indentation that behaves in the editor.
-- Images (including SVG) and PDFs copied into the slipbox, line numbers, and `#word` keywords picked up from the text.
-- Inline note links, `[text](note:id)`, that open the target note on click.
+Marksource runs on Windows 10 and 11. There is no installer yet, so build it from source.
 
-### Links and structure
+You need:
+- [Flutter](https://docs.flutter.dev/get-started/install/windows) 3.50 or later (stable channel)
+- Visual Studio 2022 or later with the "Desktop development with C++" workload
+- Windows Developer Mode turned on (`start ms-settings:developers`), which the native plugins need
 
-- Links and backlinks with an editable reason on each, folded into one line under the note.
-- Folders for organisation (nested, drag and drop, mirrored on disk), plus note and keyword colours.
-- Local graph for the open note and a global graph of the whole slipbox, filterable by type, built for thousands of notes.
-- Favourites and recent notes in the sidebar.
+Then:
 
-### Sources
+```bash
+git clone https://github.com/ramitannn/Marksource.git
+cd Marksource
+flutter pub get
+flutter run -d windows
+```
 
-- Add reference notes with a suggested citation key.
-- In-app PDF reader with zoom and a page scrubber.
-- Write a literature note from a source and it cites that source automatically.
+To look around with sample notes, without touching your own:
 
-### Search and keywords
+```bash
+flutter run -d windows --dart-entrypoint-args=--demo
+```
 
-- Search with Ctrl+K: every word must match, in any order, ignoring case and accents. `#word` searches keywords. Limit a search to a folder from its right-click menu.
-- Keyword browser in Settings with note counts and colours.
-- Drafts: start from a permanent note, add the notes it links to, drag them into order with a bridge line between, and export one Markdown document with its sources to `Writing/`.
+Your slipboxes are stored in `Documents\_marksource`, and backups in `Documents\_marksourcebackups`.
 
-### Slipboxes and storage
+## Command line
 
-- Several slipboxes, each its own folder with its own notes, folders, favourites and AI slipbox. Switch without a restart.
-- Auto-save after every change, with an atomic write and a `.bak` of the previous version. An unreadable file shows an error screen and is never overwritten.
-- A Markdown copy of every note in `Notes/`, with front matter and Obsidian-style links, so it opens in Obsidian or Typora. It is one-way: `vault.json` is the master.
-- Live reload when something outside the app changes the slipbox.
-- One-click backups.
-- A drop folder, `Capture/`, that turns Markdown files into notes, links and organisation changes while the app runs.
+`ms` adds a note to the inbox or searches your notes from Command Prompt, while the app is open or closed.
 
-### AI slipbox and Claude Code
+```bat
+ms add "Rewriting forces understanding."
+ms find washer
+```
 
-A separate, rule-free store of short entries (knowledge, rules, facts about you, projects, references) written to `AI/` as Markdown with a compact index, so Claude Code reads only what it needs. Marksource installs one Claude Code command, `/ms`, with the mode as its first word. Claude may also use it on its own to read your notes, but asks in chat before writing anything.
+See [the command line guide](docs/features/capture-folder-and-cli.md) for setting it up.
+
+## Claude Code
+
+Marksource installs one Claude Code command, `/ms` (Settings > AI slipbox). The first word picks the mode:
 
 | Command | What it does |
-| --- | --- |
-| `/ms <question>` | Answers from your notes and AI slipbox, naming sources and gaps |
-| `/ms add` | Adds fleeting and reference notes, and drafts of literature and permanent notes, through Capture |
-| `/ms remember` | Suggests new AI slipbox entries for you to accept |
+|---|---|
+| `/ms <question>` | Answers from your notes and AI slipbox, naming its sources and gaps |
+| `/ms add` | Adds fleeting and reference notes, and drafts literature and permanent notes for you to save |
+| `/ms remember` | Suggests entries for the AI slipbox |
 | `/ms link` | Proposes links with reasons, applied only when you approve |
-| `/ms tidy` | Plans folder, keyword, colour, text and delete changes and applies them after approval |
+| `/ms tidy` | Plans changes to folders, keywords and text, applied only when you approve |
 | `/ms explain` | Explains a note or entry and how it connects |
 
-Claude never rewrites your literature, reference or permanent notes.
+Claude never saves a literature or permanent note itself, and asks in chat before changing anything.
 
-### Interface
-
-- Fourteen colour themes (dark, light and high contrast), custom accent colour, choice of fonts, text width, zoom and reading size.
-- Custom title bar, optional vertical toolbar, and a themed system tray menu with recent notes, favourites and launch at startup.
-- Every shortcut is editable in Settings > Hotkeys.
-- Built-in guide and a guided tour that rings the real buttons.
-- A Calculus 1 demo slipbox so you can look around without touching your own notes.
-
-## Shortcuts
+<details>
+<summary><strong>Keyboard shortcuts</strong></summary>
 
 | Key | Action |
-| --- | --- |
+|---|---|
 | Ctrl+N | Quick capture |
 | Ctrl+Shift+N | Add reference note |
 | Ctrl+K | Search |
@@ -108,44 +127,43 @@ Claude never rewrites your literature, reference or permanent notes.
 | Ctrl+. | Fold the sidebar |
 | F1 | Guide |
 
-All of these can be changed in Settings.
+Every shortcut can be changed in Settings > Hotkeys.
 
-## Getting started
+</details>
 
-Requirements: Flutter (stable), Visual Studio with the "Desktop development with C++" workload, and Windows Developer Mode turned on (native plugins need symlinks).
+## Developing
 
-```
-flutter pub get
-flutter run -d windows
-```
-
-To explore with sample data:
-
-```
-flutter run -d windows --dart-entrypoint-args=--demo
-```
-
-Your slipboxes are stored in `Documents/_marksource`, and backups in `Documents/_marksourcebackups`.
-
-### Development
-
-```
-flutter test            # all tests
-flutter analyze         # lint
-dart format lib test bin
-flutter build windows   # release build
+```bash
+flutter test                      # all tests
+flutter analyze                   # lint
+dart format lib test bin          # format
+flutter build windows             # release build
 dart run bin/try_vault.dart       # headless check of the method rules
-dart run bin/stress_vault.dart    # build a 5,000-note slipbox for speed checks
+dart run bin/stress_vault.dart    # a 5,000-note slipbox for speed checks
 ```
 
-Method rules live in `lib/core/vault.dart` in pure Dart, with no Flutter imports. Screens call the vault and never change data directly. See [docs/architecture.md](docs/architecture.md) for the architecture and [CLAUDE.md](CLAUDE.md) for the rules and conventions.
+How the code is laid out:
+
+```
+lib/
+  core/        the notes, links and method rules, in pure Dart
+  platform/    disk, settings and the Claude Code skill
+  ui/          one folder per feature (capture, notes, references, graph, drafts, ...)
+               plus shell (the window), theme, editor and shared
+test/          mirrors lib/: core, platform and ui tests
+tool/ms_cli/   the ms command line, a separate package
+windows/       the Windows runner
+docs/          features, architecture and the current state of work
+```
+
+Every method rule lives in `lib/core/vault.dart`; screens call the vault and never change data themselves. Read [docs/architecture.md](docs/architecture.md) for the design and [CLAUDE.md](CLAUDE.md) for the conventions.
 
 ## Roadmap
 
-- Android, with fast capture and inbox processing first.
-- Linux and iOS.
-- Sync across devices (undecided; storage stays an open format).
-- PDF highlights, image paste and drag-and-drop, Folgezettel ids, and resurfacing forgotten notes.
+- An installer and published releases
+- Android, starting with fast capture and the inbox
+- Sync across devices (undecided; storage stays an open format)
+- PDF highlights, pasting and dragging images in, Folgezettel ids, and resurfacing forgotten notes
 
 ## Licence
 
